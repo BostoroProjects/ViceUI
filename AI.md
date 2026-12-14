@@ -36,7 +36,3 @@ Doctor exits with `0` on success, `1` when a check fails, and `2` for invalid ar
 In `screens[].issues`, read `code`, `severity`, and `message`. When available, `width`, `theme`, `id`, `property`, and `line` help locate the issue. Line numbers are approximate. For generated nodes, inspect the source template. `VUI100` indicates a compiler error and `VUI101` indicates a failure to run the compiler or retrieve its report.
 
 Doctor checks structure and supported HTML and CSS properties. Verify visual fidelity, game bindings, and performance separately in Unity.
-
-## Perushatnya integration
-
-The in-game Chip, its source HTML, and its checks are part of Perushatnya. For Chip changes, use `Tools/ViceUI/AI.md` and `Tools/ViceUI/check-chip.ps1` in that project.

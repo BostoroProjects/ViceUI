@@ -10,7 +10,6 @@ Read [README.md](README.md) before making changes. Build commands, the sample sc
 | Doctor misses an issue or reports a false positive | `Tools~/diagnostics.mjs`, `Tools~/doctor.mjs` |
 | The JSON and atlas are correct but the prefab is built incorrectly | `Editor/ViceUIPrefabBuilder.cs` and the relevant module in `Editor/` |
 | The prefab is built correctly but its layout breaks as the width changes | `Runtime/ViceLayout.cs`, `Runtime/ViceLayoutItem.cs`, `Runtime/ViceResponsive.cs` |
-| Changes to the in-game Chip, its data, or its source HTML | Perushatnya project, `Tools/ViceUI/AI.md` |
 
 ## Compatibility
 
