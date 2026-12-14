@@ -1,14 +1,14 @@
-# Работа с ViceUI
+# Working with ViceUI
 
-Перед изменениями прочитай [AGENTS.md](AGENTS.md) и [README.md](README.md). Репозиторий содержит самостоятельный Unity-пакет. `Runtime/` содержит компоненты uGUI и TextMesh Pro, `Editor/` собирает префабы из JSON и атласов, `Tools~/` содержит компилятор и Doctor. Самодостаточный экран для проверки находится в `Samples~/Basic/Basic.html`.
+Read [AGENTS.md](AGENTS.md) and [README.md](README.md) before making changes. This repository contains a standalone Unity package. `Runtime/` provides the uGUI and TextMesh Pro components, `Editor/` builds prefabs from JSON and atlases, and `Tools~/` contains the compiler and Doctor. The self-contained sample is `Samples~/Basic/Basic.html`.
 
-## Изменение экрана
+## Editing a screen
 
-1. Используй доверенные локальные HTML-файлы. Браузер запускает их скрипты на этапе сборки. Сохрани явный `<head>`, закрывающий `</body>` и один `<main>`. Задай экспортируемым узлам уникальные ID из латинских букв, цифр, дефиса и подчёркивания. Сохраняй ID и ключи `data-field` и `data-loc`, на которые ссылается код.
-2. Проверь экран через Doctor. Для изменений общего компилятора, компонентов и стилей проверь все исходники в каталоге через `--all`. При нестандартном расположении Chrome или Edge укажи исполняемый файл в `VICEUI_BROWSER`.
-3. Собери экран в JSON и атлас, затем импортируй его в Unity через **Tools → Vice UI → Import compiled screen…**. Проверь результат в сцене с EventSystem. Для изменений рантайма проверь затронутые привязки, ввод и раскладку в Unity.
+1. Use trusted local HTML files. The browser runs their scripts during compilation. Keep an explicit `<head>`, a closing `</body>` tag, and one `<main>`. Give exported nodes unique IDs using Latin letters, digits, hyphens, and underscores. Preserve IDs and `data-field` or `data-loc` keys referenced by code.
+2. Run Doctor on the screen. When changing the compiler, shared components, or styles, use `--all` to check every screen in the source directory. Set `VICEUI_BROWSER` to the Chrome or Edge executable if it is installed in a different location.
+3. Compile the screen to JSON and an atlas, then import it in Unity through **Tools → Vice UI → Import compiled screen…**. Verify the result in a scene with an EventSystem. For runtime changes, check the affected bindings, input behavior, and layout in Unity.
 
-Команды для примера из корня репозитория:
+Run these commands from the repository root:
 
 ```powershell
 node "Tools~/doctor.mjs" "Samples~/Basic" Basic --strict --json
@@ -16,27 +16,27 @@ node "Tools~/doctor.mjs" "Samples~/Basic" --all --strict
 node "Tools~/viceui.mjs" "Samples~/Basic/Basic.html" "output/ViceUI"
 ```
 
-Если пакет установлен через Package Manager, запускай скрипты из его фактического каталога и передавай пути к HTML или каталогу экранов проекта. Путь для импорта образца после установки указан в README. Изменения пакета вноси в рабочую копию Git.
+For a package installed through Package Manager, run the scripts from the resolved package directory and pass paths to your project's HTML files or screen directory. See the README for the sample import path. Make package source changes in a Git working copy.
 
-## Проверки по типу задачи
+## Checks by change type
 
-| Изменение | Что проверить |
+| Change | What to verify |
 | --- | --- |
-| Новый атрибут HTML или свойство CSS | Минимальный экран, строгий Doctor, ожидаемое свойство в JSON или атласе и соответствующий элемент на импортированном префабе |
-| Генерация префаба | Импорт с новым результатом компиляции. При изменении формата проверь также сохранённые данные предыдущей версии |
-| Раскладка во время игры | Один и тот же префаб в широком и узком контейнере. Проверь координаты и размеры элементов, затем верни исходную ширину |
-| Привязка списка или ввод | Привяжи новые данные либо выполни действие в сцене с EventSystem и проверь итоговое состояние |
+| New HTML attribute or CSS property | Create a minimal screen, run strict Doctor, check the expected JSON property or atlas output, and inspect the resulting element on the imported prefab. |
+| Prefab generation | Import newly compiled output. If the format changed, also import saved data from the previous version. |
+| Runtime layout | Test the same prefab in a wide and a narrow container. Check positions and sizes, then restore the original width. |
+| List binding or input | Bind new data or perform the interaction in a scene with an EventSystem, then check the resulting state. |
 
-Если карточки перестали переноситься, сначала собери минимальный HTML с прежней и проблемной шириной. Сравни геометрию в браузере, значения в JSON, начальную раскладку префаба и её изменение при сужении в Unity. Исправь слой, в котором впервые расходятся ожидаемое и фактическое поведение.
+If cards stop wrapping, start with a minimal HTML screen at the working and failing widths. Compare the browser layout, the JSON values, the prefab's initial layout, and how it changes when narrowed in Unity. Fix the layer where the actual behavior first diverges from the expected behavior.
 
-## Диагностика
+## Diagnostics
 
-Коды выхода Doctor: `0` — успех, `1` — проверка не пройдена, `2` — некорректные аргументы. В режиме `--strict` предупреждения влияют на общий результат. `screens[].ok` показывает, скомпилировался ли отдельный экран.
+Doctor exits with `0` on success, `1` when a check fails, and `2` for invalid arguments. With `--strict`, warnings affect the overall result. `screens[].ok` indicates whether an individual screen compiled successfully.
 
-В `screens[].issues` читай `code`, `severity` и `message`. Поля `width`, `theme`, `id`, `property` и `line` помогают найти источник, когда они доступны. Номер строки приблизительный. Для сгенерированных узлов проверяй исходный шаблон. `VUI100` сообщает об ошибке компиляции, `VUI101` — о сбое запуска или получения отчёта.
+In `screens[].issues`, read `code`, `severity`, and `message`. When available, `width`, `theme`, `id`, `property`, and `line` help locate the issue. Line numbers are approximate. For generated nodes, inspect the source template. `VUI100` indicates a compiler error and `VUI101` indicates a failure to run the compiler or retrieve its report.
 
-Doctor проверяет структуру и поддерживаемые свойства HTML/CSS. Визуальное соответствие, игровые привязки и производительность проверяй отдельно в Unity.
+Doctor checks structure and supported HTML and CSS properties. Verify visual fidelity, game bindings, and performance separately in Unity.
 
-## Интеграция в Perushatnya
+## Perushatnya integration
 
-Игровой Chip, его исходный HTML и проверки находятся в проекте Perushatnya. Для изменений Chip используй `Tools/ViceUI/AI.md` и `Tools/ViceUI/check-chip.ps1` из самого проекта.
+The in-game Chip, its source HTML, and its checks are part of Perushatnya. For Chip changes, use `Tools/ViceUI/AI.md` and `Tools/ViceUI/check-chip.ps1` in that project.

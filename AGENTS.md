@@ -1,25 +1,25 @@
 # ViceUI
 
-Перед изменениями прочитай [README.md](README.md). Команды сборки, пример экрана и расшифровка Doctor находятся в [AI.md](AI.md).
+Read [README.md](README.md) before making changes. Build commands, the sample screen, and Doctor diagnostics are documented in [AI.md](AI.md).
 
-## Где править
+## Where to make changes
 
-| Симптом или задача | Файлы |
+| Symptom or task | Files |
 | --- | --- |
-| HTML или CSS неверно преобразуется в JSON или атлас | `Tools~/viceui.mjs` |
-| Doctor пропускает ошибку или выдаёт ложное предупреждение | `Tools~/diagnostics.mjs`, `Tools~/doctor.mjs` |
-| JSON и атлас верны, а префаб собран неверно | `Editor/ViceUIPrefabBuilder.cs` и соответствующий модуль в `Editor/` |
-| Префаб собран верно, а раскладка ломается при изменении ширины | `Runtime/ViceLayout.cs`, `Runtime/ViceLayoutItem.cs`, `Runtime/ViceResponsive.cs` |
-| Изменение игрового Chip, его данных или исходного HTML | Репозиторий Perushatnya, руководство `Tools/ViceUI/AI.md` |
+| HTML or CSS is converted incorrectly to JSON or an atlas | `Tools~/viceui.mjs` |
+| Doctor misses an issue or reports a false positive | `Tools~/diagnostics.mjs`, `Tools~/doctor.mjs` |
+| The JSON and atlas are correct but the prefab is built incorrectly | `Editor/ViceUIPrefabBuilder.cs` and the relevant module in `Editor/` |
+| The prefab is built correctly but its layout breaks as the width changes | `Runtime/ViceLayout.cs`, `Runtime/ViceLayoutItem.cs`, `Runtime/ViceResponsive.cs` |
+| Changes to the in-game Chip, its data, or its source HTML | Perushatnya project, `Tools/ViceUI/AI.md` |
 
-## Совместимость
+## Compatibility
 
-- Редактируй файлы пакета в рабочей копии Git. Сохраняй `.meta` и GUID при переносе или переименовании существующих Unity-компонентов и ассетов.
-- Сохраняй идентификаторы HTML и ключи `data-field` и `data-loc`, от которых зависит код проекта. При изменении формата JSON проверь компилятор и импортёр на новых и существующих данных.
-- Любая обратная зависимость пакета от Perushatnya сломает его установку в чистом Unity-проекте. Игровые ресурсы и поведение подключаются из проекта через настройки импорта и его callback.
+- Edit package files in a Git working copy. Preserve the `.meta` files and GUIDs when moving or renaming existing Unity components and assets.
+- Preserve the HTML IDs and the `data-field` and `data-loc` keys used by project code. When changing the JSON format, verify the compiler and importer with both new and existing data.
+- Keep the package installable in a clean Unity project. Connect game assets and behavior through the import settings and configuration callback in the consuming project.
 
-## Проверка результата
+## Verification
 
-- Для HTML/CSS прогони Doctor в строгом режиме и пересобери минимальный пример, который показывает изменение.
-- Для изменений генератора проверь JSON или атлас и импортируй результат в Unity. Для рантайма воспроизведи затронутое поведение в Unity.
-- Укажи, какой сценарий проверил, что получилось и какие проверки выполнить не удалось.
+- For HTML or CSS changes, run Doctor in strict mode and rebuild a minimal example that demonstrates the change.
+- For prefab generation changes, inspect the JSON or atlas and import the result into Unity. For runtime changes, reproduce the affected behavior in Unity.
+- Report the scenario you tested, the result, and any checks you could not run.
