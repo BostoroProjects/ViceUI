@@ -4,7 +4,9 @@ ViceUI turns trusted local HTML and CSS into native Unity uGUI prefabs. The edit
 
 ## Install
 
-In Unity Package Manager, use **Add package from git URL** with `https://github.com/BostoroProjects/ViceUI.git#v0.4.12`. The private repository requires Git credentials. This version targets Unity 6000.6 and uses uGUI 2.6.0.
+In Unity Package Manager, use **Add package from git URL** with `https://github.com/BostoroProjects/ViceUI.git#v0.4.12`. Use `https://github.com/BostoroProjects/ViceUI.git#main` to follow the development branch. This version targets Unity 6000.6 and uses uGUI 2.6.0.
+
+See [AI.md](AI.md) for the screen authoring and validation workflow.
 
 ## Build the sample
 
