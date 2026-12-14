@@ -24,17 +24,25 @@ function extract(paint){
     (_,op,limit)=>(op==='min'?1920>=+limit:1920<=+limit)?'(min-width:0px)':'(max-width:0px)');
  }
  const ids=new Set(), tiles=new Map(), jobs=[];
- // Pack tall strips beside short frames instead of reserving a full atlas row for each strip.
+ // Keep the previous candidate widths and also try narrower, more closely spaced layouts.
  function pack(){
   const sorted=[...tiles.values()].sort((a,b)=>b.h-a.h||b.w-a.w);
+  if(!sorted.length)return {w:0,h:0};
+  const maxSize=2048, gutter=2;
+  const minWidth=sorted.reduce((w,t)=>Math.max(w,t.w+2*gutter),0);
+  const limits=new Set();
+  for(let w=512;w<=maxSize;w+=128)limits.add(w);
+  limits.add(minWidth);
+  for(let w=Math.ceil(minWidth/32)*32;w<=maxSize;w+=32)limits.add(w);
   let best;
-  for(let limit=512;limit<=2048;limit+=128){
+  for(const limit of limits){
+   if(limit<minWidth||limit>maxSize)continue;
    const skyline=new Uint16Array(limit);
    const positions=[];
-   let w=512,h=128;
+   let w=0,h=0;
    for(const t of sorted){
-    const span=t.w+4;
-    let x=-1,y=2049,peak=-1;
+    const span=t.w+2*gutter,height=t.h+2*gutter;
+    let x=-1,y=maxSize+1;
     // Sliding maximum of the skyline under the candidate tile.
     const queue=[];
     let head=0;
@@ -43,13 +51,13 @@ function extract(paint){
      queue.push(i);
      if(queue[head]<=i-span)head++;
      if(i+1<span)continue;
-     peak=skyline[queue[head]];
+     const peak=skyline[queue[head]];
      if(peak<y){x=i+1-span;y=peak;if(!y)break}
     }
-    if(x<0||y+t.h+4>2048)break;
-    skyline.fill(y+t.h+4,x,x+span);
-    w=Math.max(w,x+span);h=Math.max(h,y+t.h+4);
-    positions.push([x+2,y+2]);
+    if(x<0||y+height>maxSize)break;
+    skyline.fill(y+height,x,x+span);
+    w=Math.max(w,x+span);h=Math.max(h,y+height);
+    positions.push([x+gutter,y+gutter]);
    }
    if(positions.length===sorted.length&&(!best||w*h<best.w*best.h))best={w,h,positions};
   }
@@ -328,7 +336,10 @@ function extract(paint){
   const pseudo=['::before','::after'].some(p=>!['none','normal'].includes(getComputedStyle(el,p).content));
   const edges=['Top','Left','Right','Bottom'].map(k=>s['border'+k]);
   const fx=el.hasAttribute('data-fx'),clip=el.hasAttribute('data-clip');
-  if(clip&&(s.overflow!=='hidden'||flat||control||el.hasAttribute('data-bleed')))fail('data-clip requires overflow:hidden on a live container without bleed');
+  const clipsToBox=s.overflow==='hidden'||(s.overflow==='clip'&&s.overflowClipMargin==='0px'&&
+   ['Top','Right','Bottom','Left'].every(side=>parseFloat(s['border'+side+'Width'])===0));
+  if(clip&&(!clipsToBox||flat||control||el.hasAttribute('data-bleed')))
+   fail('data-clip requires a live container without bleed and either overflow:hidden or borderless overflow:clip with zero clip margin');
   if(fx&&(flat||control||pseudo||el.hasAttribute('data-slice')||(!paints.has(el)&&!(el.hasAttribute('data-states')&&durations.get(el)>0))))
    fail('data-fx needs keyframes or a data-states button with timed transition, without static, slice or pseudo-elements');
   const decorated=composite||filtered||fx||flat||pseudo||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));

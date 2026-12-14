@@ -20,3 +20,8 @@ In Unity Package Manager, use **Add package from git URL** with `https://github.
 For automated imports, call `ViceEmporium.ViceUI.Editor.ViceUIPrefabBuilder.Build` with the screen name, compiler output directory and destination under `Assets`. Supply a TMP font resolver to map CSS families to your fonts and a configure callback to attach project behavior before the prefab is saved.
 
 Run `node "<package>/Tools~/doctor.mjs" "<screen-directory>" --all --strict` to check a directory of screens. Browser-side preview scripts and styles can live alongside HTML. The compiler runs those scripts during authoring, so only use trusted source files.
+
+## Changes for 0.4.13
+
+- The compiler tests more atlas widths and exports the smallest layout it finds. Atlas tiles retain their original dimensions and two pixels of padding on each side. Rebuild a screen from HTML to update the JSON and PNG together.
+- A live container with `data-clip` can use `overflow: clip` on both axes when all borders and `overflow-clip-margin` are zero. Unity clips its children using RectMask2D.
