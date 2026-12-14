@@ -1,0 +1,286 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ViceEmporium.ViceUI
+{
+    // uGUI invokes the horizontal pass before measuring vertical content.
+    // LayoutGroup marks changes dirty and excludes inactive rows.
+    public sealed class ViceLayout : LayoutGroup
+    {
+        [System.Serializable] public struct Style
+        {
+            public string mode,align,justify;
+            public float gapX,gapY,left,right,top,bottom,track,rowHeight;
+            public int columns;
+            public bool fraction,fit,wrap,ordered;
+            public string content;
+            // Positive values are pixels, negative values are fr weights.
+            public float[] tracks;
+        }
+        [SerializeField] Style[] styles;
+        int profile;
+        Style Rule => styles[profile];
+        struct Cell
+        {
+            public ViceLayoutItem.Axis axis;
+            public float size,grow,shrink;
+            public bool frozen;
+        }
+        struct Row { public int first,end; public float height; }
+        Row[] rows=System.Array.Empty<Row>();
+        int rowCount;
+        float[] edges=System.Array.Empty<float>();
+        ViceLayoutItem.Style Item(int i)=>rectChildren[i].GetComponent<ViceLayoutItem>().styles[profile];
+        Cell[] cells=System.Array.Empty<Cell>();
+
+        public void Configure(Style[] rules) { styles=rules; SetDirty(); }
+        public void Apply(int index)
+        {
+            if(profile==index) return;
+            profile=index;
+            SetDirty();
+        }
+        public override void CalculateLayoutInputHorizontal()
+        {
+            base.CalculateLayoutInputHorizontal();
+            // The sibling order controls painting. Restore DOM order for layout only.
+            if(Rule.ordered)
+                for(int i=1;i<rectChildren.Count;i++)
+                {
+                    int k=i,key=Item(i).order;
+                    var item=rectChildren[i];
+                    while(k>0 && Item(k-1).order>key)
+                    {
+                        rectChildren[k]=rectChildren[k-1];
+                        k--;
+                    }
+                    rectChildren[k]=item;
+                }
+            SetLayoutInputForAxis(0,-1,0,0,0);
+        }
+        public override void CalculateLayoutInputVertical()
+        {
+            var s=Rule;
+            float preferred=0;
+            if(s.mode=="grid")
+            {
+                int total=Grid(s,-1);
+                preferred=s.top+s.bottom+total*s.rowHeight+Mathf.Max(0,total-1)*s.gapY;
+            }
+            if(s.wrap) preferred=s.top+s.bottom+MeasureRows(s);
+            SetLayoutInputForAxis(0,-1,preferred,0,1);
+        }
+        public override void SetLayoutHorizontal()=>Arrange(0);
+        public override void SetLayoutVertical()=>Arrange(1);
+
+        int Columns(Style s)
+        {
+            if(s.columns>0) return s.columns;
+            float space=rectTransform.rect.width-s.left-s.right;
+            int count=Mathf.Max(1,Mathf.FloorToInt((space+s.gapX+.001f)/(s.track+s.gapX)));
+            return s.fit?Mathf.Max(1,Mathf.Min(count,rectChildren.Count)):count;
+        }
+
+        int Grid(Style s,int axis)
+        {
+            int cols=Columns(s);
+            if(axis==0)
+            {
+                float available=rectTransform.rect.width-s.left-s.right-(cols-1)*s.gapX;
+                if(edges.Length<cols+1) edges=new float[cols+1];
+                bool custom=s.tracks!=null && s.tracks.Length==cols;
+                float weight=custom?0:cols;
+                if(custom) foreach(float track in s.tracks)
+                    if(track<0) weight-=track; else available-=track;
+                float unit=weight>0?Mathf.Max(0,available/weight):0;
+                edges[0]=s.left;
+                for(int i=0;i<cols;i++)
+                {
+                    float width=custom?(s.tracks[i]<0?-unit*s.tracks[i]:s.tracks[i]):
+                        s.fraction?Mathf.Max(s.track,unit):s.track;
+                    edges[i+1]=edges[i]+width+s.gapX;
+                }
+            }
+            int col=0,row=0;
+            for(int i=0;i<rectChildren.Count;i++)
+            {
+                int span=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var cell)?
+                    Mathf.Clamp(cell.styles[profile].span,1,cols):1;
+                if(col+span>cols){ row++;col=0; }
+                if(axis==0) SetChildAlongAxis(rectChildren[i],0,edges[col],edges[col+span]-edges[col]-s.gapX);
+                if(axis==1) SetChildAlongAxis(rectChildren[i],1,s.top+row*(s.rowHeight+s.gapY),s.rowHeight);
+                col+=span;
+            }
+            return col>0?row+1:0;
+        }
+
+        static float Length(ViceLayoutItem.Axis a,float space)=>Mathf.Clamp(a.percent?a.size*space:a.size,a.min,a.max);
+
+        void WrapHorizontal(Style s,float space)
+        {
+            if(rows.Length<rectChildren.Count) rows=new Row[rectChildren.Count];
+            rowCount=0;
+            int first=0;
+            while(first<rectChildren.Count)
+            {
+                int end=first;
+                float used=0,margins=0;
+                while(end<rectChildren.Count)
+                {
+                    var item=Item(end);
+                    var a=item.x;
+                    float width=Length(a,space);
+                    float extra=width+a.before+a.after+(end==first?0:s.gapX);
+                    if(end>first && used+extra>space+.001f) break;
+                    used+=extra;
+                    margins+=a.before+a.after;
+                    cells[end-first]=new Cell{axis=a,size=width,grow=item.grow,shrink=item.shrink*width};
+                    end++;
+                }
+                rows[rowCount++]=new Row{first=first,end=end};
+                PlaceLine(first,end-first,0,space-margins-(end-first-1)*s.gapX,s.left,s.gapX,s.justify);
+                first=end;
+            }
+        }
+
+        float CrossHeight(int i,ViceLayoutItem.Axis a,float space)
+        {
+            if(a.auto && rectChildren[i].TryGetComponent<ViceLayout>(out var sub) &&
+                (sub.Rule.mode=="grid"||sub.Rule.wrap))return Mathf.Clamp(sub.preferredHeight,a.min,a.max);
+            return Length(a,space);
+        }
+
+        float MeasureRows(Style s)
+        {
+            float total=Mathf.Max(0,rowCount-1)*s.gapY;
+            for(int k=0;k<rowCount;k++)
+            {
+                ref var line=ref rows[k];
+                line.height=0;
+                for(int i=line.first;i<line.end;i++)
+                {
+                    var a=Item(i).y;
+                    line.height=Mathf.Max(line.height,CrossHeight(i,a,rectTransform.rect.height)+a.before+a.after);
+                }
+                total+=line.height;
+            }
+            return total;
+        }
+
+        void WrapVertical(Style s,float space)
+        {
+            if(rowCount==0)return;
+            float free=space-MeasureRows(s),start=s.top,gap=s.gapY;
+            Spread(s.content,rowCount,free,ref start,ref gap);
+            float extra=s.content=="normal"||s.content=="stretch"?Mathf.Max(0,free)/rowCount:0;
+            for(int k=0;k<rowCount;k++)
+            {
+                var line=rows[k];
+                float height=line.height+extra;
+                for(int i=line.first;i<line.end;i++)
+                {
+                    var item=Item(i);
+                    var a=item.y;
+                    string align=item.align=="auto"?s.align:item.align;
+                    float room=height-a.before-a.after;
+                    float size=a.auto&&(align=="normal"||align=="stretch")?
+                        Mathf.Clamp(room,a.min,a.max):CrossHeight(i,a,space);
+                    SetChildAlongAxis(rectChildren[i],1,start+a.before+a.offset+Alignment(align)*(room-size),size);
+                }
+                start+=height+gap;
+            }
+        }
+
+        void Arrange(int axis)
+        {
+            var s=Rule;
+            bool x=axis==0;
+            float start=x?s.left:s.top;
+            float space=Mathf.Max(0,rectTransform.rect.size[axis]-start-(x?s.right:s.bottom));
+            float gap=x?s.gapX:s.gapY;
+            int count=rectChildren.Count;
+            if(s.mode=="grid"){ Grid(s,axis);return; }
+            if(cells.Length<count) cells=new Cell[count];
+            if(s.wrap)
+            {
+                if(x) WrapHorizontal(s,space); else WrapVertical(s,space);
+                return;
+            }
+            if(count==0)return;
+            bool main=x==(s.mode=="row");
+            float available=space-(count-1)*gap;
+            for(int i=0;i<count;i++)
+            {
+                var child=rectChildren[i];
+                var item=child.GetComponent<ViceLayoutItem>().styles[profile];
+                var a=x?item.x:item.y;
+                var align=item.align=="auto"?s.align:item.align;
+                float length=x?Length(a,space):CrossHeight(i,a,space);
+                float room=space-a.before-a.after;
+                if(!main && a.auto && (align=="stretch" || align=="normal")) length=room;
+                length=Mathf.Clamp(length,a.min,a.max);
+                if(!main)
+                {
+                    float shift=Alignment(align)*(room-length);
+                    SetChildAlongAxis(child,axis,start+a.before+a.offset+shift,length);
+                    continue;
+                }
+                cells[i]=new Cell{axis=a,size=length,grow=item.grow,shrink=item.shrink*length};
+                available-=a.before+a.after;
+            }
+            if(!main) return;
+            PlaceLine(0,count,axis,available,start,gap,s.justify);
+        }
+
+        static void Spread(string mode,int count,float free,ref float start,ref float gap)
+        {
+            start+=Alignment(mode)*free;
+            if(free<=0)return;
+            if(mode=="space-between"&&count>1)gap+=free/(count-1);
+            if(mode=="space-around"){start+=free/(2*count);gap+=free/count;}
+            if(mode=="space-evenly"){start+=free/(count+1);gap+=free/(count+1);}
+        }
+        void PlaceLine(int first,int count,int axis,float available,float start,float gap,string justify)
+        {
+            Spread(justify,count,Distribute(count,available),ref start,ref gap);
+            for(int i=0;i<count;i++)
+            {
+                var c=cells[i];
+                start+=c.axis.before;
+                SetChildAlongAxis(rectChildren[first+i],axis,start+c.axis.offset,c.size);
+                start+=c.size+c.axis.after+gap;
+            }
+        }
+
+        static float Alignment(string value)=>value=="center"?.5f:value=="flex-end"||value=="end"?1:0;
+
+        // Freeze clamped items, then redistribute the remainder among siblings.
+        float Distribute(int count,float available)
+        {
+            float free=available;
+            for(int i=0;i<count;i++) free-=cells[i].size;
+            bool grow=free>0;
+            for(int pass=0;pass<count && Mathf.Abs(free)>.001f;pass++)
+            {
+                float weight=0;
+                for(int i=0;i<count;i++)
+                    if(!cells[i].frozen) weight+=grow?cells[i].grow:cells[i].shrink;
+                if(weight<=0) break;
+                bool clamped=false;
+                float unit=free/weight;
+                for(int i=0;i<count;i++)
+                {
+                    ref var c=ref cells[i];
+                    if(c.frozen) continue;
+                    float desired=c.size+unit*(grow?c.grow:c.shrink);
+                    float next=Mathf.Clamp(desired,c.axis.min,c.axis.max);
+                    if(next!=desired) { c.frozen=true; clamped=true; }
+                    free-=next-c.size;
+                    c.size=next;
+                }
+                if(!clamped) break;
+            }
+            return free;
+        }
+    }
+}

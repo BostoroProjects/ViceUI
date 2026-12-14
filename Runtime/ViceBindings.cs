@@ -1,0 +1,89 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ViceEmporium.ViceUI
+{
+    // Serialized references survive prefab instantiation, including repeated rows.
+    public sealed class ViceBindings : MonoBehaviour
+    {
+        [Serializable] public class Field
+        {
+            public string key,locale,fallback;
+            public bool upper;
+            public GameObject target;
+            public TMP_Text text;
+            public Image image;
+            // Keep only the last conversion, even for recycled list rows.
+            [NonSerialized] string original,uppercase;
+            public void SetUpper(string value)
+            {
+                if(original!=value)
+                {
+                    original=value;
+                    uppercase=value?.ToUpperInvariant();
+                }
+                text.text=uppercase ?? "";
+            }
+        }
+        [SerializeField] Field[] fields;
+        [SerializeField] string itemId;
+        [SerializeField] Button action;
+        public string Id => itemId;
+        [SerializeField] string previewId;
+        public string PreviewId => previewId;
+        public Button ActionButton => action;
+        Action<string> callback;
+        bool listening;
+
+#if UNITY_EDITOR
+        public void Configure(Field[] entries,string id)
+        {
+            fields=entries;
+            itemId=id;
+            previewId=id;
+            action=GetComponent<Button>();
+        }
+#endif
+        public void SetKey(string id,Action<string> onClick)
+        {
+            itemId=id;
+            callback=onClick;
+            if (listening || !action) return;
+            action.onClick.AddListener(Invoke);
+            listening=true;
+        }
+
+        void Invoke() => callback?.Invoke(itemId);
+
+        public Field this[string key]
+        {
+            get
+            {
+                foreach (var field in fields) if (field.key==key) return field;
+                throw new ArgumentException($"Unknown Vice UI binding {name}/{key}");
+            }
+        }
+
+        public void Text(string key,string value) => this[key].text.text=value ?? "";
+        public void Sprite(string key,Sprite value) => this[key].image.sprite=value;
+        public void Show(string key,bool visible)
+        {
+            var target=this[key].target;
+            if(target.activeSelf!=visible) target.SetActive(visible);
+        }
+
+        public void Localize(Func<string,string> translate)
+        {
+            foreach(var field in fields)
+            {
+                if(string.IsNullOrEmpty(field.locale)) continue;
+                var value=translate?.Invoke(field.locale);
+                if(string.IsNullOrEmpty(value) || value==field.locale) value=field.fallback;
+                if(field.upper) field.SetUpper(value);
+                else field.text.text=value;
+            }
+        }
+    }
+}

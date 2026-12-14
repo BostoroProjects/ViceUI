@@ -1,0 +1,381 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using TMPro;
+using ViceEmporium.ViceUI;
+using Object = UnityEngine.Object;
+
+namespace ViceEmporium.ViceUI.Editor
+{
+    public static partial class ViceUIPrefabBuilder
+    {
+#pragma warning disable CS0649
+        [Serializable] class Node
+        {
+            public string id, text, image, align, family;
+            public float alpha,spacing;
+            public bool typography;
+            public TextStyle typeStyle;
+            public bool wrap;
+            public int tiles,atlasWidth,atlasHeight;
+            public Tile tile;
+            public Tile unfiltered;
+            public string filterButton;
+            public bool button, bold;
+            public float x,y,w,h,size;
+            public Color ink,bg;
+            public Node[] children;
+            public int[] widths;
+            public ViceResponsive.Box[] boxes;
+            public ViceResponsive.Box pin;
+            public ViceLayout.Style[] layouts;
+            public ViceLayoutItem.Style[] items;
+            public State[] states;
+            public Tile[] paintFrames,hoverFrames;
+            public bool clip;
+            public bool affine;
+            public ViceTransform.Pose pose;
+            public float duration,gapX,gapY,min,max,step;
+            public ViceMotion.Track track;
+            public bool timeline,paused,toggle,latched,replay;
+            public string[] themes;
+            public bool nextTheme;
+            public float transitionDelay;
+            public string flow,control,value,placeholder;
+            public string repeat,row,field,loc;
+            public bool upper,hidden,drag;
+            public string[] options;
+            public int index;
+            public bool list,disabled,@checked;
+        }
+        [Serializable] class State
+        {
+            public Tile tile;
+            public float sx,sy,alpha;
+            public ViceTransform.Pose pose;
+            public Color bg,ink;
+        }
+        [Serializable] class Tile { public int x,y,w,h,pad,slice; public Color backdrop; }
+#pragma warning restore CS0649
+        static RectTransform Rect(string name, Transform parent, Scene scene)
+        {
+            var obj = new GameObject(name, typeof(RectTransform));
+            if (parent) obj.transform.SetParent(parent, false);
+            else SceneManager.MoveGameObjectToScene(obj, scene);
+            return (RectTransform)obj.transform;
+        }
+
+        static IEnumerable<Tile> GlowTiles(Node node)
+        {
+            if (node.tile != null && node.tile.pad > 0 && node.tile.backdrop.a >= 1f)
+                yield return node.tile;
+            foreach(var tile in (node.paintFrames??Array.Empty<Tile>()).Concat(node.hoverFrames??Array.Empty<Tile>())
+                .Concat((node.states??Array.Empty<State>()).Select(state=>state.tile)))
+                if(tile!=null && tile.pad>0 && tile.backdrop.a>=1f) yield return tile;
+            foreach (var child in node.children)
+                foreach (var tile in GlowTiles(child)) yield return tile;
+        }
+
+        // Chrome blends CSS shadows in sRGB. Solve for the source RGB that gives
+        // the same result after linear blending, keeping the original coverage.
+        static byte GlowChannel(byte channel, float bg, float alpha)
+        {
+            float target = Mathf.GammaToLinearSpace(Mathf.Lerp(bg, channel / 255f, alpha));
+            float emission = (target - (1f-alpha)*Mathf.GammaToLinearSpace(bg))/alpha;
+            return (byte)Mathf.RoundToInt(255f*Mathf.LinearToGammaSpace(Mathf.Clamp01(emission)));
+        }
+
+        static byte[] PrepareAtlas(byte[] png, Node data)
+        {
+            if (PlayerSettings.colorSpace != ColorSpace.Linear) return png;
+            var tiles = GlowTiles(data).GroupBy(t=>(t.x,t.y)).Select(g=>g.First()).ToList();
+            if (tiles.Count==0) return png;
+            var tex = new Texture2D(2,2,TextureFormat.RGBA32,false);
+            try
+            {
+                if (!tex.LoadImage(png) || tex.width!=data.atlasWidth || tex.height!=data.atlasHeight)
+                    throw new Exception("Invalid Vice UI source atlas");
+                var pixels=tex.GetPixels32();
+                foreach (var t in tiles)
+                {
+                    for (int y=t.y; y<t.y+t.h; y++)
+                    for (int x=t.x; x<t.x+t.w; x++)
+                    {
+                        int i=(tex.height-1-y)*tex.width+x;
+                        var p=pixels[i];
+                        if (p.a==0 || p.a==255) continue;
+                        float a=p.a/255f;
+                        pixels[i]=new Color32(GlowChannel(p.r,t.backdrop.r,a),
+                            GlowChannel(p.g,t.backdrop.g,a),GlowChannel(p.b,t.backdrop.b,a),p.a);
+                    }
+                }
+                tex.SetPixels32(pixels);
+                return tex.EncodeToPNG();
+            }
+            finally { Object.DestroyImmediate(tex); }
+        }
+
+        static Texture2D ImportAtlas(string name,Node data,string inputDirectory,string outputDirectory)
+        {
+            if (data.tiles==0) return null;
+            var source = Path.Combine(inputDirectory,$"{name}-atlas.png");
+            var dest = $"{outputDirectory}/ViceUI_{name}_Atlas.png";
+            var bytes=PrepareAtlas(File.ReadAllBytes(source),data);
+            if (!File.Exists(dest) || !bytes.SequenceEqual(File.ReadAllBytes(dest)))
+            {
+                File.WriteAllBytes(dest,bytes);
+                AssetDatabase.ImportAsset(dest,ImportAssetOptions.ForceSynchronousImport);
+            }
+            var importer = (TextureImporter)AssetImporter.GetAtPath(dest);
+            if (importer.mipmapEnabled || importer.npotScale!=TextureImporterNPOTScale.None ||
+                importer.textureCompression!=TextureImporterCompression.Uncompressed || !importer.alphaIsTransparency)
+            {
+                importer.mipmapEnabled=false;
+                importer.npotScale=TextureImporterNPOTScale.None;
+                importer.textureCompression=TextureImporterCompression.Uncompressed;
+                importer.alphaIsTransparency=true;
+                importer.wrapMode=TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+            var atlas=AssetDatabase.LoadAssetAtPath<Texture2D>(dest);
+            if (!atlas || atlas.width!=data.atlasWidth || atlas.height!=data.atlasHeight)
+                throw new Exception("Invalid Vice UI atlas dimensions");
+            return atlas;
+        }
+
+        static void Emit(Node n, Transform parent, Func<string,bool,TMP_FontAsset> resolveFont, Texture2D atlas)
+        {
+            var r = Rect(n.id,parent,parent.gameObject.scene);
+            r.pivot = new Vector2(0,1);
+            r.anchorMin = r.anchorMax = parent.GetComponent<Canvas>() ? Vector2.one * .5f : r.pivot;
+            r.anchoredPosition = parent.GetComponent<Canvas>() ? new Vector2(-n.w/2,n.h/2) : new Vector2(n.x,-n.y);
+            r.sizeDelta = new Vector2(n.w,n.h);
+            var layoutSlot=r;
+            if(n.pin.pinned) r.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+            if(n.items?.Length>0) r.gameObject.AddComponent<ViceLayoutItem>().styles=n.items;
+            if(n.affine)
+            {
+                var axis=Rect("@axis",r,r.gameObject.scene);
+                Stretch(axis);
+                r=Rect(n.id,axis,axis.gameObject.scene);
+                Stretch(r);
+                r.gameObject.AddComponent<ViceTransform>().Configure(axis,n.pose);
+            }
+            if(n.layouts?.Length>0) r.gameObject.AddComponent<ViceLayout>().Configure(n.layouts);
+            bool interactive=n.states!=null && n.states.Length>=5;
+            bool animated=n.track?.frames!=null && n.track.frames.Length>1;
+            if (!n.affine && (interactive || animated))
+            {
+                r.pivot=Vector2.one*.5f;
+                r.anchoredPosition+=new Vector2(n.w/2,-n.h/2);
+            }
+            if(n.pin.pinned) n.pin.Place(layoutSlot);
+            CanvasGroup opacity=null;
+            if (n.alpha<1 || interactive || animated)
+            {
+                opacity=r.gameObject.AddComponent<CanvasGroup>();
+                opacity.alpha=n.alpha;
+            }
+            if (animated) r.gameObject.AddComponent<ViceMotion>().Configure(n.track,opacity);
+            if (n.clip) r.gameObject.AddComponent<RectMask2D>();
+            if (!string.IsNullOrEmpty(n.control)) { Control(n,r,resolveFont(n.family,n.bold)); return; }
+            Graphic graphic=null;
+            if (n.tile!=null && n.tile.w>0)
+            {
+                var a=n.tile;
+                var layer=r;
+                if (a.pad>0)
+                {
+                    layer=Rect("Decoration",r,r.gameObject.scene);
+                    layer.anchorMin=Vector2.zero;
+                    layer.anchorMax=Vector2.one;
+                    layer.offsetMin=-Vector2.one*a.pad;
+                    layer.offsetMax=Vector2.one*a.pad;
+                }
+                RawImage raw;
+                if(a.slice>0)
+                {
+                    var sliced=layer.gameObject.AddComponent<ViceSlicedImage>();
+                    sliced.inset=a.slice;
+                    raw=sliced;
+                }
+                else raw=layer.gameObject.AddComponent<RawImage>();
+                raw.texture=atlas;
+                raw.uvRect=new Rect((float)a.x/atlas.width,1f-(float)(a.y+a.h)/atlas.height,
+                    (float)a.w/atlas.width,(float)a.h/atlas.height);
+                graphic=raw;
+                if (a.pad>0 && n.button)
+                {
+                    raw.raycastTarget=false;
+                    var target=r.gameObject.AddComponent<Image>();
+                    target.color=Color.clear;
+                    target.raycastTarget=true;
+                }
+            }
+            else if (n.button || n.bg.a>0 || n.image.Length>0)
+            {
+                var img=r.gameObject.AddComponent<Image>();
+                graphic=img;
+                img.color=n.bg;
+                if (n.image.Length>0)
+                {
+                    img.sprite=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/"+n.image);
+                    if (!img.sprite) throw new Exception("Expected Sprite: "+n.image);
+                    img.color=Color.white;
+                    img.preserveAspect=true;
+                }
+            }
+            if (graphic) graphic.raycastTarget=n.button && graphic.transform==r;
+            if (n.button)
+            {
+                Button btn=interactive ? r.gameObject.AddComponent<ViceButton>() : r.gameObject.AddComponent<Button>();
+                btn.interactable=!n.disabled;
+                if(n.drag) r.gameObject.AddComponent<ViceDragTarget>();
+                btn.targetGraphic=graphic;
+                var c=btn.colors;
+                c.colorMultiplier=2;
+                c.normalColor=new Color(.5f,.5f,.5f,1);
+                c.selectedColor=c.highlightedColor=new Color(1,.69f,.65f,1);
+                c.pressedColor=new Color(.44f,.39f,.4f,1);
+                btn.colors=c;
+            }
+            if (n.text.Length > 0)
+            {
+                var t = Rect(n.id+"-text",r,r.gameObject.scene);
+                t.anchorMin = Vector2.zero;
+                t.anchorMax = Vector2.one;
+                t.offsetMin = t.offsetMax = Vector2.zero;
+                var label = t.gameObject.AddComponent<TextMeshProUGUI>();
+                label.font = resolveFont(n.family,n.bold);
+                label.characterSpacing = n.spacing*100f/n.size;
+                label.text = n.text;
+                label.fontSize = n.size;
+                label.color = n.ink;
+                label.richText = false;
+                label.raycastTarget = false;
+                label.fontStyle = FontStyles.Normal;
+                label.textWrappingMode = n.wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+                label.alignment = n.align == "center" ? TextAlignmentOptions.Center :
+                    n.align == "right" ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = n.size*(string.IsNullOrEmpty(n.loc) && string.IsNullOrEmpty(n.field) ? .72f : .55f);
+                label.fontSizeMax = n.size;
+                if(n.typography) ApplyTypography(n,label,r);
+            }
+            Rect UV(Tile t)=>new Rect((float)t.x/atlas.width,1f-(float)(t.y+t.h)/atlas.height,
+                (float)t.w/atlas.width,(float)t.h/atlas.height);
+            if(n.paintFrames?.Length>1)
+                r.GetComponent<ViceMotion>().ConfigurePaint((RawImage)graphic,n.paintFrames.Select(UV).ToArray());
+            if (interactive)
+            {
+                var looks=n.states.Select(st=>new ViceButton.Look {
+                    sx=st.sx,sy=st.sy,alpha=st.alpha,bg=st.bg,ink=st.ink,pose=st.pose,
+                    uv=st.tile==null || st.tile.w==0 ? default : new Rect((float)st.tile.x/atlas.width,
+                        1f-(float)(st.tile.y+st.tile.h)/atlas.height,(float)st.tile.w/atlas.width,(float)st.tile.h/atlas.height)
+                }).ToArray();
+                var button=r.GetComponent<ViceButton>();
+                button.Configure(looks,n.duration,opacity,r.GetComponentInChildren<TMP_Text>(),n.transitionDelay,n.latched);
+                if(n.toggle) WireAction(button,button.ToggleLatched);
+                if(n.hoverFrames?.Length>1)
+                    r.GetComponent<ViceButton>().ConfigureHover(n.hoverFrames.Select(UV).ToArray());
+            }
+            var container=Flow(n,r);
+            foreach (var child in n.children) Emit(child,container,resolveFont,atlas);
+            if(n.timeline)
+            {
+                var motions=r.GetComponentsInChildren<ViceMotion>(true);
+                if(motions.Length==0 || motions.Any(m=>float.IsInfinity(m.Duration)))
+                    throw new Exception(n.id+": timeline requires finite animations");
+                var timeline=r.gameObject.AddComponent<ViceTimeline>();
+                timeline.Configure(motions,n.paused);
+                foreach(var child in n.children.Where(c=>c.replay))
+                    WireAction(r.GetComponentsInChildren<Button>(true).Single(b=>b.name==child.id),timeline.Play);
+            }
+            if(n.unfiltered!=null && n.unfiltered.w>0)
+            {
+                var composite=r.gameObject.AddComponent<ViceComposite>();
+                composite.Configure((RawImage)graphic,UV(n.unfiltered));
+                var toggle=r.GetComponentsInChildren<Button>(true).Single(b=>b.name==n.filterButton);
+                UnityEditor.Events.UnityEventTools.AddPersistentListener(toggle.onClick,composite.Toggle);
+                toggle.onClick.SetPersistentListenerState(
+                    toggle.onClick.GetPersistentEventCount()-1,UnityEngine.Events.UnityEventCallState.EditorAndRuntime);
+            }
+        }
+
+        static void WireAction(Button button,UnityEngine.Events.UnityAction action)
+        {
+            UnityEditor.Events.UnityEventTools.AddPersistentListener(button.onClick,action);
+            button.onClick.SetPersistentListenerState(button.onClick.GetPersistentEventCount()-1,
+                UnityEngine.Events.UnityEventCallState.EditorAndRuntime);
+        }
+
+        public static GameObject Build(string name, string inputDirectory, string outputDirectory,
+            Func<string,bool,TMP_FontAsset> resolveFont = null, Action<GameObject> configure = null)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("Use Edit Mode");
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z]\w*$")) throw new ArgumentException(name);
+            outputDirectory = outputDirectory.TrimEnd('/');
+            if (!outputDirectory.StartsWith("Assets/", StringComparison.Ordinal) &&
+                !string.Equals(outputDirectory,"Assets",StringComparison.Ordinal))
+                throw new ArgumentException("Output directory must be inside Assets.",nameof(outputDirectory));
+            var assetRoot = Path.GetFullPath("Assets");
+            var destination = Path.GetFullPath(outputDirectory);
+            if (destination != assetRoot && !destination.StartsWith(assetRoot + Path.DirectorySeparatorChar,StringComparison.Ordinal))
+                throw new ArgumentException("Output directory must be inside Assets.",nameof(outputDirectory));
+            Directory.CreateDirectory(destination);
+            if (!AssetDatabase.IsValidFolder(outputDirectory)) AssetDatabase.Refresh();
+            resolveFont ??= (_,_) => TMP_Settings.defaultFontAsset
+                ? TMP_Settings.defaultFontAsset
+                : throw new InvalidOperationException("Import TMP Essentials or supply a TMP font resolver.");
+            var data = JsonUtility.FromJson<Node>(File.ReadAllText(Path.Combine(inputDirectory,name+".json")));
+            var atlas = ImportAtlas(name,data,inputDirectory,outputDirectory);
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var root = Rect("ViceUI_"+name,null,scene);
+                var canvas = root.gameObject.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.pixelPerfect=data.widths?.Length>1;
+                var scaler = root.gameObject.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(data.w,data.h);
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+                root.gameObject.AddComponent<GraphicRaycaster>();
+                Emit(data,root,resolveFont,atlas);
+                BindFields(root,data);
+                if(data.themes?.Length>1) BindThemes(name,root,data,atlas,inputDirectory,outputDirectory);
+                if(data.widths?.Length>1)
+                {
+                    var targets=new List<ViceResponsive.Binding>();
+                    void Collect(Node node,Transform parent)
+                    {
+                        var child=parent.Find(node.id);
+                        if(!child) throw new Exception("Missing responsive node "+node.id);
+                        var slot=child;
+                        if(node.affine) child=child.Find("@axis/"+node.id);
+                        if(node.boxes?.Length>1) targets.Add(new ViceResponsive.Binding {
+                            rect=(RectTransform)slot, grid=child.GetComponent<GridLayoutGroup>(),
+                            column=child.GetComponent<VerticalLayoutGroup>(), layout=child.GetComponent<ViceLayout>(), boxes=node.boxes });
+                        foreach(var c in node.children) Collect(c,node.list?child.Find("Viewport/Content"):child);
+                    }
+                    Collect(data,root);
+                    root.gameObject.AddComponent<ViceResponsive>().Configure(data.widths,targets.ToArray());
+                }
+                configure?.Invoke(root.gameObject);
+                string path = $"{outputDirectory}/ViceUI_{name}.prefab";
+                var prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject,path);
+                if (!prefab) throw new Exception("Could not save "+path);
+                return prefab;
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+    }
+}

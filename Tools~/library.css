@@ -1,0 +1,10 @@
+.card{position:relative;padding-bottom:1px;width:202px;height:184px;display:flex;align-items:center;justify-content:center;flex-direction:column;background:var(--card,#381a2c);border:3px solid var(--edge,#d4a155);border-radius:12px}
+.card img{width:58px;height:58px;margin-bottom:10px}
+.card b{font:bold 18px/29px Play;width:180px;text-align:center;color:var(--gold,#e9b25c)}
+.card small{font:15px/26px Play;margin-top:4px;width:180px;text-align:center}
+.card .badge{position:absolute;right:10px;top:10px;width:16px;height:16px;border-radius:8px;background:var(--pink,#ff3fa8);border:2px solid white}
+.card:hover,.card:focus,.card:active{background:var(--card-active,#4a1c3a);border-color:var(--pink,#ff3fa8)}
+.vice-panel{background:var(--panel,#26162d);border:2px solid var(--line,#754263);border-radius:14px}
+.vice-panel h2{font:bold 30px/44px Play;color:var(--pink,#ff3fa8)}
+.vice-action{height:70px;width:284px;font:bold 21px Play;text-align:center;color:var(--gold,#e9b25c);border:2px solid var(--edge,#d4a155);border-radius:8px;background:var(--card,#381a2c)}
+.vice-action:hover,.vice-action:focus,.vice-action[aria-pressed="true"]{border-color:var(--pink,#ff3fa8);background:var(--card-active,#4a1c3a);color:var(--text,#fff)}

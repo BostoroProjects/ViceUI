@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ViceUI Basic Screen</title>
+<style>
+body { margin: 0; font: 24px sans-serif; }
+main { position: relative; width: 1920px; height: 1080px; background: #191b24; color: white; }
+button { position: absolute; left: 80px; top: 80px; width: 260px; height: 64px; color: white; background: #40394e; }
+button:hover { background: #5a4b74; }
+#entries { position: absolute; left: 80px; top: 176px; display: flex; flex-direction: column; gap: 12px; width: 300px; height: 240px; }
+.entry { width: 280px; height: 56px; background: #272938; }
+.entry span { display: inline-block; width: 260px; height: 40px; }
+</style>
+</head>
+<body>
+<main id="screen">
+  <button id="refresh" data-states>Refresh</button>
+  <section id="entries" data-flow data-list="entries">
+    <template data-repeat="catalog">
+      <div class="entry" id="entry-{{id}}"><span id="entry-{{id}}-label" data-field="title">{{title}}</span></div>
+    </template>
+  </section>
+</main>
+<script type="application/json" id="catalog">[{"id":"alpha","title":"First item"},{"id":"beta","title":"Second item"}]</script>
+<script src="templates.js"></script>
+</body>
+</html>

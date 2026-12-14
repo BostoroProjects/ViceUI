@@ -1,0 +1,17 @@
+{
+  "name": "com.bostoroprojects.viceui",
+  "version": "0.4.12",
+  "displayName": "ViceUI",
+  "description": "Compile HTML and CSS into native Unity uGUI prefabs.",
+  "unity": "6000.6",
+  "dependencies": {
+    "com.unity.ugui": "2.6.0"
+  },
+  "samples": [
+    {
+      "displayName": "Basic Screen",
+      "description": "An HTML screen with a button and a bound list.",
+      "path": "Samples~/Basic"
+    }
+  ]
+}

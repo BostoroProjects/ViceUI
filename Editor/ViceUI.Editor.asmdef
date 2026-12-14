@@ -1,0 +1,11 @@
+{
+  "name": "ViceUI.Editor",
+  "references": [
+    "ViceUI.Runtime",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

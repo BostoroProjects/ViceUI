@@ -1,0 +1,7 @@
+{
+  "name": "ViceUI.Runtime",
+  "references": [
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ]
+}
