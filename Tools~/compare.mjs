@@ -165,7 +165,9 @@ export function comparePair(frame,base,outDir,options={}){
    fs.writeFileSync(path.join(outDir,'diff',frame.id+'-boost.png'),encode(boost));
    result.diff={plain:'diff/'+frame.id+'-plain.png',boost:'diff/'+frame.id+'-boost.png'};
    // the four zones with the most pixels above the threshold (then most changed), both renders and the difference
-   const worst=result.zones.filter(z=>z.stats&&z.stats.changed).sort((p,q)=>q.stats.above-p.stats.above||q.stats.changed-p.stats.changed).slice(0,4);
+   // small zones only (a zone over 6 % of the frame, such as the whole window, says nothing when enlarged)
+   const worst=result.zones.filter(z=>z.stats&&z.stats.changed&&z.stats.pixels<=a.width*a.height*.06)
+    .sort((p,q)=>q.stats.above-p.stats.above||q.stats.changed-p.stats.changed).slice(0,4);
    result.crops=[];
    worst.forEach((z,n)=>{
     const r=clip(z.box,a.width,a.height);
@@ -248,7 +250,7 @@ function card(p){
  if(p.before)h+='<p>До исправлений ('+p.before.run+'): изменено '+p.before.changed+', выше порога '+pc(p.before.aboveShare)+' → сейчас '+f.changed+', '+pc(f.aboveShare)+'</p>';
  h+='<div class="tools"><span>Оригинал</span><input type="range" min="0" max="100" value="50"><span>ViceUI</span><select><option value="">Наложение</option><option value="plain">Разница</option><option value="boost">Усиленная разница</option></select></div>';
  h+='<div class="view"><img loading="lazy" class="bottom" src="'+p.vice+'"><img loading="lazy" class="top" src="'+p.original+'"></div>';
- h+='<table><tr><th>Область</th><th>Пикселей</th><th>Изменено</th><th>Макс.</th><th>Средн.</th><th>&gt; 24/255</th><th>Видимое смещение x, y, w, h</th><th>Рамки элементов</th></tr>'+row('Весь кадр',f);
+ h+='<table><tr><th>Область</th><th>Пикселей</th><th>Изменено</th><th>Макс.</th><th>Средн.</th><th>&gt; 24/255</th><th>Видимое смещение x, y, w, h</th><th>Рамки элементов (справочно)</th></tr>'+row('Весь кадр',f);
  for(const [k,name] of [['geometry','Геометрия'],['text','Текст'],['decor','Декор']])if(p.kinds[k].pixels)h+=row(name+' (все зоны)',p.kinds[k],'до '+p.kinds[k].maxOffset+' px','до '+p.kinds[k].maxBoxOffset.toFixed(2)+' px');
  h+='</table><details><summary>Зоны ('+p.zones.length+')</summary><table><tr><th>Зона</th><th>Пикселей</th><th>Изменено</th><th>Макс.</th><th>Средн.</th><th>&gt; 24/255</th><th>Видимое смещение x, y, w, h</th><th>Рамки элементов</th></tr>';
  for(const z of p.zones){
