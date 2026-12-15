@@ -106,7 +106,7 @@ namespace ViceEmporium.ViceUI.Editor
             public ViceTransform.Pose pose;
             public Color bg,ink;
         }
-        [Serializable] class Tile { public int x,y,w,h,pad,slice; public int[] border; public bool repeat; public Color backdrop; public string key; }
+        [Serializable] class Tile { public int x,y,w,h,pad,slice; public int[] border,pads; public bool repeat; public Color backdrop; public string key; }
 #pragma warning restore CS0649
         static RectTransform Rect(string name, Transform parent, Scene scene)
         {
@@ -359,11 +359,16 @@ namespace ViceEmporium.ViceUI.Editor
                 var layer=r;
                 if (a.pad>0)
                 {
+                    // Paint beyond the box (shadows, outline, glow), per side: top, right, bottom, left.
+                    var p=a.pads!=null && a.pads.Length==4 ? a.pads : new[]{a.pad,a.pad,a.pad,a.pad};
                     layer=Rect("Decoration",r,r.gameObject.scene);
+                    layer.SetAsFirstSibling();
                     layer.anchorMin=Vector2.zero;
                     layer.anchorMax=Vector2.one;
-                    layer.offsetMin=-Vector2.one*a.pad;
-                    layer.offsetMax=Vector2.one*a.pad;
+                    layer.offsetMin=new Vector2(-p[3],-p[2]);
+                    layer.offsetMax=new Vector2(p[1],p[0]);
+                    // Not an item of a live layout; not cut by the box's own overflow clip (its shadow is outside it).
+                    layer.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
                 }
                 RawImage raw;
                 if(a.border!=null && a.border.Length==4 && a.border.Any(v=>v>0))
@@ -382,6 +387,7 @@ namespace ViceEmporium.ViceUI.Editor
                     raw=sliced;
                 }
                 else raw=layer.gameObject.AddComponent<RawImage>();
+                if(layer!=r && n.clip) raw.maskable=false;
                 raw.texture=atlas;
                 raw.uvRect=new Rect((float)a.x/atlas.width,1f-(float)(a.y+a.h)/atlas.height,
                     (float)a.w/atlas.width,(float)a.h/atlas.height);
