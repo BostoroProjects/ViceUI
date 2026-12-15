@@ -40,5 +40,8 @@ try{
  assert.match(centred.issues.find(i=>i.code==='VUI061'&&i.id==='c1')?.message||'',/align-self/,JSON.stringify(centred.issues.map(i=>[i.code,i.id])));
  const dense=compile(variant('Dense',source.replace('.catalog{display:grid;','.catalog{display:grid;grid-auto-flow:row dense;')),'validate');
  assert.match(dense.issues.find(i=>i.id==='catalog')?.message||'',/not laid out again in Unity: grid-template-columns/);
- console.log('Grid OK — areas, fr rows, row spans with own heights, line numbers, unsupported alignment and lists kept static');
+ // Container queries are applied as at export and reported (VUI068): Unity does not switch them at runtime.
+ const queried=compile(variant('Queried',source.replace('</style>','.body{container-type:inline-size}@container (max-width: 500px){.catalog{gap:4px}}</style>')),'validate');
+ assert.deepEqual([...new Set(queried.issues.filter(i=>i.code==='VUI068').map(i=>i.id))],['body']);
+ console.log('Grid OK — areas, fr rows, row spans with own heights, line numbers, unsupported alignment and lists kept static, @container reported');
 }finally{fs.rmSync(work,{recursive:true,force:true})}

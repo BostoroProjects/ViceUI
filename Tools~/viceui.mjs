@@ -370,7 +370,7 @@ function extract(paint,frozen,chunk,plan){
    const table=el.hasAttribute('data-vice-table');
    const grid=s.display==='grid',block=el.hasAttribute('data-vice-block')||table;
    const reverse=!grid&&!block&&s.flexDirection.endsWith('-reverse');
-   if(!grid&&!block&&(s.display!=='flex'||!['row','column','row-reverse','column-reverse'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&s.flexWrap==='wrap'))))
+   if(!grid&&!block&&(s.display!=='flex'||!['row','column','row-reverse','column-reverse'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&['wrap','wrap-reverse'].includes(s.flexWrap)))))
     fail('data-layout supports grid, flex row with optional wrap, nowrap column and nowrap row-reverse or column-reverse');
    if(!block&&!['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly'].includes(flowless(s.justifyContent))||
       !['normal','start','end','flex-start','flex-end','center','stretch'].includes(flowless(s.alignItems)))
@@ -389,7 +389,7 @@ function extract(paint,frozen,chunk,plan){
    }else
    layoutRule=block?{wrap:false,content:'normal',mode:'column',align:'stretch',justify:'flex-start',block:true,collapse:true,
     gapX:0,gapY:0,left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')}:
-    {wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection.replace('-reverse',''),reverse:reverse||undefined,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
+    {wrap:!grid&&s.flexWrap.startsWith('wrap'),crossReverse:!grid&&s.flexWrap==='wrap-reverse'||undefined,content:s.alignContent,mode:grid?'grid':s.flexDirection.replace('-reverse',''),reverse:reverse||undefined,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
     gapX:px(s.columnGap),gapY:px(s.rowGap),left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')};
    const placedGrid=grid&&(typed('grid-template-rows')!=='none'||s.gridTemplateAreas!=='none'||s.gridAutoFlow!=='row'||
     [...el.children].some(c=>{const cs=getComputedStyle(c);return cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto')}));

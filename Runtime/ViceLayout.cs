@@ -23,6 +23,8 @@ namespace ViceEmporium.ViceUI
             // flex-direction:row-reverse or column-reverse (mode keeps row or column): items are laid out from the
             // end in document order, justify-content mirrored.
             public bool reverse;
+            // flex-wrap:wrap-reverse: lines stack from the bottom (the cross start), each line mirrored with them.
+            public bool crossReverse;
             // Paddings (with the border) and gaps that follow the window or the parent (ViceCss text): left, right,
             // top, bottom, gapX, gapY; empty for a fixed value. Resolved before each layout pass with the screen's
             // CSS viewport (ViceResponsive) and the percentage base of each value.
@@ -501,7 +503,9 @@ namespace ViceEmporium.ViceUI
                     float room=height-a.before-a.after;
                     float size=a.auto&&(align=="normal"||align=="stretch")?
                         Mathf.Clamp(room,a.min,a.max):CrossHeight(i,a,space);
-                    SetChildAlongAxis(rectChildren[i],1,start+a.before+a.offset+Alignment(align)*(room-size),size);
+                    float y=start+a.before+a.offset+Alignment(align)*(room-size);
+                    if(s.crossReverse) y=s.top+s.top+space-y-size;
+                    SetChildAlongAxis(rectChildren[i],1,y,size);
                 }
                 start+=height+gap;
             }

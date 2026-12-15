@@ -162,7 +162,7 @@ export function autoBehaviour(){
   let why='';
   const grid=s.display.endsWith('grid');
   if(s.display.startsWith('inline'))why='inline-'+(grid?'grid':'flex')+' container';
-  else if(!grid&&!(s.flexDirection==='row'&&['nowrap','wrap'].includes(s.flexWrap)||['column','row-reverse','column-reverse'].includes(s.flexDirection)&&s.flexWrap==='nowrap'))why='flex-direction '+s.flexDirection+' with flex-wrap '+s.flexWrap;
+  else if(!grid&&!(s.flexDirection==='row'&&['nowrap','wrap','wrap-reverse'].includes(s.flexWrap)||['column','row-reverse','column-reverse'].includes(s.flexDirection)&&s.flexWrap==='nowrap'))why='flex-direction '+s.flexDirection+' with flex-wrap '+s.flexWrap;
   else if(!ok(s.justifyContent,['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly']))why='justify-content '+s.justifyContent;
   else if(!ok(s.alignItems,['normal','start','end','flex-start','flex-end','center','stretch']))why='align-items '+s.alignItems;
   else if(el.hasAttribute('data-bleed'))why='data-bleed';
@@ -324,6 +324,25 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
+ // Size container queries: the rules inside @container are applied as they are at export. Unity does not evaluate
+ // them again when a container's width changes at runtime, so the change they describe would not happen.
+ (function scan(list){
+  for(const rule of list){
+   if(rule instanceof CSSContainerRule){
+    const hits=[...rule.cssRules].flatMap(r=>{try{return r.selectorText?[...main.querySelectorAll(r.selectorText)]:[]}catch{return []}});
+    if(hits.length){
+     let container=null;
+     for(let e=hits[0].parentElement;e&&!container&&e!==document.body;e=e.parentElement){
+      const cs=getComputedStyle(e);
+      if(cs.containerType&&cs.containerType!=='normal'&&(!rule.containerName||cs.containerName.split(/\s+/).includes(rule.containerName)))container=e;
+     }
+     issue(container||hits[0],'VUI068','warning','@container','"@container '+rule.conditionText+'" is applied as at export'+(container?' for '+(container.id||container.localName)+' ('+Math.round(container.getBoundingClientRect().width)+' px wide)':'')+
+      '; Unity does not switch these rules when the container\'s width changes at runtime. For changes with the window use @media; for a layout that adapts by itself use a grid with auto-fill or a wrapping flex row');
+    }
+   }
+   if(rule.cssRules)scan(rule.cssRules);
+  }
+ })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
  const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-static vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';

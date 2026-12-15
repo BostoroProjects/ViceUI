@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); Wrap(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -527,6 +527,33 @@ static class ViceUIPhase6Tests
             });
             Try("four cards (Grid-4.json)", () => { Bind(items.Take(4).ToList()); return Tree(root, "Input/Grid-4.json"); });
             Try("back to five cards (Grid-0.json)", () => { Bind(items); return Tree(root, "Input/Grid-0.json"); });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Wrap.html: tags that wrap onto lines (flex basis 160 px, grow) centred in a fixed-height box, and blocks that
+    // wrap from the bottom up (wrap-reverse). A wider window and a longer tag give Chrome's boxes (Wrap-*.json).
+    static void Wrap()
+    {
+        GameObject prefab = null;
+        Try("build Wrap.html: wrapping rows, align-content, wrap-reverse", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Wrap", "Input", Generated, Legacy);
+            return AssetDatabase.GetAssetPath(prefab);
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            responsive.Simulate(new Vector2(1920, 1080));
+            var t4 = root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "t4").GetComponentInChildren<TMP_Text>(true);
+            Try("as built (Wrap-0.json)", () => Tree(root, "Input/Wrap-0.json"));
+            Try("a 2560×1080 window: all tags on one line, the stack on two (Wrap-2560.json)", () => { responsive.Simulate(new Vector2(2560, 1080)); return Tree(root, "Input/Wrap-2560.json"); });
+            Try("back to 1920×1080 (Wrap-0.json)", () => { responsive.Simulate(new Vector2(1920, 1080)); return Tree(root, "Input/Wrap-0.json"); });
+            Try("a longer tag wraps inside its box and grows its line (Wrap-long.json)", () => { ViceBindings.Field.Show(t4, "Перчатки из тонкой кожи с подкладкой"); return Tree(root, "Input/Wrap-long.json"); });
+            Try("the tag back (Wrap-0.json)", () => { ViceBindings.Field.Show(t4, "Перчатки"); return Tree(root, "Input/Wrap-0.json"); });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
