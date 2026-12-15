@@ -19,3 +19,5 @@ or by hand: `Unity.exe -batchmode -projectPath <this folder> -executeMethod Vice
 ## Phase 4 · live rows
 
 `ViceUIPhase4Tests.cs` builds `Flex.json` (Tools~/tests/fixtures/Flex.html) and compares every box with Chrome (±1 px) as built, after longer texts are set at runtime (`FlexLong.json`), after switching to English (`FlexEn.json`, Chakra Petch lines are taller) and back: `margin-left:auto` in a live row, a nested row whose width follows its texts, a nested row whose height follows its text. It also imports `Relayout.json`, compiled before auto margins existed, and checks that no item gets one. `run output/ViceUI/phase1-unity/project ViceUIPhase4Tests.Run` — `Output/phase4-results.json`.
+
+Node checks of the comparison tools (no Unity): `node "Tools~/tests/compare.test.mjs"` (1:1 only at zero difference, offsets, a tint without a shift, size mismatch, labels) and `node "Tools~/tests/matrix.test.mjs"` (window colour, `<main>` fitted at 1280×720, 1920×1080 and 2560×1080, an opening animation shot at its end, invalid colour).

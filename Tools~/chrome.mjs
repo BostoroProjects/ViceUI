@@ -69,7 +69,7 @@ export async function launch(browser=findBrowser()){
 
  // Opens a page in a fresh browser context with the exact viewport. Virtual time mirrors the
  // former --virtual-time-budget behaviour: scripts and animations advance by the budget, then stop.
- async function open(url,{width,height,scale=1,budget=3000,transparent=true}={}){
+ async function open(url,{width,height,scale=1,budget=3000,transparent=true,background=null}={}){
   const {browserContextId}=await send('Target.createBrowserContext',{disposeOnDetach:true});
   const {targetId}=await send('Target.createTarget',{url:'about:blank',browserContextId});
   const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
@@ -87,6 +87,13 @@ export async function launch(browser=findBrowser()){
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
     return r.result.value;
    },
+   // Lets virtual time run for ms so the page draws a new frame (a change made while time stands still is
+   // otherwise not on the surface a screenshot reads).
+   async advance(ms){
+    const expired=waitFor(m=>m.sessionId===sessionId&&m.method==='Emulation.virtualTimeBudgetExpired',60000,'virtual time budget');
+    await s('Emulation.setVirtualTimePolicy',{policy:'advance',budget:ms});
+    await expired;
+   },
    async screenshot(){
     const {data}=await s('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
     return Buffer.from(data,'base64');
@@ -97,7 +104,10 @@ export async function launch(browser=findBrowser()){
    }
   };
   await page.resize(width,height,scale);
-  if(transparent)await s('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}});
+  // An opaque window colour ({r,g,b,a:1}) is set before navigation: changed on a loaded page while virtual time
+  // stands still, it leaves a stale frame on the surface that screenshots read.
+  if(background)await s('Emulation.setDefaultBackgroundColorOverride',{color:background});
+  else if(transparent)await s('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}});
   // Virtual time starts paused at zero; after navigation it advances by the budget.
   await s('Emulation.setVirtualTimePolicy',{policy:'pause'});
   const {errorText}=await s('Page.navigate',{url});

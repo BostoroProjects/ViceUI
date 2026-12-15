@@ -4,8 +4,9 @@
 //
 //   node compare.mjs <run.json> [--before <older run.json>] [--out <dir>] [--require-exact]
 //
-// run.json: { run, frames:[{ id, size:[w,h], original, vice, zones:[{name,kind,o:[x,y,w,h],v:[x,y,w,h]}], ... }] }
-// ("original" is the reference, "vice" the candidate; paths are relative to run.json). Writes report.json,
+// run.json: { run, labels?:{original,vice}, pairs?:{original,vice}, frames:[{ id, size:[w,h], original, vice,
+// zones:[{name,kind,o:[x,y,w,h],v:[x,y,w,h]}], ... }] } ("original" is the reference, "vice" the candidate; paths are
+// relative to run.json; labels name both sides in the report, by default «Оригинал» and «ViceUI»). Writes report.json,
 // report.md, index.html, diff/ and crops/ next to run.json (or to --out). Exit code: 0 report written,
 // 1 a pair could not be compared (missing frame, size mismatch, errors recorded in run.json) or, with
 // --require-exact, a pair is not pixel-identical; 2 invalid arguments.
@@ -187,6 +188,7 @@ const pct=v=>(v*100).toFixed(v>0&&v<.0001?5:3)+' %';
 
 export function markdown(report){
  const lines=['# Сравнение пар · '+report.run,'',report.header||'',
+  ...(report.pairsInfo?['','Эталон: '+report.labels.original+' — '+report.pairsInfo.original,'Кандидат: '+report.labels.vice+' — '+report.pairsInfo.vice]:[]),
   '','| Кадр | Размер | Изменено пикс. | Макс. | Средн. | > 24/255 | Геометрия | Итог |','|---|---|---:|---:|---:|---:|---|---|'];
  for(const p of report.pairs){
   if(p.errors.length){lines.push('| '+p.id+' | '+(p.size||[]).join('×')+' | — | — | — | — | — | ❌ '+p.errors.join('; ')+' |');continue}
@@ -244,18 +246,18 @@ function card(p){
  if(p.note)h+='<p class="warn">'+p.note+'</p>';
  if(p.hits){
   const yn=v=>v?'<span class="ok">да</span>':'<span class="bad">нет</span>';
-  const t=(k,name)=>p.hits[k]&&p.hits[k]!=='null'?name+' ('+p.hits[k].point.map(Math.round).join(', ')+'): оригинал '+yn(p.hits[k].original)+', ViceUI '+yn(p.hits[k].vice):'';
-  h+='<p>Попадание в первую карточку · '+[t('originalCentre','центр в оригинале'),t('viceCentre','центр в копии')].filter(Boolean).join(' · ')+'</p>';
+  const t=(k,name)=>p.hits[k]&&p.hits[k]!=='null'?name+' ('+p.hits[k].point.map(Math.round).join(', ')+'): '+R.labels.original+' '+yn(p.hits[k].original)+', '+R.labels.vice+' '+yn(p.hits[k].vice):'';
+  h+='<p>Попадание в первую карточку · '+[t('originalCentre','центр: '+R.labels.original),t('viceCentre','центр: '+R.labels.vice)].filter(Boolean).join(' · ')+'</p>';
  }
  if(p.before)h+='<p>До исправлений ('+p.before.run+'): изменено '+p.before.changed+', выше порога '+pc(p.before.aboveShare)+' → сейчас '+f.changed+', '+pc(f.aboveShare)+'</p>';
- h+='<div class="tools"><span>Оригинал</span><input type="range" min="0" max="100" value="50"><span>ViceUI</span><select><option value="">Наложение</option><option value="plain">Разница</option><option value="boost">Усиленная разница</option></select></div>';
+ h+='<div class="tools"><span>'+R.labels.original+'</span><input type="range" min="0" max="100" value="50"><span>'+R.labels.vice+'</span><select><option value="">Наложение</option><option value="plain">Разница</option><option value="boost">Усиленная разница</option></select></div>';
  h+='<div class="view"><img loading="lazy" class="bottom" src="'+p.vice+'"><img loading="lazy" class="top" src="'+p.original+'"></div>';
  h+='<table><tr><th>Область</th><th>Пикселей</th><th>Изменено</th><th>Макс.</th><th>Средн.</th><th>&gt; 24/255</th><th>Видимое смещение x, y, w, h</th><th>Рамки элементов (справочно)</th></tr>'+row('Весь кадр',f);
  for(const [k,name] of [['geometry','Геометрия'],['text','Текст'],['decor','Декор']])if(p.kinds[k].pixels)h+=row(name+' (все зоны)',p.kinds[k],'до '+p.kinds[k].maxOffset+' px','до '+p.kinds[k].maxBoxOffset.toFixed(2)+' px');
  h+='</table><details><summary>Зоны ('+p.zones.length+')</summary><table><tr><th>Зона</th><th>Пикселей</th><th>Изменено</th><th>Макс.</th><th>Средн.</th><th>&gt; 24/255</th><th>Видимое смещение x, y, w, h</th><th>Рамки элементов</th></tr>';
  for(const z of p.zones){
-  if(z.missing){h+='<tr><td>'+z.name+'</td><td colspan="7" class="bad">нет в '+(z.missing==='reference'?'оригинале':'копии')+'</td></tr>';continue}
-  const io=z.inkOffset?[z.inkOffset.dx,z.inkOffset.dy,z.inkOffset.dw,z.inkOffset.dh].join(', '):z.inkMissing?'<span class="bad">не видно в '+(z.inkMissing==='reference'?'оригинале':'копии')+'</span>':'—';
+  if(z.missing){h+='<tr><td>'+z.name+'</td><td colspan="7" class="bad">нет: '+(z.missing==='reference'?R.labels.original:R.labels.vice)+'</td></tr>';continue}
+  const io=z.inkOffset?[z.inkOffset.dx,z.inkOffset.dy,z.inkOffset.dw,z.inkOffset.dh].join(', '):z.inkMissing?'<span class="bad">не видно: '+(z.inkMissing==='reference'?R.labels.original:R.labels.vice)+'</span>':'—';
   h+=row(z.name+' · '+z.kind,z.stats,io+(z.centre?' · центр '+z.centre.dx+', '+z.centre.dy:''),[z.offset.dx,z.offset.dy,z.offset.dw,z.offset.dh].join(', '));
  }
  h+='</table></details>';
@@ -263,7 +265,7 @@ function card(p){
   h+='<div class="crops">';
   for(const c of p.crops){const w=Math.min(4,Math.max(1,Math.floor(560/(c.box[2]-c.box[0]))));
    h+='<div class="crop"><figcaption>'+c.zone+' ×'+w+'</figcaption><div style="display:flex;gap:6px">'+
-   ['original','vice','diff'].map(k=>'<figure><img loading="lazy" src="'+c[k]+'" width="'+(c.box[2]-c.box[0])*w+'"><figcaption>'+({original:'оригинал',vice:'ViceUI',diff:'разница'})[k]+'</figcaption></figure>').join('')+'</div></div>';}
+   ['original','vice','diff'].map(k=>'<figure><img loading="lazy" src="'+c[k]+'" width="'+(c.box[2]-c.box[0])*w+'"><figcaption>'+({original:R.labels.original,vice:R.labels.vice,diff:'разница'})[k]+'</figcaption></figure>').join('')+'</div></div>';}
   h+='</div>';
  }
  h+='<p>Воспроизвести: <code>'+p.repro+'</code></p>';
@@ -308,12 +310,14 @@ export function compareRun(runFile,{before=null,out=null,images=true,repro=null}
  const layout=pairs.filter(p=>!p.exact&&p.layoutMatches);
  const report={run:run.run||path.basename(base),unity:run.unity,package:run.package,plan:run.plan,
   runErrors:run.errors||[],runWarnings:run.warnings||[],threshold:THRESHOLD,
+  labels:{original:run.labels?.original||'Оригинал',vice:run.labels?.vice||'ViceUI'},pairsInfo:run.pairs||null,
   totals:{pairs:pairs.length,exact:exact.length,layoutOnly:layout.length,different:pairs.length-exact.length-layout.length-failed.length,failed:failed.length},pairs};
  report.header='Пар: '+pairs.length+' · 1:1 (ноль изменённых пикселей): '+exact.length+' · расположение совпало, изображение отличается: '+layout.length+
   ' · отличаются расположение и изображение: '+report.totals.different+' · ошибок: '+failed.length+
   (report.runErrors.length?' · ошибки прогона: '+report.runErrors.join('; '):'');
  report.header_html=report.header.replace(/</g,'&lt;')+'<br>Unity '+(run.unity||'?')+' · пакет '+(run.package?.version||'?')+' '+(run.package?.git||'')+
-  ' · порог 24/255 — только для поиска, «1:1» — ноль изменённых пикселей без порога.';
+  ' · порог 24/255 — только для поиска, «1:1» — ноль изменённых пикселей без порога.'+
+  (run.pairs?'<br>Эталон: '+report.labels.original+' — '+String(run.pairs.original).replace(/</g,'&lt;')+'<br>Кандидат: '+report.labels.vice+' — '+String(run.pairs.vice).replace(/</g,'&lt;'):'');
  fs.writeFileSync(path.join(outDir,'report.json'),JSON.stringify(report,null,1));
  fs.writeFileSync(path.join(outDir,'report.md'),markdown(report));
  fs.writeFileSync(path.join(outDir,'index.html'),page(report));

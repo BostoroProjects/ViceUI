@@ -1,7 +1,12 @@
 // Window-size matrix for Vice UI screens, measured in Chrome with the same formula and @media
 // conditions that Unity uses. Writes JSON, screenshots and an HTML page; exits 1 on any failure.
 //
-//   node "Tools~/matrix.mjs" <ScreenDirectory> <Screen|--all> [--size 1280x1024] [--out <dir>] [--json]
+//   node "Tools~/matrix.mjs" <ScreenDirectory> <Screen|--all> [--size 1280x1024] [--out <dir>] [--background #rrggbb] [--fit-shots] [--json]
+//
+// --background paints the window behind the page in an opaque colour (default: transparent), so a frame can be
+// compared pixel for pixel with a Unity frame captured on the same background. --fit-shots draws the screenshot of a
+// fixed screen the way Unity shows it in that window: <main> scaled by min(W/w, H/h) and centred, with the @media
+// profile of the window (measurements are taken before and stay in CSS pixels of the unscaled page).
 //
 // For each window size it records the scale and CSS viewport, Chrome's actual innerWidth,
 // innerHeight and devicePixelRatio, the result of every @media rule, the selected profile,
@@ -34,6 +39,15 @@ for(let v;(v=flag('--size'));){
  sizes.push([+m[1],+m[2]]);
 }
 const outRoot=flag('--out');
+const fitShots=args.includes('--fit-shots');
+if(fitShots)args.splice(args.indexOf('--fit-shots'),1);
+const backgroundText=flag('--background');
+let background=null;
+if(backgroundText){
+ const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(backgroundText);
+ if(!m){console.error('--background expects #rrggbb');process.exit(2)}
+ background={r:parseInt(m[1],16),g:parseInt(m[2],16),b:parseInt(m[3],16),a:1};
+}
 const json=args.includes('--json');
 const [directory,target]=args.filter(a=>a!=='--json');
 if(!directory||!target||!/^([a-zA-Z]\w*|--all)$/.test(target)){
@@ -126,8 +140,13 @@ try{
    const chosen=adaptive?pick(viewport[0],viewport[1]):pick(W,H);
    Object.assign(entry,chosen);
    if(!chosen.exact){entry.ok=false;entry.errors.push('no compiled profile for @media results '+chosen.signature)}
-   const page=await browser.open(url,{width:vw,height:vh,scale:dpr});
+   const page=await browser.open(url,{width:vw,height:vh,scale:dpr,background});
    try{
+    // The layout is measured and shot settled: finite animations (an opening sequence) are paused at their end, so a
+    // slow first page in the virtual time budget is not caught mid-animation, then the page draws one more frame
+    // (while virtual time stands still the screenshot would read the previous one). Endless animations run on.
+    await page.evaluate('for(const a of document.getAnimations()){const t=a.effect&&a.effect.getComputedTiming();if(t&&isFinite(t.endTime)){a.pause();a.currentTime=t.endTime}}',false);
+    await page.advance(100);
     const data=await page.evaluate('('+probe+')('+JSON.stringify(texts)+')');
     entry.inner=[data.innerWidth,data.innerHeight];entry.chromeDpr=data.dpr;
     if(data.innerWidth!==vw||data.innerHeight!==vh){entry.ok=false;entry.errors.push('Chrome viewport '+data.innerWidth+'x'+data.innerHeight+' instead of '+vw+'x'+vh)}
@@ -139,6 +158,11 @@ try{
     entry.nodes=data.nodes.map(n=>({...n,px:[ox+(n.x-data.main.x)*scale,oy+(n.y-data.main.y)*scale,n.w*scale,n.h*scale]}));
     entry.problems=data.problems;
     if(adaptive&&data.problems.length){entry.ok=false;entry.errors.push(...data.problems.map(p=>p.id+': '+p.kind+' '+p.message))}
+    if(fitShots&&!adaptive&&(Math.abs(scale-1)>1e-9||Math.abs(ox)>1e-9||Math.abs(oy)>1e-9)){
+     await page.evaluate('(()=>{const m=document.querySelector("main");m.style.transformOrigin="0 0";m.style.transform="translate('+(ox-data.main.x)+'px,'+(oy-data.main.y)+'px) scale('+scale+')"})()',false);
+     await page.advance(100);
+     entry.fitted={scale,offset:[ox,oy]};
+    }
     const png=await page.screenshot();
     entry.screenshot=[...pngSize(png)];
     entry.file=name+'-'+W+'x'+H+'.png';

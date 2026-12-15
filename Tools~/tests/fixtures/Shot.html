@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>ViceUI · matrix screenshots: background, fitted main, settled animation</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+main{width:1920px;height:1080px;position:relative}
+/* An opening animation that lasts longer than nothing: a screenshot must show its end, not a frame on the way. */
+@keyframes grow{from{opacity:0;transform:scale(.1)}to{opacity:1;transform:none}}
+#box{position:absolute;left:960px;top:540px;width:480px;height:270px;background:#ff0000;transform-origin:0 0;animation:grow .4s linear forwards}
+</style></head><body>
+<main id="screen"><div id="box"></div></main>
+</body></html>
