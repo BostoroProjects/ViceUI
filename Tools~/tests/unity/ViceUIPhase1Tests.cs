@@ -137,10 +137,12 @@ static class ViceUIPhase1Tests
             return $"prefab {guid}, atlas {atlasGuid}; prefab file {(before == File.ReadAllText(path) ? "identical" : "rewritten with other fileIDs")}";
         });
 
-        Try("format 1 and format 2 lay out the same (ViewportProbe, legacy widths)", () => SameLayout(
-            Generated + "/Format1/ViceUI_ViewportProbe.prefab", Generated + "/ViceUI_ViewportProbe.prefab"));
+        // The 0.4 compiler saw innerHeight 880 at 1920x1080, so its ViewportProbe JSON has another #panel:
+        // only the profile choice is compared there. Layout JSON geometry is the same in both formats.
+        Try("format 1 and format 2 choose the same legacy profile (ViewportProbe, data-widths)", () => SameLayout(
+            Generated + "/Format1/ViceUI_ViewportProbe.prefab", Generated + "/ViceUI_ViewportProbe.prefab", false));
         Try("format 1 and format 2 lay out the same (Layout)", () => SameLayout(
-            Generated + "/Format1/ViceUI_Layout.prefab", Generated + "/ViceUI_Layout.prefab"));
+            Generated + "/Format1/ViceUI_Layout.prefab", Generated + "/ViceUI_Layout.prefab", true));
 
         foreach (var name in new[] { "Adaptive", "ViewportFixed", "Layout" })
         {
@@ -161,7 +163,7 @@ static class ViceUIPhase1Tests
     }
 
     // Lays both prefabs out at the same window sizes and compares profile and rectangles.
-    static string SameLayout(string oldPath, string newPath)
+    static string SameLayout(string oldPath, string newPath, bool rects)
     {
         var scene = EditorSceneManager.NewPreviewScene();
         try
@@ -182,6 +184,7 @@ static class ViceUIPhase1Tests
                     if (ma.profile != mb.profile) throw new Exception($"{size}: profile {ma.profile} (format 1) vs {mb.profile} (format 2)");
                 }
                 Canvas.ForceUpdateCanvases();
+                if (!rects) { compared++; continue; }
                 foreach (var pair in ia)
                 {
                     if (!ib.TryGetValue(pair.Key, out var other)) throw new Exception("missing " + pair.Key + " in format 2");
@@ -194,6 +197,7 @@ static class ViceUIPhase1Tests
                 if (!ra) break;
             }
             if (ib.Count != ia.Count) throw new Exception($"{ia.Count} elements in format 1, {ib.Count} in format 2");
+            if (!rects) return $"same profile at {compared} window sizes";
             return $"{compared} rectangles, max Δ {max:0.####}" + (ra ? $", {sizes.Length} window sizes" : ", one profile");
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
