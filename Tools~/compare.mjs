@@ -112,7 +112,7 @@ function crop(img,[x0,y0,x1,y1]){
 
 export function comparePair(frame,base,outDir,options={}){
  const result={id:frame.id,size:frame.size,lang:frame.lang,state:frame.state,t:frame.t,focus:frame.focus,
-  background:frame.background,note:frame.note,reference:frame.reference,scale:frame.scale,errors:[]};
+  background:frame.background,note:frame.note,reference:frame.reference,scale:frame.scale,hits:frame.hits,errors:[]};
  let a,b;
  try{
   a=decode(fs.readFileSync(path.join(base,frame.original)));
@@ -240,6 +240,11 @@ function card(p){
  const f=p.frame,cls=p.exact?'ok':p.layoutMatches?'warn':'bad';
  let h='<h2><b>'+p.id+'</b><span class="'+cls+'">'+p.verdict+'</span><span>'+p.size.join('×')+' · '+p.lang+' · '+p.state+' · t '+p.t+' % · фокус: '+p.focus+' · фон '+p.background+'</span></h2>';
  if(p.note)h+='<p class="warn">'+p.note+'</p>';
+ if(p.hits){
+  const yn=v=>v?'<span class="ok">да</span>':'<span class="bad">нет</span>';
+  const t=(k,name)=>p.hits[k]&&p.hits[k]!=='null'?name+' ('+p.hits[k].point.map(Math.round).join(', ')+'): оригинал '+yn(p.hits[k].original)+', ViceUI '+yn(p.hits[k].vice):'';
+  h+='<p>Попадание в первую карточку · '+[t('originalCentre','центр в оригинале'),t('viceCentre','центр в копии')].filter(Boolean).join(' · ')+'</p>';
+ }
  if(p.before)h+='<p>До исправлений ('+p.before.run+'): изменено '+p.before.changed+', выше порога '+pc(p.before.aboveShare)+' → сейчас '+f.changed+', '+pc(f.aboveShare)+'</p>';
  h+='<div class="tools"><span>Оригинал</span><input type="range" min="0" max="100" value="50"><span>ViceUI</span><select><option value="">Наложение</option><option value="plain">Разница</option><option value="boost">Усиленная разница</option></select></div>';
  h+='<div class="view"><img loading="lazy" class="bottom" src="'+p.vice+'"><img loading="lazy" class="top" src="'+p.original+'"></div>';

@@ -15,3 +15,7 @@ or by hand: `Unity.exe -batchmode -projectPath <this folder> -executeMethod Vice
 `run output/ViceUI/phase1-unity/project ViceUIPhase3Tests.Run` — results in `Output/phase3-results.json`, the per-text table in `Output/phase3-texts.json`, the frame in `Output/Fonts-unity.png`.
 
 `ViceUIPhase3Screens.cs` builds every format 3 JSON in `Input/project` (the real screens, compiled with the working copy; their game sprites copied under `Assets` with their `.meta`) at its reference size and measures every visible text against Chrome: face chain, size, lines, first baseline, line widths and starts, the face TMP used for each character, automatic sizing. `run output/ViceUI/phase1-unity/project ViceUIPhase3Screens.Run` — `Output/phase3-screens.json` and `Output/screens/<name>-unity.png` for zoomed pairs with the `-browser.png` frames.
+
+## Phase 4 · live rows
+
+`ViceUIPhase4Tests.cs` builds `Flex.json` (Tools~/tests/fixtures/Flex.html) and compares every box with Chrome (±1 px) as built, after longer texts are set at runtime (`FlexLong.json`), after switching to English (`FlexEn.json`, Chakra Petch lines are taller) and back: `margin-left:auto` in a live row, a nested row whose width follows its texts, a nested row whose height follows its text. It also imports `Relayout.json`, compiled before auto margins existed, and checks that no item gets one. `run output/ViceUI/phase1-unity/project ViceUIPhase4Tests.Run` — `Output/phase4-results.json`.

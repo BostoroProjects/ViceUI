@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · flex lines: auto margins, nested rows, heights by font</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-Regular.ttf)}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-Bold.ttf);font-weight:bold}
+@font-face{font-family:PlayFallback;src:url(fonts/Play-Regular.ttf);font-weight:100 900}
+:root{--f:"Chakra Petch",PlayFallback}
+:root:lang(ru){--f:Play}
+*{box-sizing:border-box;margin:0;padding:0;white-space:nowrap}
+body{background:#120a18;color:#f3e6ff;font:16px var(--f)}
+main{width:1920px;height:1080px;position:relative}
+/* A header line: the bars keep to the link with margin-left:auto, the left part is a nested row whose
+   width follows its texts. Every text box is line-height:normal plus padding, so its height follows the
+   font of the language. */
+#head{position:absolute;left:40px;top:40px;width:900px;height:80px;display:flex;align-items:center;padding:0 28px 2px 84px;background:#27232b}
+#logo{width:34px;height:34px;margin-right:10px;background:#ff3fa8}
+#lead{display:flex;align-items:center}
+#title{font:bold 34px var(--f);line-height:normal;padding:4.5px 2px 4.5px 1px;margin-right:20px}
+#crumb{font-size:16px}
+#bars{margin-left:auto;width:22px;height:18px;margin-right:13px;background:#ff3fa8}
+#link{font-size:15px;margin-right:26px}
+#close{width:48px;height:48px;border:2px solid #a67e46}
+/* A column: a heading, a nested row with height:auto (its height comes from the subtitle) and a block. */
+#col{position:absolute;left:40px;top:200px;width:800px;display:flex;flex-direction:column}
+#heading{font:bold 46px var(--f);line-height:normal;padding:4.5px 0;color:#ff3fa8}
+#sub{display:flex;align-items:center;margin:6px 0 34px}
+#slash{width:14px;height:17px;margin-right:6px;background:#e9b25c}
+#subtitle{font-size:18px;padding:4px 3px 4px 0}
+#rule{flex:1;height:1px;margin-left:18px;background:#ac8345}
+#block{height:100px;background:#381a2c}
+</style></head><body>
+<main id="flex" data-langs="en">
+ <header id="head" data-layout>
+  <div id="logo"></div>
+  <div id="lead" data-layout><strong id="title">ЧИП</strong><span id="crumb">ПРИЛОЖЕНИЯ</span></div>
+  <div id="bars"></div>
+  <span id="link">СВЯЗЬ</span>
+  <div id="close"></div>
+ </header>
+ <div id="col" data-layout>
+  <h1 id="heading">ПРИЛОЖЕНИЯ</h1>
+  <div id="sub" data-layout><div id="slash"></div><span id="subtitle">Установленные модули</span><div id="rule"></div></div>
+  <div id="block"></div>
+ </div>
+</main>
+</body></html>

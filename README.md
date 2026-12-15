@@ -87,9 +87,20 @@ From JSON format 3 every text node is drawn as Chrome draws it, with no automati
 
 Known differences that remain: TMP does not join `fi`/`fl` ligatures, it breaks a word longer than the line (VUI047), it synthesizes bold and italic in its own way (VUI044), and a line that holds `sub` or `sup` or glyphs from a fallback font with other metrics can sit up to a few pixels from Chrome's line box.
 
+## Live rows and pixel comparison
+
+Live containers (`data-layout`) lay their items out again when a text, the language or the container width changes:
+
+- **Auto margins.** `margin-left:auto` (or right, top, bottom along the main axis of a flex line) takes an equal share of the free space of the line, as in the browser: the item and everything after it keep to the end of the line, and `justify-content` has nothing left to spread. The compiler reads the keyword through the typed OM (`getComputedStyle` reports the used length) and exports `autoBefore` / `autoAfter`; JSON without these fields imports as before.
+- **Nested rows.** A live row with `width:auto` inside another line is as wide as its items, and a nested live container with `height:auto` is as tall as its content. A header whose left part is a row of texts and whose right part keeps to the edge, or a subtitle row in a column, follows a longer translation without fixed widths.
+- **Heights by font.** A text box with `line-height:normal` takes the line height of its current font (Chrome: rounded ascent plus descent), so with `data-langs` a language drawn with a taller font makes the box and the content below move, as a UI Toolkit label does.
+
+`Tools~/compare.mjs <run.json> [--before <report.json>] [--require-exact]` compares rendered frame pairs (a reference such as an original UI Toolkit screen and its ViceUI copy) without resizing, blurring or shifting them: frames of different sizes stop with an error. For the whole frame and each zone (from the real bounds of both renders) it reports changed pixels without a threshold, the largest and mean channel difference, the share above 24/255, the offsets of the element boxes and of the visible content (and its weighted centre), alpha separately. It writes `report.json`, `report.md` and `index.html`: a filter *only differences*, an overlay slider, plain and amplified difference, zoomed zones and the command that reproduces each frame. **1:1** is reported only for a pair with no changed pixel at all; *layout matches* means the visible content of every zone is within one pixel.
+
 ## Changes for 0.4.13
 
 - The compiler tests more atlas widths and exports the smallest layout it finds. Atlas tiles retain their original dimensions and two pixels of padding on each side. Rebuild a screen from HTML to update the JSON and PNG together.
 - A live container with `data-clip` can use `overflow: clip` on both axes when all borders and `overflow-clip-margin` are zero. Unity clips its children using RectMask2D.
+- Preview 4: flex auto margins, nested live rows sized by their content, `Tools~/compare.mjs` (pixel comparison of frame pairs), `Tools~/tests/fixtures/Flex*.html` and `ViceUIPhase4Tests`.
 - Preview 3: exact text and fonts (JSON format 3, see *Fonts and text*), `ViceText`, content-sized flex items and auto-height containers in fixed screens, boxes sized by their text, vertically centred button text, font diagnostics VUI040–VUI047, `Tools~/tests/text.test.mjs`. Rows cloned at runtime keep their template's language and profile. The compiler accepts `flow-start`/`flow-end`, which some Chrome builds report for `flex-start`/`flex-end`.
 - Preview 2: independent window width and height, `@media` profiles, the adaptive mode, the window matrix and JSON format 2 (see *Window size, area and scale*). The compiler drives Chrome over the DevTools protocol with an exact viewport instead of `--dump-dom`, which reported a viewport 200 px shorter than requested.
