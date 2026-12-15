@@ -9,6 +9,8 @@ namespace ViceEmporium.ViceUI
         {
             public float size,min,max,before,after,offset;
             public bool percent,auto;
+            // margin:auto along the main axis of a flex line: takes an equal share of the free space.
+            public bool autoBefore,autoAfter;
         }
         [System.Serializable] public struct Style
         {

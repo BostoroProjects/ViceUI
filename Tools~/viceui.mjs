@@ -408,9 +408,12 @@ function extract(paint,frozen,chunk,plan){
      if(!/^(auto|[\d.]+(px|%))$/.test(v)||!(min==='auto'||min.endsWith('px'))||!(max==='none'||max.endsWith('px')))
       fail('expected auto, px or % sizes and px limits on '+dim);
      const percent=v.endsWith('%');
+     // margin:auto takes the free space of the line at runtime (getComputedStyle reports the used length,
+     // the typed OM keeps the keyword). Only along the main axis, as in flexbox.
+     const autoBefore=main&&typed('margin-'+lo.toLowerCase())==='auto',autoAfter=main&&typed('margin-'+hi.toLowerCase())==='auto';
      return {size:v==='auto'?measured:px(v)/(percent?100:1),percent,auto:v==='auto',
-      min:px(min),max:max==='none'?1e7:px(max),before:px(s['margin'+lo]),after:px(s['margin'+hi]),
-      offset:s.position==='relative'?px(s[lo.toLowerCase()]):0};
+      min:px(min),max:max==='none'?1e7:px(max),before:autoBefore?0:px(s['margin'+lo]),after:autoAfter?0:px(s['margin'+hi]),
+      autoBefore,autoAfter,offset:s.position==='relative'?px(s[lo.toLowerCase()]):0};
     }
     if(!['auto','normal','stretch','center','start','end','flex-start','flex-end'].includes(flowless(s.alignSelf)))fail('unsupported align-self');
     itemRule={align:flowless(s.alignSelf),x:axis('width','Left','Right',r.width,p.flexDirection==='row'),

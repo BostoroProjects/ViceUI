@@ -58,7 +58,22 @@ namespace ViceEmporium.ViceUI
                     }
                     rectChildren[k]=item;
                 }
-            SetLayoutInputForAxis(0,-1,0,0,0);
+            // Flex lines report their content width, so a parent line can size a nested row with width:auto.
+            float preferred=0;
+            var r=Rule;
+            if(r.mode!="grid" && rectChildren.Count>0)
+            {
+                float sum=0,max=0;
+                for(int i=0;i<rectChildren.Count;i++)
+                {
+                    var a=Item(i).x;
+                    float length=a.percent?0:Width(i,a,0)+a.before+a.after;
+                    sum+=length;
+                    max=Mathf.Max(max,length);
+                }
+                preferred=r.left+r.right+(r.mode=="row"&&!r.wrap?sum+(rectChildren.Count-1)*r.gapX:max);
+            }
+            SetLayoutInputForAxis(0,-1,preferred,0,0);
         }
         public override void CalculateLayoutInputVertical()
         {
@@ -70,7 +85,7 @@ namespace ViceEmporium.ViceUI
                 preferred=s.top+s.bottom+total*s.rowHeight+Mathf.Max(0,total-1)*s.gapY;
             }
             else if(s.wrap) preferred=s.top+s.bottom+MeasureRows(s);
-            else if(s.autoHeight && rectChildren.Count>0)
+            else if(rectChildren.Count>0)
             {
                 // Flex without wrapping: a column stacks its items, a row takes the tallest item.
                 float sum=0,max=0;
@@ -142,7 +157,14 @@ namespace ViceEmporium.ViceUI
         }
         float Width(int i,ViceLayoutItem.Axis a,float space)
         {
-            if(a.auto && !a.percent) { var text=TextOf(rectChildren[i]); if(text) return Mathf.Clamp(text.PreferredWidth(),a.min,a.max); }
+            if(a.auto && !a.percent)
+            {
+                var text=TextOf(rectChildren[i]);
+                if(text) return Mathf.Clamp(text.PreferredWidth(),a.min,a.max);
+                // a nested row with width:auto is as wide as its items
+                if(rectChildren[i].TryGetComponent<ViceLayout>(out var sub) && sub.Rule.mode=="row" && !sub.Rule.wrap)
+                    return Mathf.Clamp(sub.preferredWidth,a.min,a.max);
+            }
             return Length(a,space);
         }
 
@@ -175,8 +197,8 @@ namespace ViceEmporium.ViceUI
 
         float CrossHeight(int i,ViceLayoutItem.Axis a,float space)
         {
-            if(a.auto && rectChildren[i].TryGetComponent<ViceLayout>(out var sub) &&
-                (sub.Rule.mode=="grid"||sub.Rule.wrap))return Mathf.Clamp(sub.preferredHeight,a.min,a.max);
+            // a nested container with height:auto is as tall as its content (grid, wrapped or single line)
+            if(a.auto && !a.percent && rectChildren[i].TryGetComponent<ViceLayout>(out var sub))return Mathf.Clamp(sub.preferredHeight,a.min,a.max);
             if(a.auto && !a.percent) { var text=TextOf(rectChildren[i]); if(text) return Mathf.Clamp(text.PreferredHeight(rectChildren[i].rect.width),a.min,a.max); }
             return Length(a,space);
         }
@@ -273,13 +295,19 @@ namespace ViceEmporium.ViceUI
         }
         void PlaceLine(int first,int count,int axis,float available,float start,float gap,string justify)
         {
-            Spread(justify,count,Distribute(count,available),ref start,ref gap);
+            float free=Distribute(count,available);
+            // Auto margins take the positive free space in equal shares; justify-content then has nothing to spread.
+            int autos=0;
+            for(int i=0;i<count;i++) autos+=(cells[i].axis.autoBefore?1:0)+(cells[i].axis.autoAfter?1:0);
+            float share=autos>0 && free>0?free/autos:0;
+            if(autos>0) free=Mathf.Min(free,0);
+            Spread(justify,count,free,ref start,ref gap);
             for(int i=0;i<count;i++)
             {
                 var c=cells[i];
-                start+=c.axis.before;
+                start+=c.axis.before+(c.axis.autoBefore?share:0);
                 SetChildAlongAxis(rectChildren[first+i],axis,start+c.axis.offset,c.size);
-                start+=c.size+c.axis.after+gap;
+                start+=c.size+c.axis.after+(c.axis.autoAfter?share:0)+gap;
             }
         }
 
