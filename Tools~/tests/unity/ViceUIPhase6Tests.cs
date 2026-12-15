@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); Wrap(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); Wrap(); Accept(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -554,6 +554,98 @@ static class ViceUIPhase6Tests
             Try("back to 1920×1080 (Wrap-0.json)", () => { responsive.Simulate(new Vector2(1920, 1080)); return Tree(root, "Input/Wrap-0.json"); });
             Try("a longer tag wraps inside its box and grows its line (Wrap-long.json)", () => { ViceBindings.Field.Show(t4, "Перчатки из тонкой кожи с подкладкой"); return Tree(root, "Input/Wrap-long.json"); });
             Try("the tag back (Wrap-0.json)", () => { ViceBindings.Field.Show(t4, "Перчатки"); return Tree(root, "Input/Wrap-0.json"); });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Paint and click at Chrome's probe points (hits.mjs): the graphic drawn last and the control a raycast reaches.
+    static string PaintAndClicks(GameObject root, string idsJson, string hitsJson)
+    {
+        var main = (RectTransform)root.transform.Find("main");
+        var ids = new HashSet<string>(System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(idsJson), @"""id"":\s*""([^""]+)""").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value));
+        Rect Page(RectTransform t)
+        {
+            Vector2 a = new Vector2(t.rect.xMin, t.rect.yMin), b = new Vector2(t.rect.xMax, t.rect.yMax);
+            for (var u = t; u != main; u = (RectTransform)u.parent)
+            {
+                a = (Vector2)u.localPosition + Vector2.Scale(a, u.localScale);
+                b = (Vector2)u.localPosition + Vector2.Scale(b, u.localScale);
+            }
+            return Rect.MinMaxRect(a.x - main.rect.xMin, main.rect.yMax - b.y, b.x - main.rect.xMin, main.rect.yMax - a.y);
+        }
+        string Id(Transform t) { while (t && !ids.Contains(t.name)) t = t.parent; return t ? t.name : "?"; }
+        float Alpha(Graphic g) { float a = g.color.a; for (var t = g.transform; t; t = t.parent) if (t.TryGetComponent<CanvasGroup>(out var c)) a *= c.alpha; return a; }
+        var graphics = main.GetComponentsInChildren<Graphic>(false).Where(g => g.enabled && g.gameObject.activeInHierarchy).ToArray();
+        var data = JsonUtility.FromJson<Probes>(File.ReadAllText(hitsJson));
+        var bad = new List<string>();
+        foreach (var p in data.probes)
+        {
+            var at = new Vector2(p.x, p.y);
+            var paint = graphics.LastOrDefault(g => !(g is TMP_Text) && Alpha(g) > .01f && Page(g.rectTransform).Contains(at));
+            var ray = graphics.LastOrDefault(g => g.raycastTarget && Page(g.rectTransform).Contains(at));
+            var control = ray ? ray.GetComponentInParent<Selectable>() : null;
+            string painted = paint ? Id(paint.transform) : "", hit = control && control.interactable ? control.name : "";
+            if (painted != p.paint || hit != p.hit) bad.Add($"({p.x},{p.y}) paint {painted}/{p.paint} hit {hit}/{p.hit} (ray {(ray ? ray.name : "-")})");
+        }
+        if (bad.Count > 0) throw new Exception(string.Join("; ", bad));
+        return string.Join(", ", data.probes.Select(p => p.paint + (p.hit != "" ? "→" + p.hit : "")));
+    }
+
+    // Accept.html, the phase 6 acceptance screen: a page grid (sidebar, body, header, footer), a catalog of auto-filled
+    // cards that are grids themselves, a table in a scroll view with a sticky header row, lists in both. Rows added and
+    // removed, a hidden block, German texts, a wider window and the table scrolled to its end equal Chrome's boxes.
+    static void Accept()
+    {
+        GameObject prefab = null;
+        Try("build Accept.html: sidebar, catalog, nested grid, table, sticky row", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Accept", "Input", Generated, Legacy);
+            return AssetDatabase.GetAssetPath(prefab);
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            responsive.Simulate(new Vector2(1920, 1080));
+            var lists = root.GetComponentsInChildren<ViceList>(true).ToDictionary(l => l.Id);
+            var page = root.GetComponent<ViceBindings>();
+            var scroll = root.GetComponentInChildren<ViceScroll>(true);
+            var stickies = root.GetComponentsInChildren<ViceSticky>(true);
+            var filters = root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "filters").gameObject;
+            var cards = new List<(string name, string price)> { ("Куртка", "120 ¢"), ("Шляпа", "45 ¢"), ("Перчатки", "30 ¢"), ("Ботинки", "210 ¢"), ("Шарф", "25 ¢"), ("Очки", "80 ¢") };
+            var rows = new List<(string name, string price)> { ("Куртка", "120"), ("Шляпа", "45"), ("Перчатки", "30"), ("Ботинки", "210"), ("Шарф", "25"), ("Очки", "80"), ("Ремень", "60") };
+            void Bind(int c, int r)
+            {
+                lists["cards"].Bind(cards.Take(c).ToList(), x => x.name, (b, x) => { b.Text("name", x.name); b.Text("price", x.price); });
+                lists["rows"].Bind(rows.Take(r).ToList(), x => x.name, (b, x) => { b.Text("name", x.name); b.Text("price", x.price); });
+            }
+            var ru = new Dictionary<string, string> { ["shop.title"] = "Лавка", ["nav.all"] = "Все товары", ["nav.hats"] = "Шляпы", ["nav.shoes"] = "Обувь", ["filter.cheap"] = "Дешевле 50", ["filter.new"] = "Новинки", ["prices.title"] = "Прайс", ["prices.item"] = "Товар", ["prices.price"] = "Цена", ["shop.note"] = "Цены в монетах клуба" };
+            var de = new Dictionary<string, string> { ["shop.title"] = "Trödelladen am alten Hafen", ["nav.all"] = "Alle Waren im Sortiment", ["nav.hats"] = "Hüte und Mützen", ["nav.shoes"] = "Schuhe und Stiefel", ["filter.cheap"] = "Günstiger als 50 Münzen", ["filter.new"] = "Neuheiten der Woche", ["prices.title"] = "Preisliste", ["prices.item"] = "Artikelbezeichnung", ["prices.price"] = "Preis in Münzen", ["shop.note"] = "Alle Preise in Clubmünzen, ohne Gewähr" };
+            string At(string json, float offset = 0)
+            {
+                foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
+                Canvas.ForceUpdateCanvases();
+                float max = Mathf.Max(0, scroll.content.rect.height - scroll.viewport.rect.height);
+                scroll.content.anchoredPosition = new Vector2(0, Mathf.Min(offset, max));
+                return $"table area {scroll.content.rect.height:0.##}, scrolled {scroll.content.anchoredPosition.y:0.##}: " + Tree(root, "Input/" + json, () => { foreach (var s in stickies) s.Apply(); });
+            }
+            Bind(5, 6);
+            Try("as built (Accept-0.json)", () => At("Accept-0.json"));
+            Try("painting and click areas at 9 points as in Chrome (Accept-hits.json)", () => PaintAndClicks(root, "Input/Accept.json", "Input/Accept-hits.json"));
+            Try("a 2560×1080 window: the body column, the catalog and the table widen (Accept-2560.json)", () => { responsive.Simulate(new Vector2(2560, 1080)); return At("Accept-2560.json"); });
+            Try("back to 1920×1080 (Accept-0.json)", () => { responsive.Simulate(new Vector2(1920, 1080)); return At("Accept-0.json"); });
+            Try("a card and a row added (Accept-add.json)", () => { Bind(6, 7); return At("Accept-add.json"); });
+            Try("cards and rows removed: three of each (Accept-remove.json)", () => { Bind(3, 3); return At("Accept-remove.json"); });
+            Try("back to five cards and six rows (Accept-0.json)", () => { Bind(5, 6); return At("Accept-0.json"); });
+            Try("the filters block hidden (Accept-hide.json)", () => { filters.SetActive(false); return At("Accept-hide.json"); });
+            Try("the filters block shown again (Accept-0.json)", () => { filters.SetActive(true); return At("Accept-0.json"); });
+            Try("German texts (Accept-de.json)", () => { page.Localize(k => de.TryGetValue(k, out var v) ? v : k, "de"); return At("Accept-de.json"); });
+            Try("Russian texts again (Accept-0.json)", () => { page.Localize(k => ru.TryGetValue(k, out var v) ? v : k, "ru"); return At("Accept-0.json"); });
+            Try("the table scrolled to its end under the sticky header row (Accept-end.json)", () => At("Accept-end.json", 1000));
+            Try("back to the top (Accept-0.json)", () => At("Accept-0.json"));
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

@@ -295,11 +295,13 @@ function extract(paint,frozen,chunk,plan){
   // height) keeps following it in Unity. A live container (ViceLayout) sizes its items itself;
   // elsewhere the label resizes its own box.
   const parentDisplay=el.parentElement?getComputedStyle(el.parentElement).display:'';
-  if(['absolute','fixed'].includes(s.position)||/flex|grid/.test(parentDisplay)){
+  // So is a text in an inline box of its own in block flow (a span on its line): its box is as wide as its text.
+  if(['absolute','fixed'].includes(s.position)||/flex|grid/.test(parentDisplay)||s.display==='inline'&&/^(block|flow-root|list-item)$/.test(parentDisplay)){
    const f=viceText.fit(el,r);
    if(f){
     if(f.width){style.fitWidth=f.width;style.growX=f.growX}
-    if(f.growY){style.fitHeight=true;style.growY=f.growY}
+    // An inline box is as tall as its font's content area, not its line: only its width follows the text.
+    if(f.growY&&s.display!=='inline'){style.fitHeight=true;style.growY=f.growY}
    }
   }
   if(style.indent)note('VUI046','text-indent','text-indent is not exported');
@@ -488,7 +490,22 @@ function extract(paint,frozen,chunk,plan){
     // of its column (or columns, colspan) and stretches to the tallest cell of its row.
     const cell=s.display==='table-cell';
     const length=(size,auto)=>({size,percent:false,auto,min:0,max:1e7,before:0,after:0,autoBefore:false,autoAfter:false,offset:0});
-    itemRule={align:'auto',x:length(r.width,!cell),y:length(r.height,true),grow:0,shrink:0};
+    // A column with a width of its own (on its cell in the first row, or a <col>) keeps it; the other columns share
+    // what is left of a table that grows or shrinks with its parent, equally, as table-layout:fixed does.
+    let own=false;
+    if(cell){
+     const table=el.closest('table'),first=table.rows[0];
+     let index=0;for(const c of el.parentElement.cells){if(c===el)break;index+=c.colSpan}
+     let at=0;
+     for(const c of first.cells){
+      if(at>=index&&at<index+el.colSpan&&c.computedStyleMap().get('width')?.toString()!=='auto')own=true;
+      at+=c.colSpan;
+     }
+     const cols=[...table.querySelectorAll('col')];
+     if(cols.slice(index,index+el.colSpan).some(c=>c.computedStyleMap().get('width')?.toString()!=='auto'))own=true;
+     if(el.colSpan>1&&!own)own=false;
+    }
+    itemRule={align:'auto',x:length(r.width,!cell),y:length(r.height,true),grow:cell&&!own?1:0,shrink:cell&&!own?1:0};
    }else if(placedEdges.has(el.parentElement)){
     // The cell Chrome resolved: the column and row lines nearest to the item's edges.
     const e=placedEdges.get(el.parentElement);
@@ -1370,6 +1387,8 @@ try{
      const items=(a.children||[]).map((c,k)=>[c,b.children?.[k]]).filter(([c,d])=>c.itemRule&&d?.itemRule&&
       ['x','y'].some((ax,ai)=>['before','after','size'].some((f,fi)=>{
        if(c.itemRule.block&&ax==='y'&&f!=='size')return false;
+       // A flexible item (grow or shrink) along the main axis takes a share of the line: its size follows by design.
+       if(f==='size'&&(c.itemRule.grow||c.itemRule.shrink)&&ax===(a.layoutRule.mode==='column'?'y':'x'))return false;
        const expr=fi<2?c.itemRule.exprs?.[ai*2+fi]:'';
        if(expr)return !carried(expr,d.itemRule[ax]?.[f]||0,inner);
        return !c.itemRule[ax]?.auto||f!=='size'?Math.abs((c.itemRule[ax]?.[f]||0)-(d.itemRule[ax]?.[f]||0))>.5:false;
