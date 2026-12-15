@@ -62,34 +62,107 @@ namespace ViceEmporium.ViceUI
             ClampAxis(alongY?1:0);
         }
 
+        // Dragging moves the content with the pointer (no inertia, as a mouse drag in a browser does nothing more);
+        // a drag across the axis of a one-axis view moves the view outside. Positions go through the local
+        // transforms and the canvas scale, never world space.
+        Vector2 dragStart,contentStart;
+        bool dragging;
+        public bool RoutesDrag=>routed;
+
+        public Vector2 PixelsPerUnit()
+        {
+            var canvas=GetComponentInParent<Canvas>();
+            float k=canvas?canvas.rootCanvas.scaleFactor:1;
+            Vector2 scale=new Vector2(k,k);
+            for(Transform t=viewport;t && (!canvas || t!=canvas.rootCanvas.transform);t=t.parent) scale=Vector2.Scale(scale,t.localScale);
+            return new Vector2(Mathf.Max(1e-5f,scale.x),Mathf.Max(1e-5f,scale.y));
+        }
+
         public override void OnInitializePotentialDrag(PointerEventData data)
         {
-            base.OnInitializePotentialDrag(data);
+            velocity=Vector2.zero;
             if(Outer()) Outer().OnInitializePotentialDrag(data);
         }
         public override void OnBeginDrag(PointerEventData data)
         {
+            if(data.button!=PointerEventData.InputButton.Left || !IsActive()) return;
             var d=data.delta;
             bool alongY=Mathf.Abs(d.y)>=Mathf.Abs(d.x);
             routed=Outer() && !(alongY?vertical:horizontal);
-            if(routed) Outer().OnBeginDrag(data);
-            else base.OnBeginDrag(data);
+            if(routed){ Outer().OnBeginDrag(data); return; }
+            dragging=true;
+            // From where the button went down, as the pointer has already moved by the drag threshold.
+            dragStart=data.pressPosition;
+            contentStart=content.anchoredPosition;
+            OnDrag(data);
         }
         public override void OnDrag(PointerEventData data)
         {
-            if(routed) Outer().OnDrag(data);
-            else base.OnDrag(data);
+            if(routed){ Outer().OnDrag(data); return; }
+            if(!dragging || data.button!=PointerEventData.InputButton.Left) return;
+            var moved=data.position-dragStart;
+            var ppu=PixelsPerUnit();
+            var p=contentStart;
+            if(horizontal) p.x+=moved.x/ppu.x;
+            if(vertical) p.y+=moved.y/ppu.y;
+            content.anchoredPosition=p;
+            if(horizontal) ClampAxis(0);
+            if(vertical) ClampAxis(1);
         }
         public override void OnEndDrag(PointerEventData data)
         {
             if(routed) Outer().OnEndDrag(data);
-            else base.OnEndDrag(data);
             routed=false;
+            dragging=false;
+        }
+
+        // Overlay scroll bars, kept in step through the local transforms (ScrollRect's own bars read world space).
+        public Scrollbar barX,barY;
+        bool listening;
+        void ListenBars()
+        {
+            if(listening) return;
+            listening=true;
+            if(barX) barX.onValueChanged.AddListener(v=>FromBar(0,v));
+            if(barY) barY.onValueChanged.AddListener(v=>FromBar(1,v));
+        }
+        void FromBar(int axis,float value)
+        {
+            if(!content || !viewport) return;
+            Edges(axis,out float lo,out float hi);
+            float range=Mathf.Max(0,(hi-lo)-viewport.rect.size[axis]);
+            var p=content.anchoredPosition;
+            // y: 1 is the top; x: 0 is the left.
+            // How far the content has scrolled: its top above the view's top (y), the view's left past its left (x).
+            if(axis==1) p.y+=(1-value)*range-(hi-viewport.rect.yMax);
+            else p.x-=value*range-(viewport.rect.xMin-lo);
+            content.anchoredPosition=p;
+        }
+        public void SyncBars()
+        {
+            ListenBars();
+            if(!content || !viewport) return;
+            for(int axis=0;axis<2;axis++)
+            {
+                var bar=axis==0?barX:barY;
+                if(!bar) continue;
+                Edges(axis,out float lo,out float hi);
+                float size=hi-lo,view=viewport.rect.size[axis],range=size-view;
+                bool needed=range>.5f;
+                if(bar.gameObject.activeSelf!=needed) bar.gameObject.SetActive(needed);
+                if(!needed) continue;
+                bar.size=Mathf.Clamp01(view/size);
+                float scrolled=axis==1?hi-viewport.rect.yMax:viewport.rect.xMin-lo;
+                float t=Mathf.Clamp01(scrolled/range);
+                bar.SetValueWithoutNotify(axis==1?1-t:t);
+            }
         }
 
         protected override void LateUpdate()
         {
             base.LateUpdate();
+            ListenBars();
+            SyncBars();
             var current=EventSystem.current?EventSystem.current.currentSelectedGameObject:null;
             if(current==focused) return;
             focused=current;

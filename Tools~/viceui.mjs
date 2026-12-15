@@ -983,8 +983,18 @@ function extract(paint,frozen,chunk,plan){
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
   const node={id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,
    invisible:el.hasAttribute('data-vice-invisible')||undefined,
+   // Group opacity over overlapping parts: Unity draws the group into a texture and fades that (ViceFlatten).
+   flatten:+s.opacity<1&&+s.opacity>0&&children.length>0&&(()=>{
+    const draws=[el,...el.querySelectorAll('*')].filter(d=>{const c=getComputedStyle(d),q=d.getBoundingClientRect();
+     return q.width&&q.height&&c.visibility==='visible'&&(c.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||c.backgroundImage!=='none'||d.matches('img,svg')||[...d.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))}).map(d=>d.getBoundingClientRect());
+    for(let i=0;i<draws.length;i++)for(let j=i+1;j<draws.length;j++){const p=draws[i],q=draws[j];if(p.left<q.right-.5&&q.left<p.right-.5&&p.top<q.bottom-.5&&q.top<p.bottom-.5)return true}
+    return false})()||undefined,
    block:blockers.has(el)&&!['BUTTON','INPUT','SELECT','TEXTAREA'].includes(el.tagName)||undefined,inert:s.pointerEvents==='none'&&['BUTTON','INPUT','SELECT','TEXTAREA'].includes(el.tagName)||undefined,
-   scrollSize:scroller?[el.scrollWidth,el.scrollHeight]:undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
+   scrollSize:scroller?[el.scrollWidth,el.scrollHeight]:undefined,
+   // An overlay scroll bar for the view: scrollbar-width (none, thin, auto) and scrollbar-color (thumb track).
+   scrollbar:scroller&&s.scrollbarWidth!=='none'?(()=>{const c=s.scrollbarColor==='auto'?[]:s.scrollbarColor.match(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+/gi)||[];
+    const rgba=v=>{const m=(v||'').match(/[\d.]+/g);return m?{r:m[0]/255,g:m[1]/255,b:m[2]/255,a:m[3]===undefined?1:+m[3]}:null};
+    return {width:s.scrollbarWidth==='thin'?6:10,thumb:rgba(c[0])||{r:1,g:1,b:1,a:.35},track:rgba(c[1])||{r:0,g:0,b:0,a:0}}})():undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
    gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:!!el.disabled,
    value:el.value||'',checked:!!el.checked,placeholder:el.placeholder||'',min:+el.min||0,max:el.max?+el.max:100,step:el.step==='any'?0:+el.step||1,
@@ -1103,7 +1113,7 @@ try{
  const temp=path.join(tmp,'index.html');
  browser=await launch(browserPath);
  report.browser=browser.version;
- let paintChunk=null,paintPlan=null;
+ let paintChunk=null,paintPlan=null,containerCss='';
  // Opens the page at an exact CSS viewport. Layout runs return the serialized DOM.
  async function run(kind,w,h){
   const shot=kind!=='layout';
@@ -1122,7 +1132,7 @@ try{
   const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[],generated=[],recognized=null;try{('+autoMarkers.toString()+')();generated=('+autoIds.toString()+')();recognized=('+autoBehaviour.toString()+')();recognized.lists={markers:[...document.querySelectorAll("[data-vice-marker]")].map(m=>({id:m.parentElement.id,text:m.textContent})),unsupported:[...document.querySelectorAll("[data-vice-nomarker]")].map(li=>({id:li.id,style:li.getAttribute("data-vice-nomarker")}))};if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,generated,recognized,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
   const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
   const kickFonts='<script>for(const f of document.fonts)f.load().catch(()=>0)</script>';
-  fs.writeFileSync(temp,html.replace('</body>',switchTheme+kickFonts+inject+'</body>'));
+  fs.writeFileSync(temp,html.replace('</body>',switchTheme+kickFonts+containerCss+inject+'</body>'));
   const page=await browser.open(pathToFileURL(temp).href,{width:w,height:h});
   try{
    if(!shot)return await page.evaluate('document.documentElement.outerHTML');
@@ -1214,6 +1224,7 @@ try{
   current.theme=theme||variant||null;
   for(const item of issues){
    const line=sourceLine(item.id);
+   if(extra.containerState&&item.severity!=='error')continue;
    report.issues.push({...current,...item,line});
    if(!json)console.error(source+(line?':'+line:'')+' '+width+'x'+height+' '+item.code+' '+(item.id||item.tag)+' '+item.property+' '+item.message);
   }
@@ -1224,12 +1235,12 @@ try{
     report.issues.push({...current,code:'VUI040',severity:'error',id:null,property:f.family+' '+f.weight+' '+f.style,message:'@font-face failed to load: '+(f.src?decodeURIComponent(new URL(f.src).pathname):'no usable src')});
   if(layout.fontErrors?.length)throw Error('@font-face failed to load: '+layout.fontErrors.map(f=>f.family+' '+f.weight+' '+f.style).join(', '));
   delete layout.fontErrors;
-  for(const t of layout.textIssues||[])
+  for(const t of extra.containerState?[]:layout.textIssues||[])
    if(!report.issues.some(i=>i.code===t.code&&i.id===t.id&&i.property===t.property))warn(t.code,t.id,t.property,t.message);
   delete layout.textIssues;
   const v=layout.meta.viewport;
   if(v.width!==width||v.height!==height)throw Error('Chrome laid out '+v.width+'x'+v.height+' instead of '+width+'x'+height);
-  report.profiles.push({...current,...extra,inner:[v.width,v.height],tiles:layout.tiles,atlas:[layout.atlasWidth,layout.atlasHeight]});
+  if(!extra.containerState)report.profiles.push({...current,...extra,inner:[v.width,v.height],tiles:layout.tiles,atlas:[layout.atlasWidth,layout.atlasHeight]});
   return layout;
  }
 
@@ -1375,6 +1386,70 @@ try{
  if(layout.atlasOverflow)throw Error('atlas exceeds 2048, reduce data-fx samples or decoration sizes');
  const alternatives=[];
  for(const v of viewports.slice(1))alternatives.push(await read(v));
+ // Size container queries: each @container condition splits a container's content width into states. The page is
+ // read again with the container forced to a width inside each other state; the layout of its descendants in every
+ // state (live layouts, item rules, display:none) is kept on the descendants (cq), the state edges on the
+ // container (container.bounds: the state is the number of edges the content width reaches). Runtime:
+ // ViceContainer. Captured at the reference profile.
+ if(adaptive){
+  const page=await browser.open('about:blank',{width:viewports[0][0],height:viewports[0][1]});
+  fs.writeFileSync(temp,html.replace('</body>','<script>window.addEventListener("load",()=>{('+autoMarkers+')();('+autoIds+')();('+autoBehaviour+')();window.viceReady=1})</script></body>'));
+  await page.close();
+  const probe=await browser.open(pathToFileURL(temp).href,{width:viewports[0][0],height:viewports[0][1]});
+  let found=[];
+  try{
+   found=await probe.evaluate('('+function(){
+    const main=document.querySelector('main'),out=new Map();
+    const edgesOf=text=>{const e=[];const px=(v,u)=>u==='em'||u==='rem'?v*16:v;
+     for(const m of text.matchAll(/\(\s*(min|max)-(?:width|inline-size)\s*:\s*([\d.]+)(px|em|rem)\s*\)/g))e.push(m[1]==='min'?px(+m[2],m[3]):px(+m[2],m[3])+.001);
+     for(const m of text.matchAll(/\(\s*(?:width|inline-size)\s*(>=|>|<=|<)\s*([\d.]+)(px|em|rem)\s*\)/g)){const v=px(+m[2],m[3]);e.push(m[1]==='>='||m[1]==='<'?v:v+.001)}
+     return e};
+    (function scan(list){for(const rule of list){
+     if(rule instanceof CSSContainerRule){
+      const edges=edgesOf(rule.conditionText);
+      for(const r of rule.cssRules){let hits=[];try{hits=r.selectorText?[...main.querySelectorAll(r.selectorText)]:[]}catch{}
+       for(const h of hits)for(let e=h.parentElement;e&&e!==document.body;e=e.parentElement){const cs=getComputedStyle(e);
+        if(/inline-size|size/.test(cs.containerType)&&(!rule.containerName||cs.containerName.split(/\s+/).includes(rule.containerName))){
+         if(!e.id)break;const o=out.get(e.id)||{id:e.id,edges:new Set(),bad:edges.length?'':rule.conditionText};edges.forEach(v=>o.edges.add(v));if(!edges.length)o.bad=rule.conditionText;out.set(e.id,o);break}}}
+     }
+     if(rule.cssRules)scan(rule.cssRules);
+    }})([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
+    return [...out.values()].map(o=>{const el=document.getElementById(o.id),cs=getComputedStyle(el);
+     const width=el.getBoundingClientRect().width-['Left','Right'].reduce((a,k)=>a+parseFloat(cs['padding'+k])+parseFloat(cs['border'+k+'Width']),0);
+     return {id:o.id,edges:[...o.edges].sort((a,b)=>a-b),bad:o.bad,width}});
+   }+')()');
+  }finally{await probe.close()}
+  for(const c of found){
+   if(c.bad){warn('VUI068',c.id,'@container','"@container '+c.bad+'" is applied as at export: only (min-width), (max-width) and width comparisons in px or em switch at runtime');continue}
+   if(!c.edges.length)continue;
+   if(viewports.length>1)warn('VUI068',c.id,'@container','The container states are captured at the reference profile '+viewports[0].join('x')+'; other @media profiles use them as they are');
+   const index=w=>c.edges.filter(e=>w>=e).length;
+   const natural=index(c.width);
+   const pick=k=>k===0?Math.max(1,c.edges[0]-20):k===c.edges.length?c.edges[k-1]+20:(c.edges[k-1]+c.edges[k])/2;
+   const states=[];
+   for(let k=0;k<=c.edges.length;k++){
+    if(k===natural){states.push(layout);continue}
+    containerCss='<style>[id="'+c.id+'"]{width:'+pick(k).toFixed(3)+'px!important;min-width:0!important;max-width:none!important;box-sizing:content-box!important;flex:none!important}</style>';
+    try{states.push(await read(viewports[0],{containerState:true}))}finally{containerCss=''}
+   }
+   const find=(n,id)=>{if(n.id===id)return n;for(const ch of n.children||[]){const f=find(ch,id);if(f)return f}return null};
+   const base=find(layout,c.id);
+   if(!base)continue;
+   base.container={bounds:c.edges,natural};
+   const roots=states.map(t=>find(t,c.id));
+   (function attach(n,alts){
+    // alts: the same node in each state, null where an ancestor is display:none in that state.
+    for(const [i,ch] of (n.children||[]).entries()){
+     if(ch.profileHidden){if(alts.some(a=>a&&!a.children?.[i]?.profileHidden))warn('VUI068',ch.id,'@container','display:none at export but shown in another container state: Unity keeps it hidden. Export the page in the state that shows it');continue}
+     const others=alts.map(a=>a?a.children?.[i]:null);
+     if(others.some((o,k)=>alts[k]&&(!o||o.id!==ch.id))){warn('VUI068',ch.id,'@container','The children differ between container states: kept as at export');continue}
+     if(others.some(o=>o&&JSON.stringify([o.layoutRule,o.itemRule,!!o.profileHidden])!==JSON.stringify([ch.layoutRule,ch.itemRule,false])))
+      ch.cq=others.map(o=>o?{layoutRule:o.layoutRule||ch.layoutRule,itemRule:o.itemRule||ch.itemRule,hidden:!!o.profileHidden}:{layoutRule:ch.layoutRule,itemRule:ch.itemRule,hidden:false});
+     attach(ch,others.map(o=>o&&!o.profileHidden?o:null));
+    }
+   })(base,roots);
+  }
+ }
  if(adaptive)for(const [i,tree] of [layout,...alternatives].entries())await carryExpressions(tree,viewports[i]);
  [layout,...alternatives].forEach((l,i)=>{
   const got=l.meta.media.map(m=>m.matches?'1':'0').join(''),want=signature(trees,...viewports[i]);

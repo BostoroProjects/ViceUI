@@ -42,7 +42,20 @@ namespace ViceEmporium.ViceUI
         }
         [SerializeField] Style[] styles;
         int profile;
-        Style Rule => styles[profile];
+        // @container: this layout's rules in each state of the container above it (ViceContainer); state -1 uses the
+        // profile's rules.
+        public Style[] states;
+        [System.NonSerialized] public int state=-1;
+        ref Style Self
+        {
+            get
+            {
+                if(state>=0 && states!=null && state<states.Length) return ref states[state];
+                return ref styles[profile];
+            }
+        }
+        public void SetContainerState(int index){ if(state==index) return; state=index; SetDirty(); }
+        Style Rule => Self;
         struct Cell
         {
             public ViceLayoutItem.Axis axis;
@@ -53,12 +66,14 @@ namespace ViceEmporium.ViceUI
         Row[] rows=System.Array.Empty<Row>();
         int rowCount;
         float[] edges=System.Array.Empty<float>();
-        ViceLayoutItem.Style Item(int i)=>rectChildren[i].GetComponent<ViceLayoutItem>().styles[profile];
+        ViceLayoutItem.Style Item(int i)=>rectChildren[i].GetComponent<ViceLayoutItem>().At(profile);
         Cell[] cells=System.Array.Empty<Cell>();
 
         public void Configure(Style[] rules) { styles=rules; SetDirty(); }
         // The bottom padding (with the border) of the current profile, for boxes that keep inside it (ViceSticky).
-        public float PaddingBottom=>styles!=null && profile<styles.Length?styles[profile].bottom:0;
+        public float PaddingBottom=>styles!=null && profile<styles.Length?Self.bottom:0;
+        public float PaddingLeft=>styles!=null && profile<styles.Length?Self.left:0;
+        public float PaddingRight=>styles!=null && profile<styles.Length?Self.right:0;
 
         ViceResponsive responsive;
         bool listening;
@@ -104,7 +119,7 @@ namespace ViceEmporium.ViceUI
         {
             if(styles==null || profile>=styles.Length) return;
             var vp=Viewport();
-            var e=styles[profile].exprs;
+            var e=Self.exprs;
             if(e!=null && e.Length==6)
             {
                 float parent=vp.x;
@@ -112,38 +127,38 @@ namespace ViceEmporium.ViceUI
                 {
                     parent=pr.rect.width;
                     if(pr.TryGetComponent<ViceLayout>(out var up) && up.styles!=null && up.profile<up.styles.Length)
-                        parent-=up.styles[up.profile].left+up.styles[up.profile].right;
+                        parent-=up.Self.left+up.Self.right;
                 }
                 var c=new ViceCss.Context(vp.x,vp.y,parent);
-                if(ViceCss.TryEvaluate(e[0],c,out var v)) styles[profile].left=v;
-                if(ViceCss.TryEvaluate(e[1],c,out v)) styles[profile].right=v;
-                if(ViceCss.TryEvaluate(e[2],c,out v)) styles[profile].top=v;
-                if(ViceCss.TryEvaluate(e[3],c,out v)) styles[profile].bottom=v;
-                var s=styles[profile];
-                if(ViceCss.TryEvaluate(e[4],new ViceCss.Context(vp.x,vp.y,rectTransform.rect.width-s.left-s.right),out v)) styles[profile].gapX=v;
-                if(ViceCss.TryEvaluate(e[5],new ViceCss.Context(vp.x,vp.y,rectTransform.rect.height-s.top-s.bottom),out v)) styles[profile].gapY=v;
+                if(ViceCss.TryEvaluate(e[0],c,out var v)) Self.left=v;
+                if(ViceCss.TryEvaluate(e[1],c,out v)) Self.right=v;
+                if(ViceCss.TryEvaluate(e[2],c,out v)) Self.top=v;
+                if(ViceCss.TryEvaluate(e[3],c,out v)) Self.bottom=v;
+                var s=Self;
+                if(ViceCss.TryEvaluate(e[4],new ViceCss.Context(vp.x,vp.y,rectTransform.rect.width-s.left-s.right),out v)) Self.gapX=v;
+                if(ViceCss.TryEvaluate(e[5],new ViceCss.Context(vp.x,vp.y,rectTransform.rect.height-s.top-s.bottom),out v)) Self.gapY=v;
             }
-            float inner=rectTransform.rect.width-styles[profile].left-styles[profile].right;
+            float inner=rectTransform.rect.width-Self.left-Self.right;
             var ic=new ViceCss.Context(vp.x,vp.y,inner);
             foreach(var child in rectChildren)
             {
                 if(!child.TryGetComponent<ViceLayoutItem>(out var item) || item.styles==null || profile>=item.styles.Length) continue;
-                var x=item.styles[profile].exprs;
+                var x=item.At(profile).exprs;
                 if(x==null || x.Length<4) continue;
-                if(ViceCss.TryEvaluate(x[0],ic,out var v)) item.styles[profile].x.before=v;
-                if(ViceCss.TryEvaluate(x[1],ic,out v)) item.styles[profile].x.after=v;
-                if(ViceCss.TryEvaluate(x[2],ic,out v)) item.styles[profile].y.before=v;
-                if(ViceCss.TryEvaluate(x[3],ic,out v)) item.styles[profile].y.after=v;
+                if(ViceCss.TryEvaluate(x[0],ic,out var v)) item.At(profile).x.before=v;
+                if(ViceCss.TryEvaluate(x[1],ic,out v)) item.At(profile).x.after=v;
+                if(ViceCss.TryEvaluate(x[2],ic,out v)) item.At(profile).y.before=v;
+                if(ViceCss.TryEvaluate(x[3],ic,out v)) item.At(profile).y.after=v;
                 // Sizes and limits: width, height, min-width, max-width, min-height, max-height (heights against the
                 // content height of this container).
                 if(x.Length<10) continue;
-                var vc=new ViceCss.Context(vp.x,vp.y,rectTransform.rect.height-styles[profile].top-styles[profile].bottom);
-                if(ViceCss.TryEvaluate(x[4],ic,out v)) item.styles[profile].x.size=v;
-                if(ViceCss.TryEvaluate(x[5],vc,out v)) item.styles[profile].y.size=v;
-                if(ViceCss.TryEvaluate(x[6],ic,out v)) item.styles[profile].x.min=v;
-                if(ViceCss.TryEvaluate(x[7],ic,out v)) item.styles[profile].x.max=v;
-                if(ViceCss.TryEvaluate(x[8],vc,out v)) item.styles[profile].y.min=v;
-                if(ViceCss.TryEvaluate(x[9],vc,out v)) item.styles[profile].y.max=v;
+                var vc=new ViceCss.Context(vp.x,vp.y,rectTransform.rect.height-Self.top-Self.bottom);
+                if(ViceCss.TryEvaluate(x[4],ic,out v)) item.At(profile).x.size=v;
+                if(ViceCss.TryEvaluate(x[5],vc,out v)) item.At(profile).y.size=v;
+                if(ViceCss.TryEvaluate(x[6],ic,out v)) item.At(profile).x.min=v;
+                if(ViceCss.TryEvaluate(x[7],ic,out v)) item.At(profile).x.max=v;
+                if(ViceCss.TryEvaluate(x[8],vc,out v)) item.At(profile).y.min=v;
+                if(ViceCss.TryEvaluate(x[9],vc,out v)) item.At(profile).y.max=v;
             }
         }
         public void Apply(int index)
@@ -276,7 +291,7 @@ namespace ViceEmporium.ViceUI
             for(int i=0;i<rectChildren.Count;i++)
             {
                 int span=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var cell)?
-                    Mathf.Clamp(cell.styles[profile].span,1,cols):1;
+                    Mathf.Clamp(cell.At(profile).span,1,cols):1;
                 if(col+span>cols){ y+=(autoRows?rowHeights[row]:s.rowHeight)+s.gapY; row++;col=0; }
                 if(axis==0) SetChildAlongAxis(rectChildren[i],0,edges[col],edges[col+span]-edges[col]-s.gapX);
                 if(axis==1) SetChildAlongAxis(rectChildren[i],1,y,autoRows?rowHeights[row]:s.rowHeight);
@@ -311,7 +326,7 @@ namespace ViceEmporium.ViceUI
             var source=new int[n][];var definite=new int[n];
             for(int i=0;i<n;i++)
             {
-                var st=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile]:default;
+                var st=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.At(profile):default;
                 source[i]=st.area!=null && st.area.Length==4?st.area:new[]{0,1,0,1};
                 definite[i]=s.columnFlow?3:st.definite;
                 cols=Mathf.Max(cols,(definite[i]&1)!=0?source[i][0]+source[i][1]:source[i][1]);
@@ -350,7 +365,7 @@ namespace ViceEmporium.ViceUI
         float ItemHeight(int i)
         {
             var child=rectChildren[i];
-            var y=child.TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile].y:default;
+            var y=child.TryGetComponent<ViceLayoutItem>(out var item)?item.At(profile).y:default;
             if(item && !y.auto && y.size>0) return Mathf.Clamp(y.size,y.min,y.max);
             if(Ratio(i,out float ratioHeight)) return ratioHeight;
             float h=child.TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
@@ -362,7 +377,7 @@ namespace ViceEmporium.ViceUI
         {
             if(rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item))
             {
-                var a=axis==0?item.styles[profile].x:item.styles[profile].y;
+                var a=axis==0?item.At(profile).x:item.At(profile).y;
                 if(!a.auto && a.size>0 && a.max>0) length=Mathf.Clamp(a.size,a.min,a.max);
                 else if(a.max>0) length=Mathf.Clamp(length,a.min,a.max);
             }
@@ -469,7 +484,7 @@ namespace ViceEmporium.ViceUI
             for(int i=0;i<rectChildren.Count;i++)
             {
                 var child=rectChildren[i];
-                int span=child.TryGetComponent<ViceLayoutItem>(out var cell)?Mathf.Clamp(cell.styles[profile].span,1,cols):1;
+                int span=child.TryGetComponent<ViceLayoutItem>(out var cell)?Mathf.Clamp(cell.At(profile).span,1,cols):1;
                 if(col+span>cols){ row++;col=0;rowHeights[row]=0; }
                 float h=Ratio(i,out float rh)?rh:child.TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
                     TextOf(child) is ViceText text?text.PreferredHeight(child.rect.width):child.rect.height;
@@ -629,7 +644,7 @@ namespace ViceEmporium.ViceUI
         // aspect-ratio: the height follows the box's width.
         bool Ratio(int i,out float height)
         {
-            var a=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile].y:default;
+            var a=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.At(profile).y:default;
             height=a.ratio>0?Mathf.Clamp(rectChildren[i].rect.width/a.ratio,a.min,a.max):0;
             return a.ratio>0;
         }
@@ -713,7 +728,7 @@ namespace ViceEmporium.ViceUI
             for(int i=0;i<count;i++)
             {
                 var child=rectChildren[i];
-                var item=child.GetComponent<ViceLayoutItem>().styles[profile];
+                var item=child.GetComponent<ViceLayoutItem>().At(profile);
                 var a=x?item.x:item.y;
                 var align=item.align=="auto"?s.align:item.align;
                 float length=x?Width(i,a,space):CrossHeight(i,a,space);

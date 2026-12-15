@@ -31,17 +31,17 @@ try{
  for(const id of ['label','menu','dialog','ctx','inner','peer'])assert.equal(all.get(id).block,true,id+' blocks');
  for(const id of ['glass','bar','buttons','buy'])assert.equal(all.get(id).block,undefined,id+' does not block');
  assert.equal(all.get('mute').inert,true);assert.equal(all.get('buy').inert,undefined);
- // Group opacity over overlapping parts is reported; on a single box (c1) it is not.
+ // Group opacity over overlapping parts is drawn as one layer (flatten); a single box (c1) fades on its own.
  const source=fs.readFileSync(path.join(fixtures,'Layers.html'),'utf8').replaceAll('url(fonts/','url(../fonts/');
  const faded=path.join(work,'Faded.html');
  fs.writeFileSync(faded,source.replace('.cards{display:flex;','.cards{display:flex;opacity:.5;').replace('.c1{','.c1{opacity:.8;'));
- const issues=compile(faded,'validate').issues.filter(i=>i.code==='VUI066');
- assert.deepEqual([...new Set(issues.map(i=>i.id))],['cards'],JSON.stringify(issues));
- assert.match(issues[0].message,/c2 shows c1 through it/);
+ assert.equal(compile(faded).ok,true);
+ const flat=nodes(JSON.parse(fs.readFileSync(path.join(work,'out','Faded.json'),'utf8')));
+ assert.equal(flat.get('cards').flatten,true);assert.equal(flat.get('c1').flatten,undefined);
  // A transparent box over a control keeps letting the clicks through in Unity (as before) and is reported (VUI069).
  const veiled=compile(variant('Veiled',source.replace('<div class="ghost"','<div id="veil" style="position:absolute;left:40px;top:500px;width:200px;height:60px"></div><div class="ghost"')),'build');
  assert.equal(veiled.ok,true,JSON.stringify(veiled.issues));
  assert.ok(veiled.issues.some(i=>i.code==='VUI069'&&i.id==='veil'),JSON.stringify(veiled.issues.map(i=>[i.code,i.id])));
  assert.equal(nodes(JSON.parse(fs.readFileSync(path.join(work,'out','Veiled.json'),'utf8'))).get('veil').block,undefined);
- console.log('Layers OK — z-index and stacking contexts, click areas (block, inert), group opacity (VUI066), transparent overlays reported (VUI069)');
+ console.log('Layers OK — z-index and stacking contexts, click areas (block, inert), group opacity drawn as one layer (flatten), transparent overlays reported (VUI069)');
 }finally{fs.rmSync(work,{recursive:true,force:true})}

@@ -130,7 +130,7 @@ export function autoBehaviour(){
   const kids=[...el.children].filter(c=>!['SCRIPT','TEMPLATE','STYLE','LINK','META','NOSCRIPT'].includes(c.tagName));
   if(!kids.length||[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;
   let why='';
-  const flowKids=kids.filter(c=>!['absolute','fixed'].includes(getComputedStyle(c).position));
+  const flowKids=kids.filter(c=>!['absolute','fixed'].includes(getComputedStyle(c).position)&&getComputedStyle(c).display!=='none');
   if(!flowKids.length)continue;
   const inlineBox=c=>!BLOCKS.includes(getComputedStyle(c).display)&&!c.hasAttribute('data-vice-text');
   for(const [k,c] of flowKids.entries()){
@@ -353,13 +353,13 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
- // Size container queries: the rules inside @container are applied as they are at export. Unity does not evaluate
- // them again when a container's width changes at runtime, so the change they describe would not happen.
+ // Size container queries on a fixed canvas are applied as they are at export (adaptive screens switch them at
+ // runtime, see the compiler).
  (function scan(list){
   for(const rule of list){
    if(rule instanceof CSSContainerRule){
     const hits=[...rule.cssRules].flatMap(r=>{try{return r.selectorText?[...main.querySelectorAll(r.selectorText)]:[]}catch{return []}});
-    if(hits.length){
+    if(hits.length&&main.dataset.fit!=='adaptive'){
      let container=null;
      for(let e=hits[0].parentElement;e&&!container&&e!==document.body;e=e.parentElement){
       const cs=getComputedStyle(e);
@@ -394,19 +394,7 @@ export function audit(){
   if(el.hasAttribute('data-vice-contents'))warn('VUI070','display','Its box moved when '+el.dataset.viceContents+' (display:contents) was taken out of the tree: a selector depends on that parent (for example parent > child). Write the rule for this element directly');
   if(el.hasAttribute('data-vice-revealed'))warn('VUI021','visibility','visibility:visible inside a box with visibility:hidden: Unity hides the whole group (CanvasGroup), so this box stays hidden. Hide the siblings instead of the parent');
   else if(css.visibility!=='visible'&&!el.closest('[data-hidden]')&&!el.closest('[data-vice-invisible]'))warn('VUI021','visibility','Unity does not inherit CSS visibility. Use data-hidden');
-  // Group opacity: Chrome draws the box with its descendants into one layer and fades the layer; Unity fades every
-  // graphic on its own (CanvasGroup), so where two of them overlap the lower one shows through.
-  if(+css.opacity<1&&css.opacity!=='0'){
-   const draws=[el,...el.querySelectorAll('*')].filter(d=>{const c=getComputedStyle(d),r=d.getBoundingClientRect();
-    return r.width&&r.height&&c.visibility==='visible'&&(c.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||c.backgroundImage!=='none'||d.matches('img,svg')||[...d.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))});
-   const boxes=draws.map(d=>d.getBoundingClientRect());
-   let pair=null;
-   for(let i=0;i<draws.length&&!pair;i++)for(let j=i+1;j<draws.length&&!pair;j++){
-    const p=boxes[i],q=boxes[j];
-    if(p.left<q.right-.5&&q.left<p.right-.5&&p.top<q.bottom-.5&&q.top<p.bottom-.5)pair=[draws[i],draws[j]];
-   }
-   if(pair)warn('VUI066','opacity','opacity '+css.opacity+' fades the group as one layer in Chrome; Unity fades each part, so '+(pair[1].id||pair[1].localName)+' shows '+(pair[0]===el?'this box':pair[0].id||pair[0].localName)+' through it. Put the opacity on the parts that do not overlap, or make the overlapping colours opaque');
-  }
+
   // Sticky is carried inside a scroll view (data-vice-scroll) for a top offset; elsewhere only its place is.
   const stickyOk=css.position==='sticky'&&el.parentElement?.closest('[data-vice-scroll]')&&css.top!=='auto'&&css.bottom==='auto';
   if(css.position==='sticky'&&!stickyOk||(css.position==='fixed'&&!adaptive))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');

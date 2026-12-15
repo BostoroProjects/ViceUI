@@ -39,5 +39,14 @@ namespace ViceEmporium.ViceUI
             public int definite;
         }
         public Style[] styles;
+        // @container: this item's rules in each state of the container above it (ViceContainer); state -1 uses the
+        // profile's rules.
+        public Style[] states;
+        [System.NonSerialized] public int state=-1;
+        public ref Style At(int profile)
+        {
+            if(state>=0 && states!=null && state<states.Length) return ref states[state];
+            return ref styles[profile];
+        }
     }
 }

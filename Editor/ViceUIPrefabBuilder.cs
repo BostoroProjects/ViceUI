@@ -67,11 +67,21 @@ namespace ViceEmporium.ViceUI.Editor
             public string scroll;
             public float[] scrollSize;
             public Sticky sticky;
+            [Serializable] public class Bar { public float width; public Color thumb,track; }
+            // The view's overlay scroll bar (null or width 0: none).
+            public Bar scrollbar;
             // Chrome hits this box over a control (a label, a dialog) or it is an overlay above the page: it takes the
             // clicks in Unity too. inert: a control with pointer-events:none lets them through.
             public bool block,inert;
             // visibility:hidden: keeps its place in the layout, drawn with no alpha and no input (CanvasGroup).
             public bool invisible;
+            // opacity on a group whose parts overlap: drawn into a texture and faded as one layer (ViceFlatten).
+            public bool flatten;
+            // @container: the state edges of a size container, and each descendant's rules in every state.
+            [Serializable] public class Container { public float[] bounds; public int natural; }
+            [Serializable] public class ContainerState { public ViceLayout.Style layoutRule; public ViceLayoutItem.Style itemRule; public bool hidden; }
+            public Container container;
+            public ContainerState[] cq;
             // Format 2 (0.4.13-preview.2): window fit, profiles from @media and per-profile values.
             public int format;
             public string fit;
@@ -192,6 +202,32 @@ namespace ViceEmporium.ViceUI.Editor
 
         // A live container that scrolls: ScrollRect on the box, a masked viewport, a content box as large as the
         // scroll area that carries the layout and follows its preferred size.
+        // A thin bar over the view's edge (it takes no room, as overlay scroll bars do): a track and a thumb.
+        static Scrollbar Bar(string name,RectTransform r,Node.Bar style,Scrollbar.Direction direction)
+        {
+            bool vertical=direction==Scrollbar.Direction.BottomToTop;
+            var bar=Rect(name,r,r.gameObject.scene);
+            bar.anchorMin=vertical?new Vector2(1,0):new Vector2(0,0);
+            bar.anchorMax=vertical?new Vector2(1,1):new Vector2(1,0);
+            bar.pivot=vertical?new Vector2(1,.5f):new Vector2(.5f,0);
+            bar.sizeDelta=vertical?new Vector2(style.width,0):new Vector2(0,style.width);
+            bar.anchoredPosition=Vector2.zero;
+            var track=bar.gameObject.AddComponent<Image>();
+            track.color=style.track;
+            var area=Rect("Sliding Area",bar,r.gameObject.scene);
+            Stretch(area);
+            var handle=Rect("Handle",area,r.gameObject.scene);
+            Stretch(handle);
+            var thumb=handle.gameObject.AddComponent<Image>();
+            thumb.color=style.thumb;
+            var scrollbar=bar.gameObject.AddComponent<Scrollbar>();
+            scrollbar.handleRect=handle;
+            scrollbar.targetGraphic=thumb;
+            scrollbar.direction=direction;
+            var nav=scrollbar.navigation;nav.mode=Navigation.Mode.None;scrollbar.navigation=nav;
+            return scrollbar;
+        }
+
         static RectTransform ScrollView(Node n,RectTransform r)
         {
             bool y=n.scroll!="x",x=n.scroll!="y";
@@ -220,7 +256,39 @@ namespace ViceEmporium.ViceUI.Editor
             if(x) fit.horizontalFit=ContentSizeFitter.FitMode.PreferredSize;
             scroll.viewport=viewport;
             scroll.content=content;
+            if(n.scrollbar!=null && n.scrollbar.width>0)
+            {
+                // ViceScroll keeps them in step itself (ScrollRect's own bars work through world space).
+                if(y) scroll.barY=Bar("Scrollbar Vertical",r,n.scrollbar,Scrollbar.Direction.BottomToTop);
+                if(x) scroll.barX=Bar("Scrollbar Horizontal",r,n.scrollbar,Scrollbar.Direction.LeftToRight);
+            }
             return content;
+        }
+
+        // A size container: its descendants with rules per container state (cq) are collected for ViceContainer.
+        static void Container(Node n,RectTransform r)
+        {
+            var c=r.gameObject.AddComponent<ViceContainer>();
+            c.bounds=n.container.bounds;
+            c.natural=n.container.natural;
+            var byName=r.GetComponentsInChildren<Transform>(true).GroupBy(t=>t.name).ToDictionary(g=>g.Key,g=>g.First());
+            var layouts=new List<ViceLayout>();var items=new List<ViceLayoutItem>();var targets=new List<ViceContainer.Target>();
+            void Walk(Node node)
+            {
+                foreach(var child in node.children)
+                {
+                    if(child.cq?.Length>0 && byName.TryGetValue(child.id,out var t))
+                    {
+                        var inner=Inner(child,t);
+                        if(inner && inner.TryGetComponent<ViceLayout>(out var l) && l.states?.Length>0) layouts.Add(l);
+                        if(t.TryGetComponent<ViceLayoutItem>(out var i) && i.states?.Length>0) items.Add(i);
+                        if(child.cq.Any(s=>s.hidden)) targets.Add(new ViceContainer.Target{target=t.gameObject,hidden=child.cq.Select(s=>s.hidden).ToArray()});
+                    }
+                    Walk(child);
+                }
+            }
+            Walk(n);
+            c.layouts=layouts.ToArray();c.items=items.ToArray();c.targets=targets.ToArray();
         }
 
         static void Emit(Node n, Transform parent, Func<string,bool,TMP_FontAsset> resolveFont, Texture2D atlas)
@@ -232,7 +300,12 @@ namespace ViceEmporium.ViceUI.Editor
             r.sizeDelta = new Vector2(n.w,n.h);
             var layoutSlot=r;
             if(n.pin.pinned) r.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
-            if(n.items?.Length>0) r.gameObject.AddComponent<ViceLayoutItem>().styles=n.items;
+            if(n.items?.Length>0)
+            {
+                var item=r.gameObject.AddComponent<ViceLayoutItem>();
+                item.styles=n.items;
+                if(n.cq?.Length>0) item.states=n.cq.Select(c=>c.itemRule).ToArray();
+            }
             if(n.affine)
             {
                 var axis=Rect("@axis",r,r.gameObject.scene);
@@ -245,7 +318,9 @@ namespace ViceEmporium.ViceUI.Editor
             if(n.layouts?.Length>0)
             {
                 if(!string.IsNullOrEmpty(n.scroll)) scrollContent=ScrollView(n,r);
-                (scrollContent??r).gameObject.AddComponent<ViceLayout>().Configure(n.layouts);
+                var live=(scrollContent??r).gameObject.AddComponent<ViceLayout>();
+                live.Configure(n.layouts);
+                if(n.cq?.Length>0) live.states=n.cq.Select(c=>c.layoutRule).ToArray();
                 if(!scrollContent && n.layouts[0].autoHeight) r.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
             }
             if(n.sticky!=null && n.sticky.on) { var st=layoutSlot.gameObject.AddComponent<ViceSticky>(); st.top=n.sticky.top; st.limit=n.sticky.limit; }
@@ -273,6 +348,7 @@ namespace ViceEmporium.ViceUI.Editor
                 if(!r.TryGetComponent<CanvasGroup>(out var hidden)) hidden=r.gameObject.AddComponent<CanvasGroup>();
                 hidden.alpha=0;hidden.interactable=false;hidden.blocksRaycasts=false;
             }
+            if (n.flatten && !animated) r.gameObject.AddComponent<ViceFlatten>().alpha=n.alpha;
             if (animated) r.gameObject.AddComponent<ViceMotion>().Configure(n.track,opacity);
             if (n.clip) r.gameObject.AddComponent<RectMask2D>();
             if (!string.IsNullOrEmpty(n.control)) { Control(n,r,resolveFont(n.family,n.bold)); return; }
@@ -403,6 +479,7 @@ namespace ViceEmporium.ViceUI.Editor
             }
             var container=scrollContent??Flow(n,r);
             foreach (var child in n.children) Emit(child,container,resolveFont,atlas);
+            if(n.container?.bounds?.Length>0) Container(n,r);
             if(n.timeline)
             {
                 var motions=r.GetComponentsInChildren<ViceMotion>(true);
@@ -556,7 +633,7 @@ namespace ViceEmporium.ViceUI.Editor
                     binding.fills=node.bgs;
                     used=true;
                 }
-                if(node.alphas?.Length>0 && !node.invisible)
+                if(node.alphas?.Length>0 && !node.invisible && !node.flatten)
                 {
                     if(!child.TryGetComponent<CanvasGroup>(out var group)) group=child.gameObject.AddComponent<CanvasGroup>();
                     binding.alphas=node.alphas;

@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); Wrap(); Accept(); Sizes(); Inline(); Dense(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); Wrap(); Accept(); Sizes(); Inline(); Dense(); Container(); Fade(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -414,6 +414,45 @@ static class ViceUIPhase6Tests
                 views["outer"].content.anchoredPosition = Vector2.zero; views["strip"].content.anchoredPosition = Vector2.zero;
                 return result;
             });
+            Try("overlay scroll bars: thin and coloured on the list, default on the strip and the grid", () =>
+            {
+                string Bars(string id) => (views[id].barX ? "x" : "") + (views[id].barY ? "y" : "");
+                var bar = views["outer"].barY;
+                var got = $"outer {Bars("outer")} {bar.GetComponent<RectTransform>().sizeDelta.x}px, strip {Bars("strip")}, grid {Bars("grid")}";
+                if (got != "outer y 6px, strip x, grid xy" || ((Image)bar.targetGraphic).color.r < .6f) throw new Exception(got);
+                // The bar follows the list (scrolled 135 of 270: half way) and moves it (value 0: the end).
+                views["outer"].content.anchoredPosition = new Vector2(0, 135);
+                views["outer"].SyncBars();
+                float shown = bar.value, size = bar.size;
+                bar.value = 0;
+                float moved = views["outer"].content.anchoredPosition.y;
+                views["outer"].content.anchoredPosition = Vector2.zero; views["outer"].SyncBars();
+                got += $"; at 135: value {shown:0.###}, size {size:0.###}; value 0 → {moved:0.##}";
+                if (Mathf.Abs(shown - .5f) > .01f || Mathf.Abs(size - 400f / 670f) > .01f || Mathf.Abs(moved - 270) > .5f) throw new Exception(got);
+                return got;
+            });
+            Try("dragging: the list follows the pointer and stops at its ends; a vertical drag over the strip moves the list", () =>
+            {
+                var e = new UnityEngine.EventSystems.PointerEventData(null) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left, pressPosition = new Vector2(100, 100), position = new Vector2(100, 105), delta = new Vector2(0, 5) };
+                views["outer"].OnBeginDrag(e);
+                e.position = new Vector2(100, 160); views["outer"].OnDrag(e);
+                float afterUp = views["outer"].content.anchoredPosition.y;
+                e.position = new Vector2(100, 900); views["outer"].OnDrag(e);
+                float atEnd = views["outer"].content.anchoredPosition.y;
+                views["outer"].OnEndDrag(e);
+                views["outer"].content.anchoredPosition = Vector2.zero;
+                e.pressPosition = new Vector2(300, 300); e.position = new Vector2(300, 308); e.delta = new Vector2(0, 8);
+                views["strip"].OnBeginDrag(e);
+                bool routed = views["strip"].RoutesDrag;
+                e.position = new Vector2(300, 340); views["strip"].OnDrag(e);
+                float list = views["outer"].content.anchoredPosition.y, strip = views["strip"].content.anchoredPosition.x;
+                views["strip"].OnEndDrag(e);
+                views["outer"].content.anchoredPosition = Vector2.zero;
+                float ppu = views["outer"].PixelsPerUnit().y;
+                var got = $"up 60 px → {afterUp:0.##} ({60 / ppu:0.##} at {ppu:0.###} px per unit), far → {atEnd:0.##} (end 270), over the strip: routed {routed}, list {list:0.##}, strip {strip:0.##}";
+                if (Mathf.Abs(afterUp - 60 / ppu) > .01f || Mathf.Abs(atEnd - 270) > .5f || !routed || Mathf.Abs(strip) > .01f || list <= 0) throw new Exception(got);
+                return got;
+            });
             foreach (var (id, json) in new[] { ("b8", "Scrolls-b8.json"), ("b1", "Scrolls-b1.json"), ("b5", "Scrolls-b5.json") })
                 Try($"focus {id}: the list scrolls as Chrome's focus() ({json})", () =>
                 {
@@ -752,6 +791,89 @@ static class ViceUIPhase6Tests
             Try("back to 1920×1080 (Dense-0.json)", () => { responsive.Simulate(new Vector2(1920, 1080)); return Tree(root, "Input/Dense-0.json"); });
             Try("tiles hidden: the others move into the holes (Dense-hide.json)", () => { foreach (var id in new[] { "g3", "v3", "g1" }) Find(id).SetActive(false); return Tree(root, "Input/Dense-hide.json"); });
             Try("tiles shown again (Dense-0.json)", () => { foreach (var id in new[] { "g3", "v3", "g1" }) Find(id).SetActive(true); return Tree(root, "Input/Dense-0.json"); });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Container.html: a panel half the page wide is a size container; at 1100 px of content its cards go from a
+    // column to a row and its hint disappears (@container (min-width: 1100px)). The window changes the panel's width;
+    // the container switches its descendants' rules (Container-*.json).
+    static void Container()
+    {
+        GameObject prefab = null;
+        Try("build Container.html: @container states", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Container", "Input", Generated, Legacy);
+            var c = prefab.GetComponentInChildren<ViceContainer>(true);
+            if (!c || c.name != "panel" || c.bounds.Length != 1 || c.layouts.Length != 1 || c.targets.Length != 1) throw new Exception("container " + (c ? c.name + " " + c.bounds.Length + " " + c.layouts.Length + " " + c.items.Length + " " + c.targets.Length : "none"));
+            return $"panel: edge {c.bounds[0]} px, {c.layouts.Length} layout, {c.items.Length} items, {c.targets.Length} hidden in a state";
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            var container = root.GetComponentInChildren<ViceContainer>(true);
+            string At(Vector2 window, string json)
+            {
+                responsive.Simulate(window);
+                foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+                container.Apply();
+                return $"state {container.State}: " + Tree(root, "Input/" + json);
+            }
+            Try("1920×1080: the panel is 900 px inside, cards in a column, the hint shown (Container-0.json)", () => At(new Vector2(1920, 1080), "Container-0.json"));
+            Try("2560×1080: 1220 px inside, cards in a row, the hint gone (Container-2560.json)", () => At(new Vector2(2560, 1080), "Container-2560.json"));
+            Try("back to 1920×1080 (Container-0.json)", () => At(new Vector2(1920, 1080), "Container-0.json"));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Fade.html: a red card with opacity .5 and a blue badge over it. The card is drawn into a texture and faded as
+    // one layer: in the texture the badge is pure blue over pure red (no red through the badge), the layer shows it at
+    // half opacity right after the card, the card itself draws nothing and still takes input.
+    static void Fade()
+    {
+        GameObject prefab = null;
+        Try("build Fade.html: group opacity drawn as one layer", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Fade", "Input", Generated, Legacy);
+            var f = prefab.GetComponentInChildren<ViceFlatten>(true);
+            if (!f || f.name != "card" || Mathf.Abs(f.alpha - .5f) > .001f) throw new Exception("flatten " + (f ? f.name + " " + f.alpha : "none"));
+            return "card: ViceFlatten, alpha " + f.alpha;
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            root.GetComponent<ViceResponsive>().Simulate(new Vector2(1920, 1080));
+            foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+            var flatten = root.GetComponentInChildren<ViceFlatten>(true);
+            Try("the layer: after the card, half opacity, the card hidden but taking input", () =>
+            {
+                flatten.Render();
+                var layer = flatten.Layer;
+                var group = flatten.GetComponent<CanvasGroup>();
+                var got = $"layer {layer.name} at {layer.transform.GetSiblingIndex()} (card {flatten.transform.GetSiblingIndex()}), alpha {layer.color.a}, texture {flatten.Texture.width}×{flatten.Texture.height}, card alpha {group.alpha}, raycasts {group.blocksRaycasts}";
+                if (layer.transform.GetSiblingIndex() != flatten.transform.GetSiblingIndex() + 1 || Mathf.Abs(layer.color.a - .5f) > .001f || group.alpha != 0 || !group.blocksRaycasts
+                    || Mathf.Abs(layer.rectTransform.rect.width - 400) > .5f || Mathf.Abs(layer.rectTransform.rect.height - 200) > .5f) throw new Exception(got);
+                return got;
+            });
+            Try("the texture: the badge covers the card (blue, not purple)", () =>
+            {
+                if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return "no graphics device in this run: pixels not read";
+                flatten.Render();
+                var rt = flatten.Texture;
+                var read = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+                var previous = RenderTexture.active;
+                RenderTexture.active = rt; read.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); read.Apply(); RenderTexture.active = previous;
+                Color badge = read.GetPixelBilinear(.5f, .5f), card = read.GetPixelBilinear(.1f, .1f);
+                UnityEngine.Object.DestroyImmediate(read);
+                var got = $"badge {badge}, card {card}";
+                if (badge.b < .95f || badge.r > .05f || badge.a < .95f || card.r < .95f || card.b > .05f) throw new Exception(got);
+                return got;
+            });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

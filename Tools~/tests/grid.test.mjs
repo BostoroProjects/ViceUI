@@ -38,10 +38,19 @@ try{
  // An item centred inside its area and a list in a placed grid stay where Chrome put them, with the reason.
  const centred=compile(variant('Centred',source.replace('.icon{grid-area:icon;','.icon{grid-area:icon;align-self:center;')),'validate');
  assert.match(centred.issues.find(i=>i.code==='VUI061'&&i.id==='c1')?.message||'',/align-self/,JSON.stringify(centred.issues.map(i=>[i.code,i.id])));
- const dense=compile(variant('Dense',source.replace('.catalog{display:grid;','.catalog{display:grid;grid-auto-flow:row dense;')),'validate');
- assert.match(dense.issues.find(i=>i.id==='catalog')?.message||'',/not laid out again in Unity: grid-template-columns/);
+ // A dense catalog of auto-filled columns stays live: its rows are placed again at runtime (no line given in the CSS).
+ const dense=compile(variant('Dense',source.replace('.catalog{display:grid;','.catalog{display:grid;grid-auto-flow:row dense;')));
+ assert.equal(dense.ok,true,JSON.stringify(dense.issues));
+ const packed=nodes(path.join(work,'out','Dense.json'));
+ assert.deepEqual([packed.get('catalog').layouts[0].dense,packed.get('catalog').layouts[0].track,packed.get('c1').items[0].definite],[true,220,0]);
  // Container queries are applied as at export and reported (VUI068): Unity does not switch them at runtime.
- const queried=compile(variant('Queried',source.replace('</style>','.body{container-type:inline-size}@container (max-width: 500px){.catalog{gap:4px}}</style>')),'validate');
- assert.deepEqual([...new Set(queried.issues.filter(i=>i.code==='VUI068').map(i=>i.id))],['body']);
- console.log('Grid OK — areas, fr rows, row spans with own heights, line numbers, unsupported alignment and lists kept static, @container reported');
+ // Container queries become container states; a condition Unity cannot switch is reported (VUI068).
+ const queried=compile(variant('Queried',source.replace('</style>','.body{container-type:inline-size}@container (max-width: 1400px){.catalog{gap:4px}}</style>')));
+ assert.equal(queried.ok,true,JSON.stringify(queried.issues));
+ const states=nodes(path.join(work,'out','Queried.json'));
+ assert.deepEqual(states.get('body').container,{bounds:[1400.001],natural:1});
+ assert.deepEqual(states.get('catalog').cq.map(c=>c.layoutRule.gapX),[4,12]);
+ const odd=compile(variant('Odd',source.replace('</style>','.body{container-type:size}@container (orientation: portrait){.catalog{gap:4px}}</style>')),'validate');
+ assert.deepEqual([...new Set(odd.issues.filter(i=>i.code==='VUI068').map(i=>i.id))],['body']);
+ console.log('Grid OK — areas, fr rows, row spans with own heights, line numbers, unsupported alignment kept static, dense lists live, @container states');
 }finally{fs.rmSync(work,{recursive:true,force:true})}
