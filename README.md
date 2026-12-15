@@ -23,7 +23,42 @@ For automated imports, call `ViceEmporium.ViceUI.Editor.ViceUIPrefabBuilder.Buil
 
 Run `node "<package>/Tools~/doctor.mjs" "<screen-directory>" --all --strict` to check a directory of screens. Browser-side preview scripts and styles can live alongside HTML. The compiler runs those scripts during authoring, so only use trusted source files.
 
+## Window size, area and scale
+
+Four sizes take part in fitting a screen to a window:
+
+| Size | Meaning |
+| --- | --- |
+| Window | The canvas pixel rectangle: the game window, or a render texture for a camera canvas. |
+| Area | The part of the window the screen may use: the whole window, the safe area with `data-safe-area`, or the parent rectangle for a nested canvas (in window pixels). |
+| CSS viewport | The size of `<main>` in CSS pixels, the value `@media` rules and `%` lengths see. |
+| Canvas scale | Window pixels per CSS pixel (`Canvas.scaleFactor`). |
+
+The compiler, the importer and `ViceResponsive` use one formula, `ViceMedia.FitScale` in C# and `fitScale` in `Tools~/media.mjs`:
+
+```text
+scale    = clamp(min(area.w / reference.w, area.h / reference.h), minScale, maxScale)   // maxScale 0 = no limit
+viewport = area / scale
+```
+
+Two calculations with the default `data-reference="1920x1080"` and `data-min-scale` of 2/3:
+
+- 2560×1080 window: min(2560/1920, 1080/1080) = min(1.333, 1) = 1, so the scale is 1 and the CSS viewport is 2560×1080. The extra 640 px go to elements anchored to the sides.
+- 1280×1024 window: min(1280/1920, 1024/1080) = min(0.667, 0.948) = 0.667, which equals the minimum, so the scale is 2/3 and the CSS viewport is 1920×1536. The page is laid out for 1536 CSS px of height, so rules such as `(min-height: 1300px)` apply.
+
+`<main>` chooses the mode:
+
+- **Fixed** (default, 0.4 behavior): `<main>` keeps its CSS size, CanvasScaler scales it with *Expand*. With `data-widths`, profiles are 16:9 widths and the nearest one to `min(width, height × 16/9)` is used, exactly as in 0.4. Without `data-widths`, `@media` rules on width, height, aspect ratio and orientation are evaluated on the window size in pixels.
+- **Adaptive**: `<main data-fit="adaptive" data-reference="1920x1080" [data-min-scale="0.667"] [data-max-scale="0"] [data-range="960x540 3840x2160"] [data-safe-area]>`. `<main>` fills the area. Absolute children with `px`, `%` or `calc(% ± px)` positions become anchors; `display`, font size, colours, opacity, grid and flex settings and decoration tiles change by profile. A profile is a region of viewport sizes where every `@media` condition has the same value; the compiler samples each threshold at −1, 0 and +1 px and checks every sample against Chrome.
+
+The runtime evaluates `width`, `height`, `aspect-ratio`, `orientation` (and their `min-`/`max-`, range and `device-` forms). Other media features are evaluated by Chrome once at build time and reported as `VUI030`. Geometry that changes inside a profile without a runtime rule is `VUI031`; decoration stretched between profiles is `VUI032`; decoration hidden in the reference profile of a fixed screen is `VUI034`.
+
+`node "<package>/Tools~/matrix.mjs" <screen-directory> <Screen|--all> [--size WxH] [--out dir]` lays a screen out in Chrome at the standard window matrix (4:3, 16:10, 16:9, 4K, ultrawide, odd sizes, and 900×1200 for adaptive screens), checks `innerWidth`, `innerHeight`, `devicePixelRatio`, the chosen profile and `@media` results, and writes `matrix.json`, `matrix.html` and frames. `ViceUIMatrix.Run` lays the imported prefab out at the same sizes in Unity, through the real canvas and through `ViceResponsive.Simulate`, and reports every element more than 1 px away from Chrome.
+
+JSON format 2 adds `fit`, `reference`, `minScale`, `maxScale`, `safeArea`, `viewports`, `signatures`, `media` and per-profile node values. The importer still reads format 1; a newer format stops with a message to update the package.
+
 ## Changes for 0.4.13
 
 - The compiler tests more atlas widths and exports the smallest layout it finds. Atlas tiles retain their original dimensions and two pixels of padding on each side. Rebuild a screen from HTML to update the JSON and PNG together.
 - A live container with `data-clip` can use `overflow: clip` on both axes when all borders and `overflow-clip-margin` are zero. Unity clips its children using RectMask2D.
+- Preview 2: independent window width and height, `@media` profiles, the adaptive mode, the window matrix and JSON format 2 (see *Window size, area and scale*). The compiler drives Chrome over the DevTools protocol with an exact viewport instead of `--dump-dom`, which reported a viewport 200 px shorter than requested.
