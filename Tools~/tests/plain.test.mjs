@@ -31,8 +31,10 @@ try{
  assert.ok(!first.issues.some(i=>i.code==='VUI002'||i.code==='VUI010'),'no id or attribute complaints');
  // Its phone breakpoint can never apply to a game window (CSS viewport at least 1440 px wide): said, not hidden.
  assert.match(first.issues.find(i=>i.code==='VUI063')?.message||'',/"\(max-width: 700px\)" is never true/);
- assert.deepEqual(first.recognized.states,['close','buy']);assert.deepEqual(first.recognized.layouts,['main.header']);
- assert.match(first.issues.find(i=>i.code==='VUI061'&&i.id==='main.section').message,/grid-auto-rows auto/);
+ assert.deepEqual(first.recognized.states,['close','buy']);assert.deepEqual(first.recognized.layouts,['main.header','main.section']);
+ // Phase 6: main and the card are block flow, the grid's rows follow the cards (grid-auto-rows:auto), nothing static.
+ assert.deepEqual(first.recognized.blocks,['main','main.section.article']);assert.deepEqual(first.recognized.static,[]);
+ assert.ok(!first.issues.some(i=>['VUI031','VUI061','VUI065'].includes(i.code)),JSON.stringify(first.issues.filter(i=>['VUI031','VUI061','VUI065'].includes(i.code))));
  // 2. Same ids at other window sizes and after a theme switch; inline parts of a text block get none.
  const browser=await launch();
  try{

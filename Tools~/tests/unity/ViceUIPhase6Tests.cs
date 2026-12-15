@@ -158,8 +158,50 @@ static class ViceUIPhase6Tests
             }
             Try("padding clamp(12px, 3vw, 64px) follows the window inside one profile and returns", () =>
                 string.Join(" → ", new[] { new Vector2(1920, 1080), new Vector2(2000, 1080), new Vector2(2560, 1080), new Vector2(1920, 1080) }.Select(At)));
+            // The whole page against Chrome at the same CSS viewports (Tools~/tests/reference.mjs): the live header,
+            // the live grid whose rows follow the cards (grid-auto-rows:auto), the cards in block flow with the
+            // button alone on its line.
+            foreach (var (window, json) in new[] { (new Vector2(1920, 1080), "Input/Plain.json"), (new Vector2(2000, 1080), "Input/Plain-2000x1080.json"),
+                (new Vector2(2560, 1080), "Input/Plain-2560x1080.json"), (new Vector2(1920, 1080), "Input/Plain.json") })
+                Try($"Plain at a {window.x:0}×{window.y:0} window equals Chrome ({Path.GetFileName(json)})", () =>
+                {
+                    responsive.Simulate(window);
+                    return Tree(root, json);
+                });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Every box of the reference tree against the prefab (±1 px), positions relative to the parent box.
+    static string Tree(GameObject root, string json)
+    {
+        foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+        Canvas.ForceUpdateCanvases();
+        var all = root.GetComponentsInChildren<RectTransform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
+        var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+        float worst = 0; string where = ""; int count = 0;
+        void Visit(Box b, bool top)
+        {
+            if (!top)
+            {
+                if (!all.TryGetValue(b.id, out var r)) throw new Exception("no object " + b.id);
+                var parent = (RectTransform)r.parent;
+                if (parent.name.StartsWith("@")) parent = (RectTransform)parent.parent;
+                var p = (Vector2)r.localPosition + new Vector2(r.rect.xMin, r.rect.yMax);
+                var got = new[] { p.x - parent.rect.xMin, parent.rect.yMax - p.y, r.rect.width, r.rect.height };
+                var want = new[] { b.x, b.y, b.w, b.h };
+                for (int k = 0; k < 4; k++)
+                {
+                    float d = Mathf.Abs(got[k] - want[k]);
+                    if (d > worst) { worst = d; where = $"{b.id}.{"xywh"[k]} {got[k]:0.##}/{want[k]:0.##}"; }
+                }
+                count++;
+            }
+            foreach (var c in b.children ?? Array.Empty<Box>()) Visit(c, false);
+        }
+        Visit(data, true);
+        if (worst > 1) throw new Exception($"{Path.GetFileName(json)}: Δ {worst:0.##} px at {where}");
+        return $"{count} boxes, max Δ {worst:0.##} px ({where})";
     }
 
     static void Try(string name, Func<string> body)

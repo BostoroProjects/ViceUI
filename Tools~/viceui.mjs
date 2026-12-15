@@ -358,11 +358,14 @@ function extract(paint,frozen,chunk,plan){
     const m=spec.match(/^repeat\((auto-fit|auto-fill|\d+),\s*(?:(\d+(?:\.\d+)?)px|minmax\((\d+(?:\.\d+)?)px,\s*1fr\)|1fr)\)$/);
     const parts=spec.split(/\s+/);
     const explicit=parts.length>0&&parts.every(v=>/^[\d.]+(px|fr)$/.test(v)&&px(v)>0);
-    if((!m&&!explicit)||!s.gridAutoRows.endsWith('px')||!px(s.gridAutoRows)||s.gridAutoFlow!=='row'||typed('grid-template-rows')!=='none')
-     fail('expected px/fr columns or repeat with grid-auto-rows in px: '+spec);
-    if(explicit)Object.assign(layoutRule,{columns:parts.length,rowHeight:px(s.gridAutoRows),tracks:parts.map(v=>px(v)*(v.endsWith('fr')?-1:1))});
+    // grid-auto-rows in px, or auto: each row as tall as its tallest item (rowHeight 0 in the JSON).
+    const autoRows=typed('grid-auto-rows')==='auto';
+    if((!m&&!explicit)||!autoRows&&(!s.gridAutoRows.endsWith('px')||!px(s.gridAutoRows))||s.gridAutoFlow!=='row'||typed('grid-template-rows')!=='none')
+     fail('expected px/fr columns or repeat with grid-auto-rows in px or auto: '+spec);
+    const rowHeight=autoRows?0:px(s.gridAutoRows);
+    if(explicit)Object.assign(layoutRule,{columns:parts.length,rowHeight,tracks:parts.map(v=>px(v)*(v.endsWith('fr')?-1:1))});
     else Object.assign(layoutRule,{columns:Number(m[1])||0,fit:m[1]==='auto-fit',fraction:!m[2],
-     track:Number(m[2]||m[3]||0),rowHeight:px(s.gridAutoRows)});
+     track:Number(m[2]||m[3]||0),rowHeight});
     if(!layoutRule.columns&&!layoutRule.track)fail('auto grid needs a minimum track width');
    }
   }
@@ -438,12 +441,28 @@ function extract(paint,frozen,chunk,plan){
      const top=pr.top+px(ps.borderTopWidth)+px(ps.paddingTop),bottom=pr.bottom-px(ps.borderBottomWidth)-px(ps.paddingBottom);
      const y=axis('height','Top','Bottom',r.height,true),x=axis('width','Left','Right',r.width,false);
      const rel=s.position==='relative'?px(s.top):0;
+     const BLOCK=['block','flex','grid','flow-root','list-item','table'];
+     const isLine=c=>!BLOCK.includes(getComputedStyle(c).display)&&!c.hasAttribute('data-vice-text');
+     const line=isLine(el);
      y.before=prev?px(s.marginTop):(r.top-rel)-top;
      // Down to the content edge: the margin itself, 0 when it collapsed through the parent, never the room that a
      // min-height adds below the content.
      y.after=next||el.parentElement.computedStyleMap().get('height')?.toString()!=='auto'?px(s.marginBottom):Math.max(0,Math.min(px(s.marginBottom),bottom-(r.bottom-rel)));
      y.autoBefore=y.autoAfter=false;
-     itemRule={align:'auto',x,y,grow:0,shrink:0,block:true};
+     let align='auto';
+     if(line||prev&&isLine(prev)||next&&isLine(next)){
+      // Next to a line box the margins add up: the spaces Chrome measured are kept as they are, the line item's own
+      // margins never collapse (itemRule.line), its width is its own and its place in the line follows text-align.
+      const pb=prev&&prev.getBoundingClientRect().bottom,nt=next&&next.getBoundingClientRect().top;
+      if(line){
+       y.before=prev?(r.top-rel)-pb-(isLine(prev)?0:px(getComputedStyle(prev).marginBottom)):(r.top-rel)-top;
+       y.after=next?nt-(r.bottom-rel)-(isLine(next)?0:px(getComputedStyle(next).marginTop)):Math.max(0,Math.min(px(ps.lineHeight)||0,bottom-(r.bottom-rel)));
+       Object.assign(x,{auto:false,percent:false,size:r.width,before:0,after:0});
+       const ta=ps.textAlign;
+       align=ta==='center'||ta==='-webkit-center'?'center':ta==='right'||ta==='end'?'flex-end':'flex-start';
+      }
+     }
+     itemRule={align,x,y,grow:0,shrink:0,block:true,line:line||undefined};
     }else
     itemRule={align:flowless(s.alignSelf),x:axis('width','Left','Right',r.width,p.flexDirection==='row'),
      y:axis('height','Top','Bottom',r.height,p.flexDirection==='column'),grow:+s.flexGrow,shrink:+s.flexShrink};

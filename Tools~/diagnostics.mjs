@@ -116,10 +116,13 @@ export function autoBehaviour(){
   let why='';
   const flowKids=kids.filter(c=>!['absolute','fixed'].includes(getComputedStyle(c).position));
   if(!flowKids.length)continue;
-  for(const c of flowKids){
+  const inlineBox=c=>!BLOCKS.includes(getComputedStyle(c).display)&&!c.hasAttribute('data-vice-text');
+  for(const [k,c] of flowKids.entries()){
    const cs=getComputedStyle(c);
    if(cs.float!=='none'){why=c.localName+' floats';break}
-   if(!BLOCKS.includes(cs.display)&&!c.hasAttribute('data-vice-text')){why=c.localName+' is display:'+cs.display;break}
+   // An inline-level box (a button, an inline-block) may stand alone on its line between blocks.
+   if(inlineBox(c)&&(k>0&&inlineBox(flowKids[k-1])||k<flowKids.length-1&&inlineBox(flowKids[k+1]))){why=c.localName+' shares its line with another inline box';break}
+   if(inlineBox(c)&&!/^inline-(block|flex|grid|table)$/.test(cs.display)){why=c.localName+' is display:'+cs.display;break}
    if(cs.position!=='static'&&cs.position!=='relative'){why=c.localName+' is position:'+cs.position;break}
    if(c.getAnimations().length){why=c.localName+' is animated';break}
   }
@@ -145,7 +148,7 @@ export function autoBehaviour(){
    const repeat=/^repeat\((auto-fit|auto-fill|\d+),\s*(?:(\d+(?:\.\d+)?)px|minmax\((\d+(?:\.\d+)?)px,\s*1fr\)|1fr)\)$/.test(spec);
    const explicit=parts.length>0&&parts.every(v=>/^[\d.]+(px|fr)$/.test(v)&&parseFloat(v)>0);
    if(!repeat&&!explicit)why='grid-template-columns '+spec;
-   else if(!/^[\d.]+px$/.test(s.gridAutoRows))why='grid-auto-rows '+s.gridAutoRows+' (rows follow their content; Unity needs a row height in px)';
+   else if(!/^[\d.]+px$/.test(s.gridAutoRows)&&el.computedStyleMap().get('grid-auto-rows')?.toString()!=='auto')why='grid-auto-rows '+s.gridAutoRows+' (use px or auto)';
    else if(s.gridAutoFlow!=='row'||el.computedStyleMap().get('grid-template-rows')?.toString()!=='none')why='grid-auto-flow '+s.gridAutoFlow+' or explicit rows';
   }
   if(!why)for(const c of el.children){

@@ -21,6 +21,9 @@ namespace ViceEmporium.ViceUI
             // Margins that follow the window or the parent (ViceCss text): x.before, x.after, y.before, y.after;
             // empty for a fixed value. Resolved by the parent ViceLayout before each layout pass.
             public string[] exprs;
+            // An inline-level box alone on its line in block flow (a button under a paragraph): its margins do not
+            // collapse with the neighbours', the line box keeps them apart.
+            public bool line;
         }
         public Style[] styles;
     }

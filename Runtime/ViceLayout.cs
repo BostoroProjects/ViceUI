@@ -35,7 +35,7 @@ namespace ViceEmporium.ViceUI
         {
             public ViceLayoutItem.Axis axis;
             public float size,grow,shrink;
-            public bool frozen;
+            public bool frozen,line;
         }
         struct Row { public int first,end; public float height; }
         Row[] rows=System.Array.Empty<Row>();
@@ -168,24 +168,29 @@ namespace ViceEmporium.ViceUI
             float preferred=0;
             if(s.mode=="grid")
             {
-                int total=Grid(s,-1);
-                preferred=s.top+s.bottom+total*s.rowHeight+Mathf.Max(0,total-1)*s.gapY;
+                if(s.rowHeight<=0) preferred=s.top+s.bottom+MeasureGridRows(s,Columns(s));
+                else
+                {
+                    int total=Grid(s,-1);
+                    preferred=s.top+s.bottom+total*s.rowHeight+Mathf.Max(0,total-1)*s.gapY;
+                }
             }
             else if(s.wrap) preferred=s.top+s.bottom+MeasureRows(s);
             else if(rectChildren.Count>0)
             {
                 // Flex without wrapping: a column stacks its items, a row takes the tallest item.
                 float sum=0,max=0,prevAfter=0;
-                bool collapse=s.collapse && s.mode=="column";
+                bool collapse=s.collapse && s.mode=="column",prevLine=false;
                 for(int i=0;i<rectChildren.Count;i++)
                 {
                     var a=Item(i).y;
+                    bool line=Item(i).line;
                     var text=a.auto && !a.percent?TextOf(rectChildren[i]):null;
                     float length=a.percent?0:a.auto&&rectChildren[i].TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
                         text?text.PreferredHeight(rectChildren[i].rect.width):a.size;
-                    float lead=collapse && i>0?Collapse(prevAfter,a.before)-prevAfter:a.before;
+                    float lead=collapse && i>0 && !line && !prevLine?Collapse(prevAfter,a.before)-prevAfter:a.before;
                     length=Mathf.Clamp(length,a.min,a.max)+lead+a.after;
-                    prevAfter=a.after;
+                    prevAfter=a.after;prevLine=line;
                     sum+=length;
                     max=Mathf.Max(max,length);
                 }
@@ -225,16 +230,43 @@ namespace ViceEmporium.ViceUI
                 }
             }
             int col=0,row=0;
+            bool autoRows=s.rowHeight<=0;
+            if(autoRows && axis!=0) MeasureGridRows(s,cols);
+            float y=s.top;
             for(int i=0;i<rectChildren.Count;i++)
             {
                 int span=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var cell)?
                     Mathf.Clamp(cell.styles[profile].span,1,cols):1;
-                if(col+span>cols){ row++;col=0; }
+                if(col+span>cols){ y+=(autoRows?rowHeights[row]:s.rowHeight)+s.gapY; row++;col=0; }
                 if(axis==0) SetChildAlongAxis(rectChildren[i],0,edges[col],edges[col+span]-edges[col]-s.gapX);
-                if(axis==1) SetChildAlongAxis(rectChildren[i],1,s.top+row*(s.rowHeight+s.gapY),s.rowHeight);
+                if(axis==1) SetChildAlongAxis(rectChildren[i],1,y,autoRows?rowHeights[row]:s.rowHeight);
                 col+=span;
             }
             return col>0?row+1:0;
+        }
+
+        // grid-auto-rows:auto: each row is as tall as its tallest item (a nested live container's content, a text's
+        // lines, else the item's own height), and the items stretch to it, as in CSS grid with align-items:normal.
+        float[] rowHeights=System.Array.Empty<float>();
+        float MeasureGridRows(Style s,int cols)
+        {
+            if(rowHeights.Length<rectChildren.Count) rowHeights=new float[rectChildren.Count];
+            int col=0,row=0;
+            if(rectChildren.Count>0) rowHeights[0]=0;
+            for(int i=0;i<rectChildren.Count;i++)
+            {
+                var child=rectChildren[i];
+                int span=child.TryGetComponent<ViceLayoutItem>(out var cell)?Mathf.Clamp(cell.styles[profile].span,1,cols):1;
+                if(col+span>cols){ row++;col=0;rowHeights[row]=0; }
+                float h=child.TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
+                    TextOf(child) is ViceText text?text.PreferredHeight(child.rect.width):child.rect.height;
+                rowHeights[row]=Mathf.Max(rowHeights[row],h);
+                col+=span;
+            }
+            int count=col>0?row+1:0;
+            float total=Mathf.Max(0,count-1)*s.gapY;
+            for(int k=0;k<count;k++) total+=rowHeights[k];
+            return total;
         }
 
         static float Length(ViceLayoutItem.Axis a,float space)=>Mathf.Clamp(a.percent?a.size*space:a.size,a.min,a.max);
@@ -368,7 +400,7 @@ namespace ViceEmporium.ViceUI
                     SetChildAlongAxis(child,axis,start+a.before+a.offset+shift,length);
                     continue;
                 }
-                cells[i]=new Cell{axis=a,size=length,grow=item.grow,shrink=item.shrink*length};
+                cells[i]=new Cell{axis=a,size=length,grow=item.grow,shrink=item.shrink*length,line=item.line};
                 available-=a.before+a.after;
             }
             if(!main) return;
@@ -398,7 +430,7 @@ namespace ViceEmporium.ViceUI
             {
                 var c=cells[i];
                 // Collapsing margins: the space between two items is Collapse(after, before), not their sum.
-                if(collapse && i>0) start+=Collapse(prevAfter,c.axis.before)-prevAfter-c.axis.before;
+                if(collapse && i>0 && !c.line && !cells[i-1].line) start+=Collapse(prevAfter,c.axis.before)-prevAfter-c.axis.before;
                 start+=c.axis.before+(c.axis.autoBefore?share:0);
                 SetChildAlongAxis(rectChildren[first+i],axis,start+c.axis.offset,c.size);
                 start+=c.size+c.axis.after+(c.axis.autoAfter?share:0)+gap;
