@@ -46,6 +46,8 @@ Two calculations with the default `data-reference="1920x1080"` and `data-min-sca
 - 2560×1080 window: min(2560/1920, 1080/1080) = min(1.333, 1) = 1, so the scale is 1 and the CSS viewport is 2560×1080. The extra 640 px go to elements anchored to the sides.
 - 1280×1024 window: min(1280/1920, 1024/1080) = min(0.667, 0.948) = 0.667, which equals the minimum, so the scale is 2/3 and the CSS viewport is 1920×1536. The page is laid out for 1536 CSS px of height, so rules such as `(min-height: 1300px)` apply.
 
+`data-min-scale="0"` removes the lower limit (`data-max-scale="0"` removes the upper one). The scale is then the smaller of the two ratios, so the CSS viewport is never narrower or shorter than the reference: a 900×1200 window gets scale 0.469 and a 1920×2560 viewport. Use it for screens whose layout only ever grows from the approved reference design.
+
 `<main>` chooses the mode:
 
 - **Fixed** (default, 0.4 behavior): `<main>` keeps its CSS size, CanvasScaler scales it with *Expand*. With `data-widths`, profiles are 16:9 widths and the nearest one to `min(width, height × 16/9)` is used, exactly as in 0.4. Without `data-widths`, `@media` rules on width, height, aspect ratio and orientation are evaluated on the window size in pixels.

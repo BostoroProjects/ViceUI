@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vice UI · patterns and cut corners</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;border:none;font:inherit;color:inherit;white-space:nowrap}
+main{position:relative;width:100vw;height:100vh;background:#0b0710;color:#f4e7fa;font:24px sans-serif}
+/* A dot grid and scanlines repeat from the element corner: one baked chunk is tiled at any size. */
+#dots{position:absolute;left:40px;top:40px;right:40px;bottom:40px;
+ background-image:radial-gradient(rgba(120,200,255,.5) 1.4px,transparent 1.6px);background-size:28px 28px}
+#lines{position:absolute;left:40px;top:40px;right:40px;bottom:40px;
+ background:linear-gradient(0deg,rgba(255,255,255,.12) 0 1px,transparent 1px 4px) 0 0/4px 4px}
+/* Cut corners at fixed px from the edges keep their shape; the straight middles stretch. */
+#bar{position:absolute;left:120px;right:120px;top:200px;height:18px;
+ background:linear-gradient(90deg,#ff2d95,#ff8fcf);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+#badge{position:absolute;left:120px;top:280px;width:331px;height:34px;border:2px solid rgba(88,240,212,.7);background:rgba(88,240,212,.15);
+ clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+#panel{position:absolute;left:520px;top:280px;right:120px;bottom:120px;background:#2c1030;
+ clip-path:polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px)}
+#title{position:absolute;left:120px;top:120px;width:600px;height:40px;color:#ff5cb5}
+</style></head><body>
+<main id="screen" data-fit="adaptive" data-reference="1920x1080" data-min-scale="0">
+<div id="dots"></div>
+<div id="lines"></div>
+<span id="title">Patterns and cut corners</span>
+<div id="bar"></div>
+<div id="badge"></div>
+<div id="panel"></div>
+</main></body></html>

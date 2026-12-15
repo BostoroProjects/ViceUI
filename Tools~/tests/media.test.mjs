@@ -24,6 +24,11 @@ assert.equal(flatten(trees[4])[0].op,'and');
 assert.deepEqual(viewportFor([2560,1080],[1920,1080],2/3,0),{scale:1,viewport:[2560,1080]});
 const v1280=viewportFor([1280,1024],[1920,1080],2/3,0);
 assert.ok(Math.abs(v1280.scale-2/3)<1e-9&&Math.abs(v1280.viewport[0]-1920)<1e-6&&Math.abs(v1280.viewport[1]-1536)<1e-6);
+// data-min-scale="0": no lower limit, the viewport never gets smaller than the reference.
+for(const [W,H] of [[900,1200],[640,360],[1024,768],[3840,1080]]){
+ const v=viewportFor([W,H],[1920,1080],0,0);
+ assert.ok(v.viewport[0]>=1920-1e-6&&v.viewport[1]>=1080-1e-6&&Math.abs(v.scale-Math.min(W/1920,H/1080))<1e-12,W+'x'+H);
+}
 
 const {points}=samples(trees,[[320,240],[4096,2304]]);
 const browser=await launch();

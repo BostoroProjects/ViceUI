@@ -426,9 +426,12 @@ function extract(paint,frozen,chunk,plan){
    if(!nw||!nh)fail('border-image source did not load');
    if(flat||composite||filtered||fx||pseudo||control||el.hasAttribute('data-slice')||el.hasAttribute('data-bleed')||
       s.backgroundImage!=='none'||s.boxShadow!=='none'||s.borderRadius!=='0px'||s.clipPath!=='none'||s.maskImage!=='none'||s.filter!=='none')
-    fail('border-image takes a plain element: no data-static, pseudo-elements, filter, shadow, radius, clip, mask or background image');
+    fail('border-image takes a plain element: no data-static, data-bleed (use border-image-outset), pseudo-elements, filter, shadow, radius, clip, mask or background image');
    if(!/^stretch( stretch)?$/.test(s.borderImageRepeat))fail('border-image-repeat must be stretch');
-   if(!s.borderImageOutset.split(' ').every(v=>parseFloat(v)===0))fail('border-image-outset must be 0');
+   // border-image-outset: the same length on every side, drawn outside the box like data-bleed.
+   const outsets=s.borderImageOutset.split(' ').map(v=>v.endsWith('px')?parseFloat(v):Number(v)*parseFloat(s.borderTopWidth));
+   if(outsets.some(v=>v!==outsets[0])||!Number.isInteger(outsets[0])||outsets[0]<0||outsets[0]>128)fail('border-image-outset must be the same whole number of px on every side (0–128)');
+   const outset=outsets[0];
    const parts=s.borderImageSlice.split(' ');
    const fill=parts.includes('fill');
    const sl=parts.filter(v=>v!=='fill');
@@ -446,8 +449,9 @@ function extract(paint,frozen,chunk,plan){
    if(Math.abs(nw*k-w)>.01||Math.abs(nh*k-h)>.01||widths.some(v=>Math.abs(v-Math.round(v))>.01))fail('border-image must give whole pixels');
    const border=widths.map(Math.round);
    if(border[1]+border[3]>=w||border[0]+border[2]>=h)fail('border-image slices leave no centre');
-   if(border[1]+border[3]>r.width+.5||border[0]+border[2]>r.height+.5)fail('element is smaller than its border-image borders');
-   return {w,h,border,fill};
+   if(border[1]+border[3]>r.width+2*outset+.5||border[0]+border[2]>r.height+2*outset+.5)fail('element is smaller than its border-image borders');
+   if(w<=2*outset||h<=2*outset)fail('border-image-outset leaves no box');
+   return {w,h,border,fill,outset};
   })();
   const decorated=borderImage||composite||filtered||fx||flat||pseudo||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
   // Adaptive screens resize plain boxes (colour, borders, radius) at runtime. Nine-slicing
@@ -461,6 +465,38 @@ function extract(paint,frozen,chunk,plan){
    const slice=Math.ceil(radius)+Math.ceil(border)+1;
    return 2*slice+2<=Math.min(r.width,r.height)?slice:0;
   })();
+  // Cut corners: a clip-path polygon whose points sit at fixed px from the edges (8px 0,
+  // calc(100% - 8px) 100% …) keeps its shape at any size when only the straight middles stretch.
+  // The element is baked once at its reference size and nine-sliced around the cuts.
+  const cutBorder=(()=>{
+   if(!adaptive||!s.clipPath.startsWith('polygon(')||composite||filtered||fx||flat||pseudo||control||el.tagName==='IMG'||
+      el.hasAttribute('data-static')||el.hasAttribute('data-slice')||el.hasAttribute('data-states')||el.hasAttribute('data-bleed')||
+      s.boxShadow!=='none'||s.maskImage!=='none'||s.filter!=='none')return null;
+   if(s.backgroundImage!=='none'&&!/^linear-gradient\([^()]*(?:\([^()]*\)[^()]*)*\)$/.test(s.backgroundImage))return null;
+   const body=s.clipPath.slice(8,-1);
+   if(/^(?:nonzero|evenodd)/.test(body)||/\)\s*\S/.test(s.clipPath.slice(s.clipPath.lastIndexOf(')')+1)))return null;
+   const coord=v=>{
+    let m;
+    if((m=/^(-?\d+(?:\.\d+)?)px$/.exec(v)))return {end:false,d:+m[1]};
+    if(v==='0%')return {end:false,d:0};
+    if(v==='100%')return {end:true,d:0};
+    if((m=/^calc\(100% - (\d+(?:\.\d+)?)px\)$/.exec(v)))return {end:true,d:+m[1]};
+    return null;
+   };
+   const points=body.split(/,(?![^(]*\))/).map(p=>p.trim().split(/ (?![^(]*\))/));
+   if(points.length<3||points.some(p=>p.length!==2))return null;
+   const xs=points.map(p=>coord(p[0])),ys=points.map(p=>coord(p[1]));
+   if(xs.some(c=>!c)||ys.some(c=>!c))return null;
+   const reach=(list,end)=>Math.max(0,...list.filter(c=>c.end===end).map(c=>c.d));
+   const radius=Math.max(0,...['TopLeft','TopRight','BottomLeft','BottomRight'].flatMap(k=>s['border'+k+'Radius'].split(' ').map(parseFloat)));
+   const bw=k=>parseFloat(s['border'+k+'Width'])||0;
+   const border=[Math.max(reach(ys,false),bw('Top'),radius),Math.max(reach(xs,true),bw('Right'),radius),
+    Math.max(reach(ys,true),bw('Bottom'),radius),Math.max(reach(xs,false),bw('Left'),radius)].map(v=>Math.ceil(v)+1);
+   const w=r.width,h=r.height;
+   if(Math.abs(w-Math.round(w))>.01||Math.abs(h-Math.round(h))>.01)return null;
+   if(border[1]+border[3]>=Math.round(w)||border[0]+border[2]>=Math.round(h))return null;
+   return {w:Math.round(w),h:Math.round(h),border};
+  })();
   function allocate(target,variant){
    const s=getComputedStyle(target);
    const edges=['Top','Left','Right','Bottom'].map(k=>s['border'+k]);
@@ -471,17 +507,53 @@ function extract(paint,frozen,chunk,plan){
    if(s.filter!=='none'&&el.hasAttribute('data-slice'))fail('filtered decorations cannot use data-slice');
    if(borderImage){
     // One tile for every profile: the natural-size rendering does not depend on the element size.
-    const key=id+':border:'+variant;
+    // Equal sources at equal sizes bake to the same pixels: one tile serves them all.
+    const key='border:'+JSON.stringify([borderImage.w,borderImage.h,borderImage.outset,s.borderImageSource,s.borderImageSlice,s.borderImageWidth,s.backgroundColor,s.opacity]);
     let tile=tiles.get(key);
     if(!tile){
-     tile={w:borderImage.w,h:borderImage.h,pad:0,backdrop:null,slice:0,border:borderImage.border};
+     const pad=borderImage.outset;
+     tile={w:borderImage.w,h:borderImage.h,pad,backdrop:null,slice:0,border:borderImage.border};
      if(adaptive)tile.key=key;
      tiles.set(key,tile);
-     jobs.push({el:target,tile,r:{width:borderImage.w,height:borderImage.h},flat:false});
+     // The box is painted at the natural size less the outset; the outset fills the tile edge.
+     jobs.push({el:target,tile,r:{width:borderImage.w-2*pad,height:borderImage.h-2*pad},flat:false});
+    }
+    return tile;
+   }
+   if(cutBorder){
+    const key='cut:'+JSON.stringify([cutBorder.w,cutBorder.h,s.clipPath,s.backgroundColor,s.backgroundImage,s.borderRadius,...edges]);
+    let tile=tiles.get(key);
+    if(!tile){
+     tile={w:cutBorder.w,h:cutBorder.h,pad:0,backdrop:null,slice:0,border:cutBorder.border,key};
+     tiles.set(key,tile);
+     jobs.push({el:target,tile,r:{width:cutBorder.w,height:cutBorder.h},flat:false});
     }
     return tile;
    }
    const slice=el.hasAttribute('data-slice')?Number(el.dataset.slice||0):autoSlice;
+   // A pattern from background-size (dots, grids, scanlines) repeats from the element origin.
+   // One chunk of whole periods is baked; Unity tiles it over any size, as Chrome repeats it.
+   const repeat=adaptive&&!slice&&!flat&&!pseudo&&!composite&&!fx&&!pad&&!el.hasAttribute('data-static')&&s.filter==='none'&&s.boxShadow==='none'&&
+    s.borderRadius==='0px'&&s.clipPath==='none'&&s.maskImage==='none'&&!edges.some(e=>parseFloat(e))&&s.backgroundImage!=='none'&&(()=>{
+     const list=v=>v.split(/,(?![^(]*\))/).map(x=>x.trim());
+     const sizes=list(s.backgroundSize).map(v=>/^(\d+)px (\d+)px$/.exec(v));
+     if(sizes.some(m=>!m)||sizes.some(m=>m[1]!==sizes[0][1]||m[2]!==sizes[0][2]))return null;
+     if(list(s.backgroundRepeat).some(v=>v!=='repeat'&&v!=='repeat repeat'))return null;
+     if(list(s.backgroundPosition).some(v=>!/^(?:0%|-?\d+(?:\.\d+)?px) (?:0%|-?\d+(?:\.\d+)?px)$/.test(v)))return null;
+     if(list(s.backgroundAttachment).some(v=>v!=='scroll')||list(s.backgroundOrigin).some(v=>v!=='padding-box'))return null;
+     const [W,H]=[+sizes[0][1],+sizes[0][2]];
+     return W>0&&H>0?{w:W*Math.max(1,Math.ceil(128/W)),h:H*Math.max(1,Math.ceil(128/H))}:null;
+    })();
+   if(repeat){
+    const key='repeat:'+JSON.stringify([repeat.w,repeat.h,s.backgroundImage,s.backgroundSize,s.backgroundPosition,s.backgroundColor,s.backgroundClip]);
+    let tile=tiles.get(key);
+    if(!tile){
+     tile={w:repeat.w,h:repeat.h,pad:0,backdrop:null,slice:0,repeat:true,key};
+     tiles.set(key,tile);
+     jobs.push({el:target,tile,r:{width:repeat.w,height:repeat.h},flat:false});
+    }
+    return tile;
+   }
    // An axis-aligned linear gradient with nothing else drawn looks the same stretched to any
    // size, so one tile serves every size and profile.
    const stretch=!slice&&!flat&&!pseudo&&!composite&&!fx&&!pad&&s.filter==='none'&&s.boxShadow==='none'&&
@@ -779,7 +851,7 @@ try{
   throw Error('main: data-reference, data-min-scale, data-max-scale, data-range and data-safe-area need data-fit="adaptive"');
  const reference=adaptive&&meta.reference?size(meta.reference,'data-reference'):[1920,1080];
  if(reference[0]!==1920||reference[1]!==1080){report.profiles.pop();layout=await read(reference)}
- const minScale=adaptive?number(meta.minScale,2/3,0.05,8,'data-min-scale'):0;
+ const minScale=adaptive?number(meta.minScale,2/3,0,8,'data-min-scale'):0;   // 0 = no lower limit
  const maxScale=adaptive?number(meta.maxScale,0,0,16,'data-max-scale'):0;
  if(maxScale&&maxScale<minScale)throw Error('main: data-max-scale is smaller than data-min-scale');
  const range=meta.range?(()=>{const p=meta.range.trim().split(/\s+/);if(p.length!==2)throw Error('main: data-range expects "MINWxMINH MAXWxMAXH"');return p.map(v=>size(v,'data-range'))})():
@@ -854,7 +926,7 @@ try{
       y:a.pin.y+a.pin.ay*parent.h,h:a.pin.h+(a.pin.by-a.pin.ay)*parent.h}:{x:a.x,y:a.y,w:a.w,h:a.h};
      if(a.layoutRule?.autoHeight){delete expect.h;if(a.pin&&a.pin.ay===1)delete expect.y}
      const off=Object.keys(expect).filter(k=>Math.abs(expect[k]-got[k])>.5);
-     if(a.tile&&!a.tile.slice&&!a.tile.border&&!a.tile.stretch&&(Math.abs(a.w-b.w)>.5||Math.abs(a.h-b.h)>.5))
+     if(a.tile&&!a.tile.slice&&!a.tile.border&&!a.tile.stretch&&!a.tile.repeat&&(Math.abs(a.w-b.w)>.5||Math.abs(a.h-b.h)>.5))
       warn('VUI032',a.id,'size','Painted decoration is stretched inside one @media profile ('+Math.round(a.w)+'x'+Math.round(a.h)+' → '+Math.round(b.w)+'x'+Math.round(b.h)+'). Keep its size or make it a plain box that can be nine-sliced');
      if(off.length){
       drift++;
@@ -880,7 +952,7 @@ try{
    return;
   }
   if(a.children.length!==b.children.length||a.states.length!==b.states.length||
-     a.tile?.slice!==b.tile?.slice||JSON.stringify(a.tile?.border)!==JSON.stringify(b.tile?.border)||a.tile?.pad!==b.tile?.pad||a.hoverFrames.length!==b.hoverFrames.length||
+     a.tile?.slice!==b.tile?.slice||JSON.stringify(a.tile?.border)!==JSON.stringify(b.tile?.border)||a.tile?.pad!==b.tile?.pad||!!a.tile?.repeat!==!!b.tile?.repeat||a.hoverFrames.length!==b.hoverFrames.length||
      (!a.tile&&!a.button&&!a.image&&Boolean(a.bg.a)!==Boolean(b.bg.a)))
    throw Error(variant+' changes structure on '+a.id);
   a.states.forEach((state,i)=>{
