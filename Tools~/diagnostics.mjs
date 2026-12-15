@@ -9,7 +9,9 @@ export function audit(){
   issue(main,'VUI001','error','main','Provide exactly one main element');
   return issues;
  }
- const known='bleed clip composite dir drag field flow fx hidden layer layout list loc next-theme repeat replay row scroll slice src states static theme themes timeline toggle toggle-filters type upper widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll slice src states static theme themes timeline toggle toggle-filters type upper widths'.split(' ').map(k=>'data-'+k);
+ // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
+ const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
  function visit(el){
   const error=(code,key,msg)=>issue(el,code,'error',key,msg);
@@ -25,9 +27,9 @@ export function audit(){
    if(key.startsWith('on'))warn('VUI011',key,'Browser event handlers are not exported. Bind the action in Unity');
   }
   const css=getComputedStyle(el);
-  if(css.display==='none')error('VUI020','display','Use data-hidden on a measurable node instead of display:none');
+  if(css.display==='none'&&!adaptive)error('VUI020','display','Use data-hidden on a measurable node instead of display:none');
   if(css.visibility!=='visible'&&!el.closest('[data-hidden]'))warn('VUI021','visibility','Unity does not inherit CSS visibility. Use data-hidden');
-  if(css.position==='sticky'||css.position==='fixed')warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');
+  if(css.position==='sticky'||(css.position==='fixed'&&!(adaptive&&el.parentElement===main)))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');
   if(el.matches('button,input,select')&&css.pointerEvents==='none')warn('VUI023','pointer-events','Use disabled to block control input in Unity');
   if(el.matches('a[href],textarea,iframe,video,canvas,[contenteditable="true"]'))warn('VUI024',el.localName,'No native behaviour for this element. Use button, input or select');
   if(el.matches('[data-static],input,select'))return;

@@ -71,6 +71,8 @@ namespace ViceEmporium.ViceUI
         public void Show(string key,bool visible)
         {
             var target=this[key].target;
+            // Elements that @media can hide keep the game's choice separately from the profile's.
+            if(target.TryGetComponent<ViceProfileGate>(out var gate)) { gate.SetShown(visible); return; }
             if(target.activeSelf!=visible) target.SetActive(visible);
         }
 

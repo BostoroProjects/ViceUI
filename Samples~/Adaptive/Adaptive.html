@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vice UI · Adaptive window</title>
+<style>
+/* The screen fills the available area. Edges stay pinned, cards reflow, and @media rules
+   on width, height, aspect ratio and orientation switch profiles independently. */
+*{box-sizing:border-box;margin:0;padding:0;border:none;font:inherit;color:inherit;white-space:nowrap}
+body{font:20px/1.2 sans-serif;color:#f4e7fa}
+main{position:relative;width:100vw;height:100vh;background:#160d1e;overflow:hidden}
+#backdrop{position:absolute;inset:0;background:#1d1028}
+header{position:absolute;left:0;right:0;top:0;height:96px;background:#271533;border-bottom:2px solid #74365d}
+#title{position:absolute;left:48px;top:24px;width:520px;height:48px;font:bold 40px/48px sans-serif;color:#ff59b3}
+#close{position:absolute;right:24px;top:20px;width:56px;height:56px;border:2px solid #e4ac5c;border-radius:8px;background:#402631;font:bold 24px/52px sans-serif;text-align:center}
+#close:hover,#close:focus{border-color:#fff;background:#5d1c42}
+#content{position:absolute;left:48px;right:48px;top:128px;bottom:96px}
+#cards{position:absolute;left:0;right:0;top:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));grid-auto-rows:150px;gap:24px}
+#cards button{background:#2f1a32;border:2px solid #885375;border-radius:12px;font:bold 24px/146px sans-serif;text-align:center}
+#cards button:hover,#cards button:focus{border-color:#ff59b3;background:#4a1d39}
+#side{position:absolute;right:48px;top:128px;bottom:96px;width:420px;background:#21132a;border:2px solid #b2864f;border-radius:12px;display:none}
+#sideText{position:absolute;left:24px;top:24px;width:360px;height:32px;color:#ffc565}
+#extra{position:absolute;left:48px;right:48px;bottom:96px;height:220px;background:#251a2c;border:2px solid #ecae56;border-radius:12px;display:none}
+#extraText{position:absolute;left:24px;top:24px;width:420px;height:32px;color:#ffc568}
+footer{position:absolute;left:0;right:0;bottom:0;height:72px;background:#271533;border-top:2px solid #74365d}
+#hint{position:absolute;left:48px;top:20px;width:600px;height:32px;color:#b19cb8}
+#size{position:absolute;right:48px;top:20px;width:260px;height:32px;text-align:right;color:#ffbc61}
+/* Narrow: smaller title and tighter page margins */
+@media (max-width:1600px){#title{font-size:32px}#content{left:24px;right:24px}#hint{left:24px}}
+/* Ultrawide: a side panel appears and the cards leave room for it */
+@media (min-aspect-ratio:21/9){#side{display:block}#content{right:516px}}
+/* Tall 4:3 and squarer: an extra panel under the cards */
+@media (min-height:1300px) and (max-aspect-ratio:4/3){#extra{display:block}#content{bottom:340px}}
+/* Portrait: bigger footer */
+@media (orientation:portrait){footer{height:120px}#content{bottom:144px}#extra{bottom:144px}}
+</style></head><body>
+<main id="screen" data-fit="adaptive" data-reference="1920x1080">
+<div id="backdrop"></div>
+<header id="header"><span id="title">ADAPTIVE WINDOW</span><button data-states data-slice="10" id="close">×</button></header>
+<section id="content"><div id="cards" data-layout><button data-states data-slice="14" id="one">One</button><button data-states data-slice="14" id="two">Two</button><button data-states data-slice="14" id="three">Three</button><button data-states data-slice="14" id="four">Four</button><button data-states data-slice="14" id="five">Five</button><button data-states data-slice="14" id="six">Six</button></div></section>
+<aside id="side" data-slice="14"><span id="sideText">Ultrawide panel</span></aside>
+<section id="extra" data-slice="14"><span id="extraText">Tall screen panel</span></section>
+<footer id="footer"><span id="hint">Resize the window to switch profiles</span><span id="size" data-field="size">1920 × 1080</span></footer>
+</main></body></html>

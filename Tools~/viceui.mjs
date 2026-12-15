@@ -1,5 +1,6 @@
 import {audit} from './diagnostics.mjs';
-import {spawnSync} from 'node:child_process';
+import {launch,findBrowser,pngSize} from './chrome.mjs';
+import {parseMedia,constants,evaluate,flatten,regions,signature} from './media.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,23 +12,16 @@ if(!name||!/^\w+$/.test(name)||!name.match(/^[a-zA-Z]/)||path.extname(source)!==
    !output||!['build','validate'].includes(mode))
  throw Error('viceui.mjs Screen.html OutputDirectory [build|validate] [--json]');
 const out=path.resolve(output);
-const browser=[process.env.VICEUI_BROWSER,'C:/Program Files/Google/Chrome/Application/chrome.exe',
- 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p=>p&&fs.existsSync(p));
-if(!browser) throw Error('Set VICEUI_BROWSER to a Chrome or Edge executable');
+const browserPath=findBrowser();
+if(!browserPath) throw Error('Set VICEUI_BROWSER to a Chrome or Edge executable');
 if(mode==='build')fs.mkdirSync(out,{recursive:true});
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'viceui-'));
+// JSON format: 1 = 0.4.x (widths only); 2 = viewports, media conditions and adaptive fit.
+const FORMAT=2, VERSION='0.4.13-preview.2';
 
-function extract(paint){
- if(paint)for(const sheet of document.styleSheets)for(const rule of sheet.cssRules){
-  if(rule instanceof CSSMediaRule && rule.media.mediaText.includes('width'))
-   rule.media.mediaText=rule.media.mediaText.replace(/\((min|max)-width:\s*([\d.]+)px\)/g,
-    (_,op,limit)=>(op==='min'?1920>=+limit:1920<=+limit)?'(min-width:0px)':'(max-width:0px)');
- }
- const ids=new Set(), tiles=new Map(), jobs=[];
- // Keep the previous candidate widths and also try narrower, more closely spaced layouts.
- function pack(){
-  const sorted=[...tiles.values()].sort((a,b)=>b.h-a.h||b.w-a.w);
-  if(!sorted.length)return {w:0,h:0};
+// Skyline packing shared by the page (fixed screens) and Node (adaptive screens).
+// Keeps the previous candidate widths and also tries narrower, more closely spaced layouts.
+function packTiles(sorted){
   const maxSize=2048, gutter=2;
   const minWidth=sorted.reduce((w,t)=>Math.max(w,t.w+2*gutter),0);
   const limits=new Set();
@@ -61,12 +55,50 @@ function extract(paint){
    }
    if(positions.length===sorted.length&&(!best||w*h<best.w*best.h))best={w,h,positions};
   }
-  if(!best)throw Error('atlas exceeds 2048, reduce data-fx samples or decoration sizes');
+  return best||null;
+}
+
+function extract(paint,frozen,chunk,plan){
+ // Every media list in document order: stylesheet media, @import media and @media rules,
+ // including rules nested in @supports, @layer and @container blocks.
+ function mediaLists(){
+  const lists=[];
+  function rules(list){
+   for(const rule of list){
+    if(rule instanceof CSSImportRule){
+     if(rule.media.length)lists.push(rule.media);
+     if(rule.styleSheet)rules(rule.styleSheet.cssRules);
+    }else if(rule instanceof CSSMediaRule){lists.push(rule.media);rules(rule.cssRules)}
+    else if(rule.cssRules)rules(rule.cssRules);
+   }
+  }
+  for(const sheet of document.styleSheets){
+   if(sheet.ownerNode?.dataset?.viceInternal!==undefined)continue;
+   if(sheet.media.length)lists.push(sheet.media);
+   rules(sheet.cssRules);
+  }
+  return lists;
+ }
+ const media=mediaLists().map(m=>({text:m.mediaText,matches:matchMedia(m.mediaText).matches}));
+ // The atlas page has a different viewport, so freeze each rule to the profile's result.
+ if(paint&&frozen)mediaLists().forEach((m,i)=>{m.mediaText=frozen[i]?'all':'not all'});
+ const viewport={width:innerWidth,height:innerHeight,dpr:devicePixelRatio};
+ const ids=new Set(), tiles=new Map(), jobs=[];
+ function pack(){
+  const sorted=[...tiles.values()].sort((a,b)=>b.h-a.h||b.w-a.w);
+  if(!sorted.length)return {w:0,h:0};
+  const best=packTiles(sorted);
+  // Only the reference profile is painted; other profiles report the overflow instead.
+  if(!best){if(paint)throw Error('atlas exceeds 2048, reduce data-fx samples or decoration sizes');return null}
   sorted.forEach((t,i)=>{[t.x,t.y]=best.positions[i]});
   return best;
  }
  const screen=document.querySelector('main');
  if(document.documentElement.dataset.viceError)throw Error(document.documentElement.dataset.viceError);
+ const fit=screen.dataset.fit||'fixed';
+ if(!['fixed','adaptive'].includes(fit))throw Error('data-fit must be fixed or adaptive');
+ const adaptive=fit==='adaptive';
+ if(adaptive&&screen.dataset.widths)throw Error('data-widths belongs to data-fit="fixed"; adaptive screens take profiles from @media rules');
  if(screen.querySelector('vice-use'))throw Error('Unexpanded component. Include library.js and templates.js');
  const themes=screen.dataset.themes?.trim().split(/\s+/)||[];
  if(themes.length&&(themes.length<2||themes.length>6||new Set(themes).size!==themes.length||
@@ -156,9 +188,20 @@ function extract(paint){
  for(const el of transforms.keys())el.setAttribute('data-vice-local','');
  freeze.textContent+='[data-vice-local]{transform:matrix(1,0,0,1,0,0)!important}';
  const bounds=screen.getBoundingClientRect();
+ // A subtree removed by display:none in this profile. The tree shape stays identical so
+ // profiles can be merged; geometry comes from the profiles where the node is shown.
+ function stub(el){
+  const id=el.id;
+  if(!/^[-\w]+$/.test(id)||ids.has(id))throw Error(id+': missing/duplicate id');
+  ids.add(id);
+  const leaf=el.hasAttribute('data-static')||el.tagName==='SELECT'||el.tagName==='INPUT'||el.hasAttribute('data-type');
+  const layered=el.hasAttribute('data-composite');
+  return {id,profileHidden:true,children:leaf?[]:[...el.children].filter(c=>!c.dataset.viceCopy&&!(layered&&c.hasAttribute('data-layer'))).map(stub)};
+ }
  function walk(el,parent,scroll=false){
   const r=el.getBoundingClientRect(), s=getComputedStyle(el), id=el.id;
   const fail=m=>{throw Error(id+': '+m)};
+  if(adaptive&&el!==screen&&s.display==='none')return stub(el);
   if(!/^[-\w]+$/.test(id)||ids.has(id)) fail('missing/duplicate id');
   ids.add(id);
   if(!r.width||!r.height||r.left<parent.left-.51||r.top<parent.top-.51||r.right>parent.right+.51||(!scroll&&r.bottom>parent.bottom+.51))fail('outside parent or empty');
@@ -211,13 +254,29 @@ function extract(paint){
   }
   let pin;
   const z=(s.position!=='static'||owner)?Number(s.zIndex)||0:0;
-  if(owner&&s.position==='absolute'){
-   if(el.offsetParent!==el.parentElement||tracks.has(el))fail('absolute child needs a positioned data-layout parent and no keyframes');
+  const placed=adaptive&&el!==screen&&['absolute','fixed'].includes(s.position);
+  if(placed&&!owner&&tracks.has(el))fail('an absolutely positioned element with keyframes needs a static wrapper in data-fit="adaptive"');
+  if(placed&&s.position==='fixed'&&el.parentElement!==screen)fail('position:fixed is exported only for direct children of main');
+  // main fills the viewport, so the initial containing block is main itself.
+  const containing=el.offsetParent===el.parentElement||(el.parentElement===screen&&(el.offsetParent===null||el.offsetParent===document.body));
+  if(placed&&!containing)fail('absolute positioning must be relative to the parent element: add position:relative to the parent');
+  if((owner&&s.position==='absolute')||placed){
+   if(!placed&&(el.offsetParent!==el.parentElement||tracks.has(el)))fail('absolute child needs a positioned data-layout parent and no keyframes');
    function anchors(low,high,dim){
     const a=typed(low),b=typed(high),v=typed(dim);
-    for(const k of [a,b,v])if(!/^(auto|-?[\d.]+(px|%))$/.test(k))fail('absolute insets and size need px or %');
-    if(a==='auto'&&b==='auto')fail('specify at least one inset on each axis');
-    const ratio=k=>k.endsWith('%')?px(k)/100:0;
+    // Only the percentage share moves the anchor; pixel parts are measured from the rectangle.
+    const linear=/^(?:auto|-?[\d.]+(?:px|%)|calc\(\s*-?[\d.]+%\s*[-+]\s*[\d.]+px\s*\)|calc\(\s*-?[\d.]+px\s*[-+]\s*[\d.]+%\s*\))$/;
+    for(const k of [a,b,v])if(!linear.test(k))fail('absolute insets and size need px, % or calc(% ± px): '+low+'/'+high+'/'+dim+' = '+[a,b,v].join(' '));
+    if(a==='auto'&&b==='auto'){
+     if(!placed)fail('specify at least one inset on each axis');
+     return [0,v.includes('%')?ratio(v):0];
+    }
+    function ratio(k){
+     if(!k.includes('%'))return 0;
+     if(!k.startsWith('calc'))return parseFloat(k)/100;
+     const m=/^calc\(\s*(-?[\d.]+)(px|%)\s*([-+])\s*([\d.]+)(px|%)\s*\)$/.exec(k);
+     return m[2]==='%'?parseFloat(m[1])/100:(m[3]==='-'?-1:1)*parseFloat(m[4])/100;
+    }
     const start=a==='auto'?1-ratio(b)-ratio(v):ratio(a);
     const end=v==='auto'&&b!=='auto'?1-ratio(b):start+ratio(v);
     return [start,end];
@@ -253,6 +312,8 @@ function extract(paint){
      y:axis('height','Top','Bottom',r.height,p.flexDirection==='column'),grow:+s.flexGrow,shrink:+s.flexShrink};
    }
   }
+  // A live container with height:auto takes the height of its content, as in the browser.
+  if(adaptive&&layoutRule)layoutRule.autoHeight=!owner&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
   const list=el.hasAttribute('data-scroll');
   const {list:repeat='',row='',field='',loc=''}=el.dataset;
   if(repeat&&((!flow&&!live)||!el.querySelector(':scope > [data-row]')))fail('data-list requires data-layout or data-flow and at least one example row');
@@ -343,6 +404,17 @@ function extract(paint){
   if(fx&&(flat||control||pseudo||el.hasAttribute('data-slice')||(!paints.has(el)&&!(el.hasAttribute('data-states')&&durations.get(el)>0))))
    fail('data-fx needs keyframes or a data-states button with timed transition, without static, slice or pseudo-elements');
   const decorated=composite||filtered||fx||flat||pseudo||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
+  // Adaptive screens resize plain boxes (colour, borders, radius) at runtime. Nine-slicing
+  // keeps their corners and border widths exact at every size, so it is applied automatically.
+  const autoSlice=(()=>{
+   if(!adaptive||el.hasAttribute('data-slice')||el.hasAttribute('data-states')||!decorated||composite||filtered||fx||flat||pseudo||
+      el.hasAttribute('data-bleed')||s.backgroundImage!=='none'||s.boxShadow!=='none'||s.clipPath!=='none'||s.maskImage!=='none'||
+      el.tagName==='IMG'||control)return 0;
+   const radius=Math.max(0,...['TopLeft','TopRight','BottomLeft','BottomRight'].flatMap(k=>s['border'+k+'Radius'].split(' ').map(parseFloat)));
+   const border=Math.max(0,...['Top','Right','Bottom','Left'].map(k=>parseFloat(s['border'+k+'Width'])));
+   const slice=Math.ceil(radius)+Math.ceil(border)+1;
+   return 2*slice+2<=Math.min(r.width,r.height)?slice:0;
+  })();
   function allocate(target,variant){
    const s=getComputedStyle(target);
    const edges=['Top','Left','Right','Bottom'].map(k=>s['border'+k]);
@@ -351,7 +423,7 @@ function extract(paint){
    if(s.boxShadow!='none'&&!pad&&s.boxShadow.split(/,(?![^(]*\))/).some(shadow=>!shadow.includes('inset')))fail('set data-bleed for outer shadow');
    if(/blur\(|drop-shadow\(/.test(s.filter)&&!pad)fail('set data-bleed for filter blur or drop-shadow');
    if(s.filter!=='none'&&el.hasAttribute('data-slice'))fail('filtered decorations cannot use data-slice');
-   const slice=Number(el.dataset.slice||0);
+   const slice=el.hasAttribute('data-slice')?Number(el.dataset.slice||0):autoSlice;
    if(!Number.isInteger(slice)||slice<0||slice&&(flat||pseudo||pad||s.backgroundImage!='none'||s.boxShadow!='none'||s.maskImage!='none'||s.clipPath!='none'||2*slice+2>Math.min(r.width,r.height)))
     fail('data-slice needs a plain rounded background and sufficient space');
    const w=slice?2*slice+2:Math.ceil(r.width)+2*pad,h=slice?w:Math.ceil(r.height)+2*pad;
@@ -361,10 +433,13 @@ function extract(paint){
     ?color(parentStyle.backgroundColor):null;
    const key=fx?JSON.stringify([w,h,pad,backdrop,paintStyle(s),s.background,s.mask,s.clipPath,s.borderRadius,...edges]):composite||bakedImage||flat||pseudo||s.backgroundImage!='none'||s.maskImage!='none'||s.clipPath!='none'?id+':'+variant:
     JSON.stringify([w,h,pad,slice,backdrop,s.filter,s.backgroundColor,s.backgroundClip,s.borderRadius,s.boxShadow,...edges]);
-   let tile=tiles.get(key);
+   const unique=key.startsWith(id+':');
+   const fullKey=adaptive&&unique?key+':'+w+'x'+h:key;
+   let tile=tiles.get(fullKey);
    if(!tile){
     tile={w,h,pad,backdrop,slice};
-    tiles.set(key,tile);
+    if(adaptive)tile.key=fullKey;
+    tiles.set(fullKey,tile);
     jobs.push({el:target,tile,r:slice?{width:w,height:h}:r,flat});
    }
    return tile;
@@ -452,13 +527,17 @@ function extract(paint){
    family:s.fontFamily.split(',')[0].replace(/["']/g,''),spacing:parseFloat(s.letterSpacing)||0,wrap:s.whiteSpace!='nowrap'&&(!typography||s.whiteSpace!=='pre'),bold:+s.fontWeight>=600,align:typography&&s.textAlign==='end'?'right':s.textAlign,
    children};
  }
+ if(adaptive&&(Math.abs(bounds.left)>.5||Math.abs(bounds.top)>.5||Math.abs(bounds.width-innerWidth)>.5||Math.abs(bounds.height-innerHeight)>.5))
+  throw Error(screen.id+': in data-fit="adaptive" main must fill the viewport, for example width:100vw;height:100vh');
  const layout=walk(screen,bounds);
- layout.widths=[1920,...(screen.dataset.widths||'').split(/\s+/).filter(Boolean).map(Number)];
+ layout.widths=adaptive?[]:[1920,...(screen.dataset.widths||'').split(/\s+/).filter(Boolean).map(Number)];
  if(layout.widths.some(w=>!Number.isInteger(w)||w<640||w>4096)||layout.widths.length>6)throw Error('Invalid data-widths');
  layout.themes=themes;
- layout.version='0.4.12';
- const packed=pack();
+ layout.meta={fit,legacy:!!screen.dataset.widths,reference:screen.dataset.reference||'',minScale:screen.dataset.minScale||'',
+  maxScale:screen.dataset.maxScale||'',range:screen.dataset.range||'',safeArea:screen.hasAttribute('data-safe-area'),media,viewport};
+ const packed=adaptive?{w:0,h:0}:pack()||{w:0,h:0,overflow:true};
  layout.atlasWidth=packed.w;layout.atlasHeight=packed.h;layout.tiles=tiles.size;
+ if(packed.overflow)layout.atlasOverflow=true;
  if(paint){
   // Keep selector ancestry and inherited variables. Hidden ancestors still lay out.
   const style=document.createElement('style');
@@ -467,8 +546,12 @@ function extract(paint){
   style.textContent+=' [data-vice-off] :is([data-layer],[data-layer] *),[data-vice-off] :is([data-layer],[data-layer] *)::before,[data-vice-off] :is([data-layer],[data-layer] *)::after{filter:none!important;backdrop-filter:none!important;mix-blend-mode:normal!important;background-blend-mode:normal!important}';
   document.head.append(style);
   for(const {el,tile:t,r,flat} of jobs){
+   if(plan){
+    if(!plan.owned.includes(t.key))continue;
+    [t.x,t.y]=plan.positions[t.key];
+   }
    el.setAttribute('data-paint','');
-   el.style.cssText+=';position:fixed!important;inset:auto!important;margin:0!important;box-sizing:border-box!important;opacity:1!important;left:'+(t.x+t.pad)+'px!important;top:'+(t.y+t.pad)+'px!important;width:'+r.width+'px!important;height:'+r.height+'px!important;';
+   el.style.cssText+=';position:fixed!important;inset:auto!important;margin:0!important;box-sizing:border-box!important;opacity:1!important;left:'+(t.x+t.pad-(chunk?.x||0))+'px!important;top:'+(t.y+t.pad-(chunk?.y||0))+'px!important;width:'+r.width+'px!important;height:'+r.height+'px!important;';
    // Padding and minimum sizes can push the far borders outside a nine-slice tile.
    if(t.slice)el.style.cssText+=';padding:0!important;min-width:0!important;min-height:0!important';
    if(!flat&&!el.hasAttribute('data-composite'))el.style.webkitTextFillColor='transparent';
@@ -478,19 +561,39 @@ function extract(paint){
 }
 const json=mode==='validate'&&process.argv.includes('--json');
 const report={screen:name,source,ok:false,profiles:[],issues:[]};
-let current={}, original='';
+let current={}, original='', browser;
 function sourceLine(id){
  if(!id)return null;
  const matches=[...original.matchAll(/\sid\s*=\s*["']([^"']+)["']/gi)].filter(m=>m[1]===id);
  return matches.length===1?original.slice(0,matches[0].index+1).split('\n').length:null;
 }
+function warn(code,id,property,message,extra={}){
+ const line=sourceLine(id);
+ report.issues.push({...current,code,severity:'warning',id,property,message,line,...extra});
+ if(!json)console.error(source+(line?':'+line:'')+' '+code+' '+(id||'')+' '+property+' '+message);
+}
+const size=(text,what)=>{
+ const m=/^\s*(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*$/.exec(text);
+ if(!m)throw Error('main: '+what+' expects WIDTHxHEIGHT, got "'+text+'"');
+ return [+m[1],+m[2]];
+};
+const number=(text,fallback,lo,hi,what)=>{
+ if(text==='')return fallback;
+ const v=Number(text);
+ if(!Number.isFinite(v)||v<lo||v>hi)throw Error('main: '+what+' must be between '+lo+' and '+hi);
+ return v;
+};
 try{
- let variant='',outputName=name;
+ let variant='',outputName=name,freeze=null;
  original=fs.readFileSync(mode==='validate'&&process.argv.includes('--stdin')?0:source,'utf8');
  if(!original.includes('</body>'))throw Error('Expected closing </body> for compiler injection');
  const html=original.replace('<link rel="stylesheet" href="library.css">',()=>'<style>'+fs.readFileSync(path.join(path.dirname(source),'library.css'),'utf8')+'</style>').replace('<head>', '<head><base href="'+pathToFileURL(path.resolve(source)).href+'">');
  const temp=path.join(tmp,'index.html');
- function run(kind,w,h){
+ browser=await launch(browserPath);
+ report.browser=browser.version;
+ let paintChunk=null,paintPlan=null;
+ // Opens the page at an exact CSS viewport. Layout runs return the serialized DOM.
+ async function run(kind,w,h){
   const shot=kind!=='layout';
   const mid=kind==='browser-mid';
   const snapshot=name==='Motion'?`<script>window.addEventListener("load",()=>{
@@ -504,66 +607,198 @@ try{
     a.pause();a.currentTime=a.effect.getTiming().duration*(${name==='Transforms'&&mid} && a instanceof CSSTransition ? 1 : ${mid?.5:0});
    }
   })</script>`:'';
-  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{await document.fonts.ready;let issues=[];try{if(!'+shot+')issues=('+audit.toString()+')();const layout=('+extract.toString()+')('+shot+');if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
+  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{await document.fonts.ready;let issues=[];try{if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
   const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
   fs.writeFileSync(temp,html.replace('</body>',switchTheme+inject+'</body>'));
-  const png=path.join(tmp,kind+'.png');
-  const result=spawnSync(browser,['--headless','--no-first-run','--disable-extensions','--force-device-scale-factor=1','--hide-scrollbars','--default-background-color=00000000','--window-size='+w+','+h,'--user-data-dir='+path.join(tmp,'profile'),shot?'--screenshot='+png:'--dump-dom','--virtual-time-budget=3000',pathToFileURL(temp).href],{encoding:'utf8',timeout:30000,windowsHide:true,maxBuffer:8000000});
-  if(result.status!==0)throw result.error||Error(result.stderr);
-  if(!shot)return result.stdout;
-  const bytes=fs.readFileSync(png);
-  if(bytes.readUInt32BE(16)!==w||bytes.readUInt32BE(20)!==h)throw Error('Unexpected screenshot dimensions');
-  fs.writeFileSync(out+'/'+outputName+'-'+kind+'.png',bytes);
+  const page=await browser.open(pathToFileURL(temp).href,{width:w,height:h});
+  try{
+   if(!shot)return await page.evaluate('document.documentElement.outerHTML');
+   // Without rendered frames a running animation has no start time yet. Place it where it
+   // would be had it started at navigation, as --virtual-time-budget did, and hold it there.
+   await page.evaluate('for(const a of document.getAnimations()){if(a.playState==="running")a.currentTime=Math.max(a.currentTime||0,performance.now());const t=a.currentTime;a.pause();a.currentTime=t}',false);
+   const bytes=await page.screenshot();
+   const [pw,ph]=pngSize(bytes);
+   if(pw!==w||ph!==h)throw Error('Unexpected screenshot dimensions '+pw+'x'+ph+', expected '+w+'x'+h);
+   return bytes;
+  }finally{await page.close()}
  }
- function read(width){
- current={width,theme:variant||null};
- const dom=run('layout',width,Math.round(width*9/16));
- const data=dom.match(/VICE_START(%7B[^<]+?)VICE_END/);
- if(!data)throw Error('No layout returned from browser');
- const {layout,error,issues,theme}=JSON.parse(decodeURIComponent(data[1]));
- current.theme=theme||variant||null;
- for(const item of issues){
-  const line=sourceLine(item.id);
-  report.issues.push({...current,...item,line});
-  if(!json)console.error(source+(line?':'+line:'')+' '+width+' '+item.code+' '+(item.id||item.tag)+' '+item.property+' '+item.message);
+ async function save(kind,w,h){fs.writeFileSync(out+'/'+outputName+'-'+kind+'.png',await run(kind,w,h))}
+ // Paints the atlas. Fixed screens use an atlas-sized page. Adaptive screens keep the
+ // reference viewport so vw, vh and percentages do not change, and paint the atlas in chunks.
+ function collectTiles(node,out=[]){
+  if(node.profileHidden){for(const c of node.children)collectTiles(c,out);return out}
+  for(const t of [node.tile,node.unfiltered,...(node.states||[]).map(s=>s.tile),...(node.paintFrames||[]),...(node.hoverFrames||[])])
+   if(t)out.push(t);
+  for(const c of node.children)collectTiles(c,out);
+  return out;
  }
- if(issues.some(i=>i.severity==='error'))throw Error('DOM validation failed');
- if(error)throw Error(error);
- report.profiles.push({...current,tiles:layout.tiles,atlas:[layout.atlasWidth,layout.atlasHeight]});
- return layout;
+ // Adaptive screens share one atlas across profiles. A tile belongs to the first profile that
+ // uses it; that profile paints it with its own @media results and viewport.
+ function planAtlas(layouts){
+  const byKey=new Map(),all=layouts.map(l=>collectTiles(l));
+  all.forEach((list,p)=>{for(const t of list)if(!byKey.has(t.key))byKey.set(t.key,{w:t.w,h:t.h,key:t.key,owner:p})});
+  const sorted=[...byKey.values()].sort((a,b)=>b.h-a.h||b.w-a.w);
+  const best=sorted.length?packTiles(sorted):{w:0,h:0,positions:[]};
+  if(!best)throw Error('atlas exceeds 2048, reduce data-fx samples or decoration sizes');
+  const positions={};
+  sorted.forEach((t,i)=>{positions[t.key]=best.positions[i]});
+  for(const list of all)for(const t of list)[t.x,t.y]=positions[t.key];
+  Object.assign(layouts[0],{atlasWidth:best.w,atlasHeight:best.h,tiles:sorted.length});
+  return {width:best.w,height:best.h,positions,tiles:sorted};
  }
- const layout=read(1920);
- const alternatives=layout.widths.slice(1).map(read);
- let buttons=0;
- function bind(base,others,root){
-  if(base.button)buttons++;
-  if(others.some(n=>!n||n.id!==base.id||n.children.length!==base.children.length))
-   throw Error('Different DOM across widths at '+base.id);
-  const boxes=[base,...others].map(n=>n.pin||({x:n.x,y:n.y,w:n.w,h:n.h,gapX:n.gapX,gapY:n.gapY,
-   cellW:n.flow==='row'?n.children[0]?.w:0,cellH:n.flow==='row'?n.children[0]?.h:0}));
-  const profiles=[base,...others];
-  if(base.typography&&others.some(n=>JSON.stringify(n.typeStyle)!==JSON.stringify(base.typeStyle)||n.size!==base.size||n.spacing!==base.spacing))
-   throw Error(base.id+': keep typography settings consistent across width profiles');
-  if(others.some(n=>n.affine!==base.affine||JSON.stringify(n.pose)!==JSON.stringify(base.pose)||
-     (base.affine&&JSON.stringify(n.states.map(s=>s.pose))!==JSON.stringify(base.states.map(s=>s.pose)))))
-   throw Error(base.id+': keep transforms identical across width profiles');
-  if(profiles.some(n=>!!n.pin!==!!base.pin||!!n.itemRule!==!!base.itemRule||!!n.layoutRule!==!!base.layoutRule))
-   throw Error(base.id+': keep the same layout hierarchy across profiles');
-  if(base.layoutRule)base.layouts=profiles.map(n=>n.layoutRule);
-  if(base.itemRule)base.items=profiles.map(n=>n.itemRule);
-  delete base.layoutRule;
-  delete base.itemRule;
-  if((base.layouts&&others.length)||boxes.some(b=>JSON.stringify(b)!==JSON.stringify(boxes[0]))){
-   if(root||base.track)throw Error(base.id+': keep main and animated nodes fixed across profiles');
-   base.boxes=boxes;
+ async function paint(layout,adaptive,plan,freezes,viewports){
+  if(!adaptive)return save('atlas',layout.atlasWidth,layout.atlasHeight);
+  const {decode,encode,blank,blit}=await import('./png.mjs');
+  const atlas=blank(plan.width,plan.height);
+  const saved=freeze;
+  for(const p of viewports.keys()){
+   const owned=plan.tiles.filter(t=>t.owner===p);
+   if(!owned.length)continue;
+   const [vw,vh]=viewports[p];
+   freeze=freezes[p];
+   paintPlan={positions:plan.positions,owned:owned.map(t=>t.key)};
+   for(let y=0;y<atlas.height;y+=vh)for(let x=0;x<atlas.width;x+=vw){
+    const inside=owned.filter(t=>{const [tx,ty]=plan.positions[t.key];return tx<x+vw&&tx+t.w>x&&ty<y+vh&&ty+t.h>y});
+    if(!inside.length)continue;
+    paintChunk={x,y};
+    const part=decode(await run('atlas',vw,vh));
+    for(const t of inside){
+     const [tx,ty]=plan.positions[t.key];
+     const x0=Math.max(tx,x),y0=Math.max(ty,y),x1=Math.min(tx+t.w,x+vw),y1=Math.min(ty+t.h,y+vh);
+     blit(atlas,part,x0-x,y0-y,x1-x0,y1-y0,x0,y0);
+    }
+   }
   }
-  base.children.forEach((c,i)=>bind(c,others.map(n=>n.children[i]),false));
+  freeze=saved;paintChunk=null;paintPlan=null;
+  fs.writeFileSync(out+'/'+outputName+'-atlas.png',encode(atlas));
  }
+ async function read([width,height],extra={}){
+  current={width,height,theme:variant||null};
+  const dom=await run('layout',width,height);
+  const data=dom.match(/VICE_START(%7B[^<]+?)VICE_END/);
+  if(!data)throw Error('No layout returned from browser');
+  const {layout,error,issues,theme}=JSON.parse(decodeURIComponent(data[1]));
+  current.theme=theme||variant||null;
+  for(const item of issues){
+   const line=sourceLine(item.id);
+   report.issues.push({...current,...item,line});
+   if(!json)console.error(source+(line?':'+line:'')+' '+width+'x'+height+' '+item.code+' '+(item.id||item.tag)+' '+item.property+' '+item.message);
+  }
+  if(issues.some(i=>i.severity==='error'))throw Error('DOM validation failed');
+  if(error)throw Error(error);
+  const v=layout.meta.viewport;
+  if(v.width!==width||v.height!==height)throw Error('Chrome laid out '+v.width+'x'+v.height+' instead of '+width+'x'+height);
+  report.profiles.push({...current,...extra,inner:[v.width,v.height],tiles:layout.tiles,atlas:[layout.atlasWidth,layout.atlasHeight]});
+  return layout;
+ }
+
+ // The first pass reads the page attributes and media rules at the default reference size.
+ let layout=await read([1920,1080]);
+ const meta=layout.meta, adaptive=meta.fit==='adaptive', legacy=meta.legacy;
+ if(!adaptive&&(meta.reference||meta.minScale||meta.maxScale||meta.range||meta.safeArea))
+  throw Error('main: data-reference, data-min-scale, data-max-scale, data-range and data-safe-area need data-fit="adaptive"');
+ const reference=adaptive&&meta.reference?size(meta.reference,'data-reference'):[1920,1080];
+ if(reference[0]!==1920||reference[1]!==1080){report.profiles.pop();layout=await read(reference)}
+ const minScale=adaptive?number(meta.minScale,2/3,0.05,8,'data-min-scale'):0;
+ const maxScale=adaptive?number(meta.maxScale,0,0,16,'data-max-scale'):0;
+ if(maxScale&&maxScale<minScale)throw Error('main: data-max-scale is smaller than data-min-scale');
+ const range=meta.range?(()=>{const p=meta.range.trim().split(/\s+/);if(p.length!==2)throw Error('main: data-range expects "MINWxMINH MAXWxMAXH"');return p.map(v=>size(v,'data-range'))})():
+  adaptive?[[Math.ceil(reference[0]/2),Math.ceil(reference[1]/2)],[reference[0]*2,reference[1]*2]]:[[640,360],[7680,4320]];
+
+ // Media rules: one expression tree per rule, evaluated in Chrome and in Unity alike.
+ const trees=meta.media.map(m=>{try{return parseMedia(m.text)}catch(e){throw Error('main: '+e.message)}});
+ const fixedFeatures=trees.flatMap(t=>constants(t));
+ if(fixedFeatures.length){
+  const page=await browser.open('about:blank',{width:reference[0],height:reference[1]});
+  for(const c of fixedFeatures){
+   c.value=await page.evaluate('matchMedia('+JSON.stringify(c.text)+').matches');
+   warn('VUI030',null,'@media','"'+c.text+'" is evaluated once at build time ('+c.value+'); Unity does not re-evaluate it');
+  }
+  await page.close();
+ }
+ meta.media.forEach((m,i)=>{if(evaluate(trees[i],...reference)!==m.matches)
+  throw Error('main: Vice UI and Chrome disagree on "'+m.text+'" at '+reference.join('x'))});
+ let viewports,points=[];
+ if(legacy)viewports=layout.widths.map(w=>[w,Math.round(w*9/16)]);
+ else{
+  const r=regions(trees,range,reference);
+  if(r.profiles.length>16)throw Error('main: @media rules give '+r.profiles.length+' layout profiles within '+range.map(v=>v.join('x')).join('..')+'; the limit is 16. Merge breakpoints or narrow data-range');
+  viewports=r.profiles.map(p=>p.viewport);
+  points=r.points;
+  // Boundary check: Chrome and the exported conditions agree one pixel before, on and after each threshold.
+  if(trees.length){
+   const page=await browser.open('about:blank',{width:reference[0],height:reference[1]});
+   const texts=JSON.stringify(meta.media.map(m=>m.text));
+   for(const [w,h] of points){
+    await page.resize(w,h,1);
+    const chrome=await page.evaluate(texts+'.map(q=>matchMedia(q).matches)');
+    chrome.forEach((m,i)=>{if(m!==evaluate(trees[i],w,h))throw Error('main: Vice UI and Chrome disagree on "'+meta.media[i].text+'" at '+w+'x'+h)});
+   }
+   await page.close();
+   report.mediaChecks=points.length*trees.length;
+  }
+ }
+ if(layout.atlasOverflow)throw Error('atlas exceeds 2048, reduce data-fx samples or decoration sizes');
+ const alternatives=[];
+ for(const v of viewports.slice(1))alternatives.push(await read(v));
+ [layout,...alternatives].forEach((l,i)=>{
+  const got=l.meta.media.map(m=>m.matches?'1':'0').join(''),want=signature(trees,...viewports[i]);
+  if(got!==want)throw Error('main: profile '+viewports[i].join('x')+' has media results '+got+' in Chrome, expected '+want);
+ });
+ freeze=layout.meta.media.map(m=>m.matches);
+ const freezes=[layout,...alternatives].map(l=>l.meta.media.map(m=>m.matches));
+ const plan=adaptive?planAtlas([layout,...alternatives]):null;
+
+ // Inside one profile the runtime must reproduce the browser from anchors and live layouts.
+ // A second sample per profile proves it or names the element that would drift.
+ if(adaptive){
+  const checks=[];
+  viewports.forEach((v,i)=>{
+   const sig=signature(trees,...v),target=[v[0]*1.2,v[1]*1.1];
+   const d=p=>Math.log(p[0]/target[0])**2+Math.log(p[1]/target[1])**2;
+   const sameRegion=[...points,[Math.round(target[0]),Math.round(target[1])],[Math.round(v[0]*0.9),Math.round(v[1]*0.92)]]
+    .filter(p=>(p[0]!==v[0]||p[1]!==v[1])&&p[0]>=range[0][0]&&p[0]<=range[1][0]&&p[1]>=range[0][1]&&p[1]<=range[1][1]&&signature(trees,...p)===sig)
+    .sort((a,b)=>d(a)-d(b));
+   if(sameRegion.length)checks.push([i,sameRegion[0]]);
+  });
+  const all=[layout,...alternatives];
+  let drift=0;
+  for(const [i,p] of checks){
+   let second;
+   try{second=await read(p,{check:true})}
+   catch(e){warn('VUI031',e.message.match(/^([-\w]+): /)?.[1]||null,'layout','Profile '+viewports[i].join('x')+' fails at '+p.join('x')+' inside the same @media profile: '+e.message);continue}
+   (function compare(a,b,live,parent){
+    if(!a.profileHidden&&!b.profileHidden&&a!==all[i]&&!live&&drift<20){
+     const got={x:b.x,y:b.y,w:b.w,h:b.h};
+     const expect=a.pin?{x:a.pin.x+a.pin.ax*parent.w,w:a.pin.w+(a.pin.bx-a.pin.ax)*parent.w,
+      y:a.pin.y+a.pin.ay*parent.h,h:a.pin.h+(a.pin.by-a.pin.ay)*parent.h}:{x:a.x,y:a.y,w:a.w,h:a.h};
+     if(a.layoutRule?.autoHeight){delete expect.h;if(a.pin&&a.pin.ay===1)delete expect.y}
+     const off=Object.keys(expect).filter(k=>Math.abs(expect[k]-got[k])>.5);
+     if(a.tile&&!a.tile.slice&&(Math.abs(a.w-b.w)>.5||Math.abs(a.h-b.h)>.5))
+      warn('VUI032',a.id,'size','Painted decoration is stretched inside one @media profile ('+Math.round(a.w)+'x'+Math.round(a.h)+' → '+Math.round(b.w)+'x'+Math.round(b.h)+'). Keep its size or make it a plain box that can be nine-sliced');
+     if(off.length){
+      drift++;
+      warn('VUI031',a.id,'geometry','Changes inside one @media profile ('+viewports[i].join('x')+' → '+p.join('x')+') but has no runtime rule: '+
+       off.map(k=>k+' '+(+expect[k].toFixed(2))+' → '+(+got[k].toFixed(2))).join(', ')+
+       '. Position it with insets (left/right/top/bottom) or give its parent data-layout',{profile:viewports[i]});
+     }
+    }
+    const liveKids=!!(a.layoutRule||a.flow);
+    if(!b.profileHidden)a.children.forEach((c,k)=>{if(b.children[k])compare(c,b.children[k],liveKids,b)});
+   })(all[i],second,false,null);
+  }
+ }
+
  // Palettes may change colours and atlas pixels but not layout, behaviour or text.
  function compatible(a,b){
-  const ignore=new Set(['ink','bg','tile','children','states','hoverFrames','atlasWidth','atlasHeight','tiles']);
+  const ignore=new Set(['ink','bg','tile','children','states','hoverFrames','atlasWidth','atlasHeight','tiles','meta']);
   for(const key of Object.keys(a))if(!ignore.has(key)&&JSON.stringify(a[key])!==JSON.stringify(b[key]))
    throw Error(variant+' changes '+key+' on '+a.id);
+  if(a.profileHidden||b.profileHidden){
+   if(!!a.profileHidden!==!!b.profileHidden||a.children.length!==b.children.length)throw Error(variant+' changes visibility on '+a.id);
+   a.children.forEach((child,i)=>compatible(child,b.children[i]));
+   return;
+  }
   if(a.children.length!==b.children.length||a.states.length!==b.states.length||
      a.tile?.slice!==b.tile?.slice||a.tile?.pad!==b.tile?.pad||a.hoverFrames.length!==b.hoverFrames.length||
      (!a.tile&&!a.button&&!a.image&&Boolean(a.bg.a)!==Boolean(b.bg.a)))
@@ -578,34 +813,122 @@ try{
  for(const theme of layout.themes.slice(1)){
   variant=theme;
   outputName=name+'-'+theme;
-  const alt=read(1920);
+  const alt=await read(reference);
+  if(alt.atlasOverflow)throw Error(theme+': atlas exceeds 2048, reduce data-fx samples or decoration sizes');
   compatible(layout,alt);
-  layout.widths.slice(1).forEach((width,i)=>compatible(alternatives[i],read(width)));
+  const themed=[alt];
+  for(const [i,v] of viewports.slice(1).entries()){const a=await read(v);compatible(alternatives[i],a);themed.push(a)}
+  const themePlan=adaptive?planAtlas(themed):null;
+  if(themePlan?.tiles.some(t=>t.owner>0))
+   throw Error(theme+': a palette for decorations that exist only in some @media profiles is not supported yet');
   if(mode==='build'){
-   run('browser',alt.w,alt.h);
-   if(alt.tiles)run('atlas',alt.atlasWidth,alt.atlasHeight);
-   fs.writeFileSync(out+'/'+outputName+'.json',JSON.stringify(alt,null,2));
+   await save('browser',alt.w,alt.h);
+   if(alt.tiles)await paint(alt,adaptive,themePlan,themed.map(l=>l.meta.media.map(m=>m.matches)),viewports);
+   // The palette file mirrors the merged tree: elements hidden at the reference size take
+   // their colours and tiles from the first profile that shows them.
+   const filled=(function fill(nodes){
+    const base=nodes.find(n=>!n.profileHidden)||nodes[0];
+    return {...base,children:base.children.map((c,i)=>fill(nodes.map(n=>n.children[i])))};
+   })(themed);
+   delete filled.meta;
+   fs.writeFileSync(out+'/'+outputName+'.json',JSON.stringify(filled,null,2));
   }
  }
  variant='';
  outputName=name;
  current={};
- bind(layout,alternatives,true);
+
+ // Merge the profiles into one tree. Each node keeps its geometry per profile, its
+ // visibility per profile and the styles that @media rules change.
+ let buttons=0;
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ function bind(nodes,root){
+  const shown=nodes.map(n=>!n.profileHidden);
+  const first=shown.indexOf(true);
+  if(first<0)throw Error(nodes[0].id+': display:none in every profile. Use data-hidden for elements the game shows later');
+  const base=nodes[first];
+  if(nodes.some(n=>n.id!==base.id||n.children.length!==base.children.length))
+   throw Error('Different DOM across profiles at '+base.id);
+  const visible=nodes.filter(n=>!n.profileHidden);
+  if(base.button)buttons++;
+  if(!adaptive&&first>0&&(base.tile||base.states.some(st=>st.tile)||base.paintFrames.length||base.hoverFrames.length))
+   throw Error(base.id+': decorated element is display:none at the reference size; Vice UI paints decorations for the reference profile only (VUI034)');
+  const geometry=n=>n.pin||({x:n.x,y:n.y,w:n.w,h:n.h,gapX:n.gapX,gapY:n.gapY,
+   cellW:n.flow==='row'?n.children[0]?.w||0:0,cellH:n.flow==='row'?n.children[0]?.h||0:0});
+  const boxes=nodes.map(n=>n.profileHidden?null:geometry(n));
+  boxes.forEach((b,i)=>{if(!b)boxes[i]=boxes[first]});
+  if(base.typography&&visible.some(n=>!same(n.typeStyle,base.typeStyle)||n.size!==base.size||n.spacing!==base.spacing))
+   throw Error(base.id+': keep typography settings consistent across width profiles');
+  if(visible.some(n=>n.affine!==base.affine||!same(n.pose,base.pose)||
+     (base.affine&&!same(n.states.map(s=>s.pose),base.states.map(s=>s.pose)))))
+   throw Error(base.id+': keep transforms identical across width profiles');
+  if(visible.some(n=>!!n.pin!==!!base.pin||!!n.itemRule!==!!base.itemRule||!!n.layoutRule!==!!base.layoutRule))
+   throw Error(base.id+': keep the same layout hierarchy across profiles');
+  if(base.layoutRule)base.layouts=nodes.map(n=>(n.profileHidden?base:n).layoutRule);
+  if(base.itemRule)base.items=nodes.map(n=>(n.profileHidden?base:n).itemRule);
+  delete base.layoutRule;
+  delete base.itemRule;
+  if(nodes.length>1){
+   // Styles that @media may change without changing the structure.
+   const pick=f=>nodes.map(n=>f(n.profileHidden?base:n));
+   const sizes=pick(n=>n.size),inks=pick(n=>n.ink),bgs=pick(n=>n.bg),alphas=pick(n=>n.alpha);
+   if(sizes.some(v=>v!==sizes[0]))base.sizes=sizes;
+   if(inks.some(v=>!same(v,inks[0])))base.inks=inks;
+   if(bgs.some(v=>!same(v,bgs[0]))){
+    if(base.tile)throw Error(base.id+': background colour changes between profiles on a painted decoration; change a plain background or use data-themes');
+    base.bgs=bgs;
+   }
+   if(alphas.some(v=>v!==alphas[0])){
+    if(base.button||base.track||base.states.length)throw Error(base.id+': opacity of buttons and animated elements cannot change between profiles; wrap them');
+    base.alphas=alphas;
+   }
+   if(adaptive){
+    // A decoration whose size or look changes with @media gets its own tile per profile.
+    const tiles=pick(n=>n.tile);
+    if(tiles.some(t=>t?.key!==tiles[0]?.key)){
+     if(tiles.some(t=>!t))throw Error(base.id+': decoration appears only in some profiles; keep a background, border or radius in every profile');
+     if(base.states.length)throw Error(base.id+': button decoration changes between profiles; keep its size or give it data-slice');
+     if(base.slice||tiles.some(t=>!!t.slice!==!!tiles[0].slice))throw Error(base.id+': nine-slice changes between profiles');
+     base.profileTiles=tiles;
+    }
+   }
+   if(shown.some(v=>!v))base.shown=shown;
+   if(!adaptive&&base.tile&&!base.tile.slice&&visible.some(n=>Math.abs(n.w-base.w)>.5||Math.abs(n.h-base.h)>.5))
+    warn('VUI032',base.id,'size','Painted decoration is stretched between profiles ('+visible.map(n=>Math.round(n.w)+'x'+Math.round(n.h)).join(', ')+'). Use data-slice for rounded or bordered boxes');
+  }
+  const differs=boxes.some(b=>!same(b,boxes[0]));
+  if((base.layouts&&nodes.length>1)||differs){
+   if(root&&!adaptive)throw Error(base.id+': keep main and animated nodes fixed across profiles');
+   if(base.track&&differs)throw Error(base.id+': keep main and animated nodes fixed across profiles');
+   if(!root)base.boxes=boxes;
+  }
+  base.children=base.children.map((c,i)=>bind(nodes.map(n=>n.children[i]),false));
+  delete base.profileHidden;
+  return base;
+ }
+ layout=bind([layout,...alternatives],true);
+ const media=meta.media.map((m,i)=>({text:m.text,nodes:flatten(trees[i])}));
+ Object.assign(layout,{format:FORMAT,version:VERSION,fit:meta.fit,legacy,
+  reference:{w:reference[0],h:reference[1]},minScale,maxScale,safeArea:meta.safeArea,
+  viewports:viewports.map(([w,h])=>({w,h})),media,signatures:viewports.map(v=>signature(trees,...v))});
+ delete layout.meta;
  if(mode==='build'){
-  run('browser',layout.w,layout.h);
-  if(name==='Layout')run('browser-narrow',layout.w,layout.h);
-  if(name==='Filters')run('browser-off',layout.w,layout.h);
-  if(['Effects','Transforms','Motion'].includes(name))run('browser-mid',layout.w,layout.h);
-  if(layout.tiles)run('atlas',layout.atlasWidth,layout.atlasHeight);
+  await save('browser',layout.w,layout.h);
+  if(name==='Layout')await save('browser-narrow',layout.w,layout.h);
+  if(name==='Filters')await save('browser-off',layout.w,layout.h);
+  if(['Effects','Transforms','Motion'].includes(name))await save('browser-mid',layout.w,layout.h);
+  if(layout.tiles)await paint(layout,adaptive,plan,freezes,viewports);
   fs.writeFileSync(out+'/'+name+'.json',JSON.stringify(layout,null,2));
  }
- Object.assign(report,{ok:true,version:layout.version,buttons});
- if(!json)console.log(name,layout.w,layout.h,'buttons:',buttons,'atlas tiles:',layout.tiles);
+ Object.assign(report,{ok:true,version:VERSION,format:FORMAT,fit:meta.fit,legacy,buttons,reference,minScale,maxScale,range,
+  safeArea:meta.safeArea,viewports:viewports,signatures:layout.signatures,media:layout.media,widths:layout.widths});
+ if(!json)console.log(name,layout.w,layout.h,'buttons:',buttons,'atlas tiles:',layout.tiles,'profiles:',viewports.map(v=>v.join('x')).join(' '));
 }catch(e){
  if(!json)throw e;
  const id=e.message.match(/^([-\w]+): /)?.[1]||null;
  if(!report.issues.some(i=>i.severity==='error'))report.issues.push({...current,id,line:sourceLine(id),severity:'error',code:'VUI100',message:e.message});
  process.exitCode=1;
 }finally{
+ if(browser)await browser.close();
  if(json)console.log(JSON.stringify(report));
  fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3})}

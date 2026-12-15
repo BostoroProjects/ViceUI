@@ -13,6 +13,8 @@ namespace ViceEmporium.ViceUI
             public float gapX,gapY,left,right,top,bottom,track,rowHeight;
             public int columns;
             public bool fraction,fit,wrap,ordered;
+            // height:auto in CSS: a ContentSizeFitter on the container reads the preferred height.
+            public bool autoHeight;
             public string content;
             // Positive values are pixels, negative values are fr weights.
             public float[] tracks;
@@ -67,7 +69,21 @@ namespace ViceEmporium.ViceUI
                 int total=Grid(s,-1);
                 preferred=s.top+s.bottom+total*s.rowHeight+Mathf.Max(0,total-1)*s.gapY;
             }
-            if(s.wrap) preferred=s.top+s.bottom+MeasureRows(s);
+            else if(s.wrap) preferred=s.top+s.bottom+MeasureRows(s);
+            else if(s.autoHeight && rectChildren.Count>0)
+            {
+                // Flex without wrapping: a column stacks its items, a row takes the tallest item.
+                float sum=0,max=0;
+                for(int i=0;i<rectChildren.Count;i++)
+                {
+                    var a=Item(i).y;
+                    float length=a.percent?0:a.auto&&rectChildren[i].TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:a.size;
+                    length=Mathf.Clamp(length,a.min,a.max)+a.before+a.after;
+                    sum+=length;
+                    max=Mathf.Max(max,length);
+                }
+                preferred=s.top+s.bottom+(s.mode=="column"?sum+(rectChildren.Count-1)*s.gapY:max);
+            }
             SetLayoutInputForAxis(0,-1,preferred,0,1);
         }
         public override void SetLayoutHorizontal()=>Arrange(0);

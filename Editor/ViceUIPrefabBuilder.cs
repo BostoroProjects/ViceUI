@@ -54,7 +54,22 @@ namespace ViceEmporium.ViceUI.Editor
             public string[] options;
             public int index;
             public bool list,disabled,@checked;
+            // Format 2 (0.4.13-preview.2): window fit, profiles from @media and per-profile values.
+            public int format;
+            public string fit;
+            public bool legacy,safeArea;
+            public Size reference;
+            public float minScale,maxScale;
+            public Size[] viewports;
+            public string[] signatures;
+            public ViceMediaRule[] media;
+            public bool[] shown;
+            public float[] sizes,alphas;
+            public Color[] inks,bgs;
+            public Tile[] profileTiles;
         }
+        [Serializable] class Size { public float w,h; }
+        public const int Format=2;
         [Serializable] class State
         {
             public Tile tile;
@@ -62,7 +77,7 @@ namespace ViceEmporium.ViceUI.Editor
             public ViceTransform.Pose pose;
             public Color bg,ink;
         }
-        [Serializable] class Tile { public int x,y,w,h,pad,slice; public Color backdrop; }
+        [Serializable] class Tile { public int x,y,w,h,pad,slice; public Color backdrop; public string key; }
 #pragma warning restore CS0649
         static RectTransform Rect(string name, Transform parent, Scene scene)
         {
@@ -335,6 +350,11 @@ namespace ViceEmporium.ViceUI.Editor
                 ? TMP_Settings.defaultFontAsset
                 : throw new InvalidOperationException("Import TMP Essentials or supply a TMP font resolver.");
             var data = JsonUtility.FromJson<Node>(File.ReadAllText(Path.Combine(inputDirectory,name+".json")));
+            if (data.format>Format)
+                throw new Exception($"{name}.json uses Vice UI format {data.format}; this importer reads formats 1–{Format}. Update the ViceUI package.");
+            bool adaptive = data.fit=="adaptive";
+            if (!string.IsNullOrEmpty(data.fit) && !adaptive && data.fit!="fixed")
+                throw new Exception($"{name}.json: unknown fit \"{data.fit}\"");
             var atlas = ImportAtlas(name,data,inputDirectory,outputDirectory);
             var scene = EditorSceneManager.NewPreviewScene();
             try
@@ -342,32 +362,28 @@ namespace ViceEmporium.ViceUI.Editor
                 var root = Rect("ViceUI_"+name,null,scene);
                 var canvas = root.gameObject.AddComponent<Canvas>();
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                canvas.pixelPerfect=data.widths?.Length>1;
+                canvas.pixelPerfect=!adaptive && data.widths?.Length>1;
                 var scaler = root.gameObject.AddComponent<CanvasScaler>();
-                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(data.w,data.h);
-                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+                if (adaptive)
+                {
+                    // ViceResponsive sets the scale from the area; see ViceMedia.FitScale.
+                    scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+                    scaler.scaleFactor = 1;
+                }
+                else
+                {
+                    scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                    scaler.referenceResolution = new Vector2(data.w,data.h);
+                    scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+                }
                 root.gameObject.AddComponent<GraphicRaycaster>();
                 Emit(data,root,resolveFont,atlas);
+                var main=(RectTransform)root.Find(data.id);
+                if (adaptive) { main.pivot=Vector2.one*.5f; Stretch(main); }
                 BindFields(root,data);
                 if(data.themes?.Length>1) BindThemes(name,root,data,atlas,inputDirectory,outputDirectory);
-                if(data.widths?.Length>1)
-                {
-                    var targets=new List<ViceResponsive.Binding>();
-                    void Collect(Node node,Transform parent)
-                    {
-                        var child=parent.Find(node.id);
-                        if(!child) throw new Exception("Missing responsive node "+node.id);
-                        var slot=child;
-                        if(node.affine) child=child.Find("@axis/"+node.id);
-                        if(node.boxes?.Length>1) targets.Add(new ViceResponsive.Binding {
-                            rect=(RectTransform)slot, grid=child.GetComponent<GridLayoutGroup>(),
-                            column=child.GetComponent<VerticalLayoutGroup>(), layout=child.GetComponent<ViceLayout>(), boxes=node.boxes });
-                        foreach(var c in node.children) Collect(c,node.list?child.Find("Viewport/Content"):child);
-                    }
-                    Collect(data,root);
-                    root.gameObject.AddComponent<ViceResponsive>().Configure(data.widths,targets.ToArray());
-                }
+                int profiles=data.viewports?.Length>0?data.viewports.Length:data.widths?.Length??0;
+                if(profiles>1 || adaptive) Responsive(data,root,main,atlas,adaptive);
                 configure?.Invoke(root.gameObject);
                 string path = $"{outputDirectory}/ViceUI_{name}.prefab";
                 var prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject,path);
@@ -377,5 +393,94 @@ namespace ViceEmporium.ViceUI.Editor
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
 
+
+        // Bindings for everything that changes between profiles: geometry, display:none,
+        // font size, colours, opacity and decoration tiles.
+        static void Responsive(Node data,Transform root,RectTransform main,Texture2D atlas,bool adaptive)
+        {
+            int profiles=data.viewports?.Length>0?data.viewports.Length:data.widths.Length;
+            var targets=new List<ViceResponsive.Binding>();
+            Rect UV(Tile t)=>new Rect((float)t.x/atlas.width,1f-(float)(t.y+t.h)/atlas.height,(float)t.w/atlas.width,(float)t.h/atlas.height);
+            void Check(Array values,string what,string id)
+            {
+                if(values!=null && values.Length!=profiles) throw new Exception($"{id}: {what} has {values.Length} entries for {profiles} profiles");
+            }
+            void Collect(Node node,Transform parent)
+            {
+                var child=parent.Find(node.id);
+                if(!child) throw new Exception("Missing responsive node "+node.id);
+                var slot=child;
+                if(node.affine) child=child.Find("@axis/"+node.id);
+                Check(node.boxes,"boxes",node.id); Check(node.shown,"shown",node.id); Check(node.sizes,"sizes",node.id);
+                Check(node.inks,"inks",node.id); Check(node.bgs,"bgs",node.id); Check(node.alphas,"alphas",node.id); Check(node.profileTiles,"profileTiles",node.id);
+                var binding=new ViceResponsive.Binding { rect=(RectTransform)slot };
+                bool used=false;
+                if(node.boxes?.Length>1)
+                {
+                    binding.boxes=node.boxes;
+                    binding.grid=child.GetComponent<GridLayoutGroup>();
+                    binding.column=child.GetComponent<VerticalLayoutGroup>();
+                    used=true;
+                }
+                binding.layout=child.GetComponent<ViceLayout>();
+                if(binding.layout && (node.layouts?.Length>1)) used=true;
+                if(node.layouts?.Length>0 && node.layouts[0].autoHeight && !child.GetComponent<ContentSizeFitter>())
+                    child.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
+                if(node.shown?.Length>0)
+                {
+                    var gate=slot.gameObject.AddComponent<ViceProfileGate>();
+                    gate.Configure(!node.hidden,node.shown[0]);
+                    binding.gate=gate;
+                    binding.shown=node.shown;
+                    used=true;
+                }
+                var text=child.Find(node.id+"-text")?.GetComponent<TMP_Text>();
+                if(text && node.sizes?.Length>0)
+                {
+                    binding.text=text;
+                    binding.sizes=node.sizes;
+                    binding.minRatio=text.enableAutoSizing?text.fontSizeMin/Mathf.Max(1e-3f,text.fontSizeMax):1;
+                    used=true;
+                }
+                if(text && node.inks?.Length>0 && !node.button)
+                {
+                    binding.text=text;
+                    binding.inks=node.inks;
+                    used=true;
+                }
+                if(node.bgs?.Length>0 && !node.button && child.TryGetComponent<Image>(out var fill))
+                {
+                    binding.fill=fill;
+                    binding.fills=node.bgs;
+                    used=true;
+                }
+                if(node.alphas?.Length>0)
+                {
+                    var group=child.GetComponent<CanvasGroup>()??child.gameObject.AddComponent<CanvasGroup>();
+                    binding.alphas=node.alphas;
+                    binding.group=group;
+                    used=true;
+                }
+                if(node.profileTiles?.Length>0)
+                {
+                    var layer=node.tile!=null && node.tile.pad>0?child.Find("Decoration"):child;
+                    binding.art=layer.GetComponent<RawImage>();
+                    if(!binding.art) throw new Exception(node.id+": decoration tiles per profile need a RawImage");
+                    binding.uvs=node.profileTiles.Select(UV).ToArray();
+                    used=true;
+                }
+                if(used) targets.Add(binding);
+                foreach(var c in node.children) Collect(c,node.list?child.Find("Viewport/Content"):child);
+            }
+            foreach(var c in data.children) Collect(c,main);
+            var widths=data.legacy || data.format<2 ? data.widths : new[]{ (int)data.w };
+            var viewports=data.viewports?.Length>0 ? data.viewports.Select(v=>new Vector2(v.w,v.h)).ToArray()
+                : data.widths.Select(w=>new Vector2(w,Mathf.Round(w*9f/16f))).ToArray();
+            var reference=data.reference!=null && data.reference.w>0 ? new Vector2(data.reference.w,data.reference.h) : new Vector2(data.w,data.h);
+            var responsive=root.gameObject.AddComponent<ViceResponsive>();
+            responsive.Configure(adaptive?ViceResponsive.Fit.Adaptive:ViceResponsive.Fit.Fixed,main,reference,
+                data.minScale,data.maxScale,data.safeArea,widths,viewports,data.signatures,data.media,targets.ToArray());
+            responsive.ApplyProfile(0);
+        }
     }
 }
