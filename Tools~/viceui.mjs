@@ -1,4 +1,4 @@
-import {audit} from './diagnostics.mjs';
+import {audit,autoIds} from './diagnostics.mjs';
 import {launch,findBrowser,pngSize} from './chrome.mjs';
 import {parseMedia,constants,evaluate,flatten,regions,signature} from './media.mjs';
 import {pageText,resolveFonts} from './text.mjs';
@@ -307,7 +307,7 @@ function extract(paint,frozen,chunk,plan){
   const r=el.getBoundingClientRect(), s=getComputedStyle(el), id=el.id;
   const fail=m=>{throw Error(id+': '+m)};
   if(adaptive&&el!==screen&&s.display==='none')return stub(el);
-  if(!/^[-\w]+$/.test(id)||ids.has(id)) fail('missing/duplicate id');
+  if(!(el.hasAttribute('data-vice-auto')?/^[-\w]+(\.[-\w]+)*$/:/^[-\w]+$/).test(id)||ids.has(id)) fail('missing/duplicate id');
   ids.add(id);
   if(!r.width||!r.height||r.left<parent.left-.51||r.top<parent.top-.51||r.right>parent.right+.51||(!scroll&&r.bottom>parent.bottom+.51))fail('outside parent or empty');
   const control=el.tagName==='SELECT'?'select':el.tagName==='INPUT'?el.type:'';
@@ -761,7 +761,7 @@ function extract(paint,frozen,chunk,plan){
   const nextTheme=el.hasAttribute('data-next-theme');
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
-  return {id,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
+  return {id,auto:el.hasAttribute('data-vice-auto')||undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
    gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:!!el.disabled,
    value:el.value||'',checked:!!el.checked,placeholder:el.placeholder||'',min:+el.min||0,max:el.max?+el.max:100,step:el.step==='any'?0:+el.step||1,
@@ -823,7 +823,7 @@ function extract(paint,frozen,chunk,plan){
  }
  return layout;
 }
-const json=mode==='validate'&&process.argv.includes('--json');
+const json=process.argv.includes('--json')&&(mode==='validate'||mode==='build');
 const report={screen:name,source,ok:false,profiles:[],issues:[]};
 let current={}, original='', browser;
 function sourceLine(id){
@@ -871,7 +871,7 @@ try{
     a.pause();a.currentTime=a.effect.getTiming().duration*(${name==='Transforms'&&mid} && a instanceof CSSTransition ? 1 : ${mid?.5:0});
    }
   })</script>`:'';
-  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[];try{if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
+  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[],generated=[];try{generated=('+autoIds.toString()+')();if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,generated,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
   const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
   const kickFonts='<script>for(const f of document.fonts)f.load().catch(()=>0)</script>';
   fs.writeFileSync(temp,html.replace('</body>',switchTheme+kickFonts+inject+'</body>'));
@@ -951,7 +951,8 @@ try{
   const dom=await run('layout',width,height);
   const data=dom.match(/VICE_START(%7B[^<]+?)VICE_END/);
   if(!data)throw Error('No layout returned from browser');
-  const {layout,error,issues,theme}=JSON.parse(decodeURIComponent(data[1]));
+  const {layout,error,issues,generated,theme}=JSON.parse(decodeURIComponent(data[1]));
+  if(generated&&!report.generated)report.generated=generated;
   current.theme=theme||variant||null;
   for(const item of issues){
    const line=sourceLine(item.id);
@@ -1242,6 +1243,22 @@ try{
   if(name==='Filters')await save('browser-off',layout.w,layout.h);
   if(['Effects','Transforms','Motion'].includes(name))await save('browser-mid',layout.w,layout.h);
   if(layout.tiles)await paint(layout,adaptive,plan,freezes,viewports);
+  // Generated ids follow the structure. A rebuild after a structural change renames some of them; say which, so
+  // nothing that refers to a generated name (a test, a note, a hand-made Unity reference) breaks silently.
+  const previous=path.join(out,name+'.json');
+  if(fs.existsSync(previous)){
+   const collect=(n,set=new Set())=>{if(n.auto)set.add(n.id);for(const c of n.children||[])collect(c,set);return set};
+   let old=null;
+   try{old=collect(JSON.parse(fs.readFileSync(previous,'utf8')))}catch{}
+   if(old){
+    const now=collect(layout),gone=[...old].filter(id=>!now.has(id)),added=[...now].filter(id=>!old.has(id));
+    if(gone.length){
+     report.renamed={gone,added};
+     warn('VUI060',null,'id','The structure changed since the last build: generated ids '+gone.slice(0,8).join(', ')+(gone.length>8?' and '+(gone.length-8)+' more':'')+
+      ' no longer exist'+(added.length?' (new: '+added.slice(0,8).join(', ')+(added.length>8?'…':'')+')':'')+'. Give an explicit id to any element that the game, a test or a note refers to; generated ids name places in the structure, not elements');
+    }
+   }
+  }
   fs.writeFileSync(out+'/'+name+'.json',JSON.stringify(layout,null,2));
  }
  Object.assign(report,{ok:true,version:VERSION,format:FORMAT,fit:meta.fit,legacy,buttons,reference,minScale,maxScale,range,
@@ -1249,7 +1266,7 @@ try{
  if(!json)console.log(name,layout.w,layout.h,'buttons:',buttons,'atlas tiles:',layout.tiles,'profiles:',viewports.map(v=>v.join('x')).join(' '));
 }catch(e){
  if(!json)throw e;
- const id=e.message.match(/^([-\w]+): /)?.[1]||null;
+ const id=e.message.match(/^([-\w.]+): /)?.[1]||null;
  if(!report.issues.some(i=>i.severity==='error'))report.issues.push({...current,id,line:sourceLine(id),severity:'error',code:'VUI100',message:e.message});
  process.exitCode=1;
 }finally{

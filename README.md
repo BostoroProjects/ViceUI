@@ -99,6 +99,14 @@ Live containers (`data-layout`) lay their items out again when a text, the langu
 
 To compare the page itself with its Unity copy, `Tools~/matrix.mjs <dir> <Screen> --size WxH --background #rrggbb --fit-shots` shoots the page on an opaque window colour (the colour the Unity frame was captured on) with `<main>` of a fixed screen fitted into the window as Unity shows it, scale `min(W/w, H/h)`, centred, under the @media profile of that window. Finite animations are paused at their end before measuring and shooting; measurements in `matrix.json` stay those of the unscaled page.
 
+## Plain HTML
+
+A screen is the one `<main>` of the document; nothing outside it is exported. A document without `<main>` stops with VUI001, which names the element that looks like the root (`<div class="app">` → change the tag to `main`; selectors by class and id keep working) or says how many top-level elements there are. Two `<main>` elements also stop with VUI001.
+
+Elements need no id of their own. Before validation and export every unnamed element gets one from its place in the structure: the nearest explicit id above it (or `main`), then the tag path below it, a tag counted among its siblings from the second on — `main.header.h1`, `cards.article-2.p`. The same document gives the same names at every window size and in every theme; inline parts of a text block (`strong`, `em`, `span`…) and the insides of controls and `data-static` stay unnamed. Generated names contain dots, author ids cannot (VUI002), so the two never collide; nodes with a generated name carry `"auto": true` in the JSON. Give an explicit, stable id to whatever the game refers to — a button action, a `data-field`, a list row — and leave the rest unnamed. When a rebuild into the same folder no longer produces generated ids of the previous build, VUI060 lists the missing and the new ones (`renamed` in the `--json` report of a build).
+
+A page whose `<main>` follows the window — no `data-fit`, no `data-widths`, no width or height in px from the author's CSS — is laid out as `data-fit="adaptive"`: at 1920×1080 reference pixels, scaled to the window (`data-vice-fit` marks the choice). A canvas drawn at a fixed size keeps the fixed mode, as before. `node "Tools~/tests/plain.test.mjs"` checks the example from `Tools~/tests/fixtures/Plain.html`.
+
 ## Changes for 0.4.13
 
 - The compiler tests more atlas widths and exports the smallest layout it finds. Atlas tiles retain their original dimensions and two pixels of padding on each side. Rebuild a screen from HTML to update the JSON and PNG together.
