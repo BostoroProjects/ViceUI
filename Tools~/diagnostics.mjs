@@ -24,8 +24,34 @@ export function autoIds(){
  }
  const made=[];
  const SKIP=['SCRIPT','TEMPLATE','STYLE','LINK','META','NOSCRIPT'];
- const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA'];
+ const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA','A','BDI','BDO','WBR'];
  const name=(el,id)=>{el.id=id;el.setAttribute('data-vice-auto','');made.push(id)};
+ // Loose text next to boxes (<li>Item<ul>…</ul></li>, <div>Price <b>12</b><button>Buy</button></div>) becomes
+ // its own text node: each run of text and inline formatting is wrapped in a span, which then gets a name below.
+ // A block of text with inline formatting only stays one text node, as before.
+ const inlineOnly=c=>INLINE.includes(c.tagName)&&!c.id&&getComputedStyle(c).display.startsWith('inline');
+ for(const el of [main,...main.querySelectorAll('*')]){
+  if(el.closest('[data-static],input,select,textarea,[data-type]')||SKIP.includes(el.tagName)||el.matches('button'))continue;
+  const kids=[...el.childNodes];
+  if(!kids.some(n=>n.nodeType===3&&n.textContent.trim()))continue;
+  const elements=kids.filter(n=>n.nodeType===1&&!SKIP.includes(n.tagName));
+  if(!elements.length||elements.every(c=>c.tagName==='BR')||elements.every(inlineOnly)&&!/flex|grid/.test(getComputedStyle(el).display))continue;
+  let run=[];
+  const flush=()=>{
+   if(run.some(n=>n.textContent.trim())){
+    const span=document.createElement('span');
+    span.setAttribute('data-vice-text','');
+    el.insertBefore(span,run[0]);
+    for(const n of run)span.appendChild(n);
+   }
+   run=[];
+  };
+  for(const n of kids){
+   if(n.nodeType===3||n.nodeType===1&&inlineOnly(n))run.push(n);
+   else flush();
+  }
+  flush();
+ }
  function textBlock(el){
   const all=[...el.querySelectorAll('*')];
   return all.length&&all.every(c=>INLINE.includes(c.tagName)&&!c.id&&getComputedStyle(c).display.startsWith('inline'))&&
@@ -51,6 +77,148 @@ export function autoIds(){
  return made;
 }
 
+// Recognition for plain pages (main laid out adaptively by default, or <main data-auto>): what an author of a 0.4
+// screen marks by hand is read from the HTML and CSS. A button whose own :hover, :focus, :focus-visible, :active or
+// :disabled rule exists gets data-states; a flex or grid container that Unity can lay out again gets data-layout.
+// Explicit attributes win, and screens written with them get nothing added. A container left static is returned
+// with the reason, so the report can say why its items will not move in Unity.
+export function autoBehaviour(){
+ const result={states:[],layouts:[],static:[]};
+ const main=document.querySelector('main');
+ if(!main||document.querySelectorAll('main').length!==1)return result;
+ if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
+ const STATE=/:(hover|focus|focus-visible|active|disabled)(?![-\w])/g;
+ const selectors=[];
+ const split=text=>{const out=[];let depth=0,start=0;for(let i=0;i<text.length;i++){const c=text[i];if(c==='('||c==='[')depth++;else if(c===')'||c===']')depth--;else if(c===','&&!depth){out.push(text.slice(start,i));start=i+1}}out.push(text.slice(start));return out.map(t=>t.trim()).filter(Boolean)};
+ (function scan(list){
+  for(const rule of list){
+   if(rule instanceof CSSStyleRule&&STATE.test(rule.selectorText))for(const sel of split(rule.selectorText))if(sel.match(STATE))selectors.push(sel.replace(STATE,''));
+   STATE.lastIndex=0;
+   if(rule.cssRules)scan(rule.cssRules);
+  }
+ })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
+ for(const button of main.querySelectorAll('button:not([data-states])')){
+  if(button.closest('[data-static]'))continue;
+  if(selectors.some(sel=>{try{return button.matches(sel||'*')}catch{return false}})){
+   button.setAttribute('data-states','');button.setAttribute('data-vice-states','');result.states.push(button.id);
+  }
+ }
+ const ok=(v,list)=>list.includes(v.replace(/^flow-/,'flex-'));
+ for(const el of main.querySelectorAll('*')){
+  if(el.hasAttribute('data-layout')||el.hasAttribute('data-flow')||el.closest('[data-static]')||el.matches('button,input,select,textarea'))continue;
+  const s=getComputedStyle(el);
+  if(!/^(flex|grid|inline-flex|inline-grid)$/.test(s.display)||!el.children.length)continue;
+  let why='';
+  const grid=s.display.endsWith('grid');
+  if(s.display.startsWith('inline'))why='inline-'+(grid?'grid':'flex')+' container';
+  else if(!grid&&!(s.flexDirection==='row'&&['nowrap','wrap'].includes(s.flexWrap)||s.flexDirection==='column'&&s.flexWrap==='nowrap'))why='flex-direction '+s.flexDirection+' with flex-wrap '+s.flexWrap;
+  else if(!ok(s.justifyContent,['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly']))why='justify-content '+s.justifyContent;
+  else if(!ok(s.alignItems,['normal','start','end','flex-start','flex-end','center','stretch']))why='align-items '+s.alignItems;
+  else if(el.hasAttribute('data-bleed'))why='data-bleed';
+  else if(grid){
+   const spec=el.computedStyleMap().get('grid-template-columns')?.toString()||'';
+   const parts=spec.split(/\s+/);
+   const repeat=/^repeat\((auto-fit|auto-fill|\d+),\s*(?:(\d+(?:\.\d+)?)px|minmax\((\d+(?:\.\d+)?)px,\s*1fr\)|1fr)\)$/.test(spec);
+   const explicit=parts.length>0&&parts.every(v=>/^[\d.]+(px|fr)$/.test(v)&&parseFloat(v)>0);
+   if(!repeat&&!explicit)why='grid-template-columns '+spec;
+   else if(!/^[\d.]+px$/.test(s.gridAutoRows))why='grid-auto-rows '+s.gridAutoRows+' (rows follow their content; Unity needs a row height in px)';
+   else if(s.gridAutoFlow!=='row'||el.computedStyleMap().get('grid-template-rows')?.toString()!=='none')why='grid-auto-flow '+s.gridAutoFlow+' or explicit rows';
+  }
+  if(!why)for(const c of el.children){
+   const cs=getComputedStyle(c);
+   if(!['static','relative','absolute'].includes(cs.position)){why=c.localName+' is position:'+cs.position;break}
+   if(cs.order!=='0'){why=c.localName+' has order '+cs.order;break}
+   if(c.getAnimations().length){why=c.localName+' is animated';break}
+   if(grid&&cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto'||[cs.marginLeft,cs.marginRight,cs.marginTop,cs.marginBottom].some(v=>parseFloat(v)))){why=c.localName+' is placed or has margins in the grid';break}
+  }
+  if(why){result.static.push({id:el.id,why});continue}
+  el.setAttribute('data-layout','');el.setAttribute('data-vice-layout','');result.layouts.push(el.id);
+ }
+ return result;
+}
+
+// List markers. Chrome draws ::marker outside the element tree, so nothing would carry it to Unity. Each visible
+// marker becomes a real span with the same text, font and colour: the first inline part of the line for
+// list-style-position:inside, an absolutely placed box just left of the item (right:100%) for outside. The item's
+// own text then sits beside it (see autoIds, which wraps loose text). Runs before autoIds; an item whose marker
+// style cannot be written as text gets data-vice-nomarker with the style, an item bound to game data
+// (data-field, data-loc) keeps its text as it is and gets no outside marker.
+export function autoMarkers(){
+ const main=document.querySelector('main');
+ if(!main)return;
+ const roman=(n,upper)=>{const t=[[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']];let r='';for(const [v,c] of t)while(n>=v){r+=c;n-=v}return upper?r.toUpperCase():r};
+ const alpha=(n,upper)=>{let r='';while(n>0){n--;r=String.fromCharCode(97+n%26)+r;n=Math.floor(n/26)}return upper?r.toUpperCase():r};
+ const format=(type,n)=>{
+  if(/^["']/.test(type))return type.slice(1,-1);
+  switch(type){
+   case 'disc':return '\u2022 ';case 'circle':return '\u25E6 ';case 'square':return '\u25AA ';
+   case 'decimal':return n+'. ';case 'decimal-leading-zero':return (n<10&&n>=0?'0':'')+n+'. ';
+   case 'lower-alpha':case 'lower-latin':return n>0?alpha(n,false)+'. ':null;
+   case 'upper-alpha':case 'upper-latin':return n>0?alpha(n,true)+'. ':null;
+   case 'lower-roman':return n>0&&n<4000?roman(n,false)+'. ':null;case 'upper-roman':return n>0&&n<4000?roman(n,true)+'. ':null;
+   default:return null;
+  }
+ };
+ const counters=new Map(),made=[];
+ for(const li of main.querySelectorAll('li')){
+  const s=getComputedStyle(li);
+  if(s.display!=='list-item'||li.closest('[data-static]'))continue;
+  const list=li.parentElement;
+  if(!counters.has(list)){
+   const reversed=list.tagName==='OL'&&list.reversed;
+   const items=[...list.children].filter(c=>c.tagName==='LI');
+   counters.set(list,{n:list.tagName==='OL'&&list.hasAttribute('start')?list.start:reversed?items.length:1,step:reversed?-1:1});
+  }
+  const c=counters.get(list);
+  if(li.hasAttribute('value'))c.n=li.value;
+  const n=c.n;c.n+=c.step;
+  if(s.listStyleType==='none'||s.listStyleImage!=='none'&&s.listStyleImage)continue;
+  const text=format(s.listStyleType,n);
+  if(text===null){li.setAttribute('data-vice-nomarker',s.listStyleType);continue}
+  const outside=s.listStylePosition!=='inside';
+  if(outside&&(li.hasAttribute('data-field')||li.hasAttribute('data-loc'))){li.setAttribute('data-vice-nomarker','bound');continue}
+  // An outside marker is brought into the item's box (Unity keeps children inside their parent): the box grows to
+  // the left by the marker width and its padding grows as much, so text and marker stay where Chrome drew them.
+  // A visible box would show the growth, so a decorated item keeps no outside marker.
+  const decorated=parseFloat(s.borderLeftWidth)||parseFloat(s.borderTopWidth)||!/rgba\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor)||
+   s.backgroundImage!=='none'||s.boxShadow!=='none'||s.outlineStyle!=='none';
+  if(outside&&decorated){li.setAttribute('data-vice-nomarker','decorated');continue}
+  // Chrome's marker box is measured, not guessed: a zero-width probe at the start of the item moves by the marker
+  // width when the marker is inside the line. Outside, the box ends where the content starts.
+  const probe=document.createElement('span');
+  probe.style.cssText='all:unset!important;display:inline-block!important;width:0!important;height:0!important';
+  li.insertBefore(probe,li.firstChild);
+  const lines=Math.round(li.getBoundingClientRect().height/(parseFloat(s.lineHeight)||parseFloat(s.fontSize)*1.2));
+  const before=li.style.listStylePosition,type=li.style.listStyleType;
+  li.style.listStyleType='none';
+  const start=probe.getBoundingClientRect().left;
+  li.style.listStyleType=type;li.style.listStylePosition='inside';
+  const width=probe.getBoundingClientRect().left-start;
+  li.style.listStylePosition=before;
+  probe.remove();
+  if(!(width>0)){li.setAttribute('data-vice-nomarker','unmeasured');continue}
+  // An inside marker on an item of several lines indents the first line only; it stays a part of the text there.
+  const box=outside||lines<=1;
+  const m=getComputedStyle(li,'::marker');
+  const span=document.createElement('span');
+  span.setAttribute('data-vice-marker','');
+  span.textContent=box?text.replace(/ +$/,''):text;
+  span.style.cssText='white-space:pre;font:'+m.font+';color:'+m.color+';letter-spacing:normal;'+
+   (box?'position:absolute;width:'+width+'px;left:'+s.paddingLeft+';top:'+s.paddingTop+';line-height:'+s.lineHeight:'');
+  made.push([li,span,outside,box,width,s.position,parseFloat(s.marginLeft),parseFloat(s.paddingLeft)]);
+ }
+ // Insert after reading every style, so the counters and computed styles above saw the original list.
+ for(const [li,span,outside,box,width,position,margin,padding] of made){
+  li.style.listStyleType='none';
+  li.insertBefore(span,li.firstChild);
+  if(box){
+   if(position==='static')li.style.position='relative';
+   if(outside)li.style.marginLeft=(margin-width)+'px';
+   li.style.paddingLeft=(padding+width)+'px';
+  }
+ }
+}
+
 // Serialized into the same browser document as extract(), after component expansion.
 export function audit(){
  const issues=[], main=document.querySelector('main');
@@ -67,7 +235,7 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-fit widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-fit vice-layout vice-marker vice-nomarker vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
@@ -97,7 +265,7 @@ export function audit(){
   }
   if(el.hasAttribute('data-type')||el.children.length&&[...el.children].every(c=>c.tagName==='BR'))return;
   // Inline formatting (span, strong, em, br…) is one text block; its parts need no ids.
-  const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA'];
+  const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA','A','BDI','BDO','WBR'];
   const all=[...el.querySelectorAll('*')];
   if(all.length&&all.every(c=>INLINE.includes(c.tagName)&&!c.id&&getComputedStyle(c).display.startsWith('inline'))&&all.some(c=>c.tagName!=='BR')&&!/flex|grid/.test(css.display)&&el.textContent.trim())return;
   for(const child of el.children){

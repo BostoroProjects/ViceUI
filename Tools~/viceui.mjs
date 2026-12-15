@@ -1,4 +1,4 @@
-import {audit,autoIds} from './diagnostics.mjs';
+import {audit,autoIds,autoBehaviour,autoMarkers} from './diagnostics.mjs';
 import {launch,findBrowser,pngSize} from './chrome.mjs';
 import {parseMedia,constants,evaluate,flatten,regions,signature} from './media.mjs';
 import {pageText,resolveFonts} from './text.mjs';
@@ -187,10 +187,15 @@ function extract(paint,frozen,chunk,plan){
  const delays=new Map(buttons.map(b=>[b,parseFloat(getComputedStyle(b).transitionDelay)]));
  const curves=new Map(buttons.map(b=>[b,getComputedStyle(b).transitionTimingFunction.split(/,(?![^(]*\))/)[0]]));
  const durations=new Map(buttons.map(b=>[b,Math.max(...getComputedStyle(b).transitionDuration.split(',').map(v=>parseFloat(v)))]));
- for(const sheet of document.styleSheets)for(const rule of sheet.cssRules){
-  if(rule.selectorText&&/:(hover|focus|active|disabled)\b/.test(rule.selectorText))
-   rule.selectorText=rule.selectorText.replace(/:(hover|focus|active|disabled)\b/g,'[data-vice-state="$1"]');
- }
+ // State rules anywhere (also inside @media, @supports, @layer and nested rules) apply to the state copies below.
+ // :focus-visible is the keyboard and gamepad focus, the focus state of a game button.
+ (function states(list){
+  for(const rule of list){
+   if(rule.selectorText&&/:(hover|focus|focus-visible|active|disabled)(?![-\w])/.test(rule.selectorText))
+    rule.selectorText=rule.selectorText.replace(/:(hover|focus-visible|focus|active|disabled)(?![-\w])/g,(m,k)=>'[data-vice-state="'+(k==='focus-visible'?'focus':k)+'"]');
+   if(rule.cssRules)states(rule.cssRules);
+  }
+ })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
  const freeze=document.createElement('style');
  freeze.textContent='*{transition:none!important;animation:none!important}';
  document.head.append(freeze);
@@ -770,8 +775,20 @@ function extract(paint,frozen,chunk,plan){
    family:font?font.families[0]:s.fontFamily.split(',')[0].replace(/["']/g,''),spacing:parseFloat(s.letterSpacing)||0,wrap:s.whiteSpace!='nowrap'&&s.whiteSpace!=='pre',bold:+s.fontWeight>=600,align:typeStyle?typeStyle.align:s.textAlign,
    children};
  }
- if(adaptive&&(Math.abs(bounds.left)>.5||Math.abs(bounds.top)>.5||Math.abs(bounds.width-innerWidth)>.5||Math.abs(bounds.height-innerHeight)>.5))
-  throw Error(screen.id+': in data-fit="adaptive" main must fill the viewport, for example width:100vw;height:100vh');
+ if(adaptive&&(Math.abs(bounds.left)>.5||Math.abs(bounds.top)>.5||Math.abs(bounds.width-innerWidth)>.5||Math.abs(bounds.height-innerHeight)>.5)){
+  // Say what keeps main from the window edges: only main is exported, so a body margin or a short main would
+  // leave a part of the window that nothing in Unity covers.
+  const b=getComputedStyle(document.body),h=getComputedStyle(document.documentElement);
+  const why=[];
+  for(const [box,cs,name] of [[document.documentElement,h,'html'],[document.body,b,'body']])
+   for(const k of ['margin','padding'])if(['Top','Right','Bottom','Left'].some(side=>parseFloat(cs[k+side])))why.push(name+' has '+k+' '+cs[k]);
+  const ms=getComputedStyle(screen);
+  if(bounds.height<innerHeight-.5)why.push('main is '+Math.round(bounds.height)+' px tall in a '+innerHeight+' px window (add min-height:100vh)');
+  if(bounds.height>innerHeight+.5)why.push('main is '+Math.round(bounds.height)+' px tall in a '+innerHeight+' px window'+(ms.boxSizing==='content-box'&&(parseFloat(ms.paddingTop)||parseFloat(ms.paddingBottom)||parseFloat(ms.borderTopWidth))?
+   ' (padding and border add to min-height:100vh in content-box; use box-sizing:border-box)':' (its content is taller than the window: let an inner part scroll)'));
+  if(Math.abs(bounds.width-innerWidth)>.5&&!why.length)why.push('main is '+Math.round(bounds.width)+' px wide in a '+innerWidth+' px window');
+  throw Error(screen.id+': in data-fit="adaptive"'+(screen.hasAttribute('data-vice-fit')?' (chosen because main follows the window)':'')+' main must fill the viewport, for example width:100vw;height:100vh'+(why.length?': '+why.join('; '):''));
+ }
  const layout=walk(screen,bounds);
  // Fonts per language: rules such as :lang(ru) may pick other faces. Only the font chain,
  // letter-spacing and line-height are recorded; the text itself comes from localization.
@@ -871,7 +888,7 @@ try{
     a.pause();a.currentTime=a.effect.getTiming().duration*(${name==='Transforms'&&mid} && a instanceof CSSTransition ? 1 : ${mid?.5:0});
    }
   })</script>`:'';
-  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[],generated=[];try{generated=('+autoIds.toString()+')();if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,generated,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
+  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[],generated=[],recognized=null;try{('+autoMarkers.toString()+')();generated=('+autoIds.toString()+')();recognized=('+autoBehaviour.toString()+')();recognized.lists={markers:[...document.querySelectorAll("[data-vice-marker]")].map(m=>({id:m.parentElement.id,text:m.textContent})),unsupported:[...document.querySelectorAll("[data-vice-nomarker]")].map(li=>({id:li.id,style:li.getAttribute("data-vice-nomarker")}))};if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,generated,recognized,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
   const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
   const kickFonts='<script>for(const f of document.fonts)f.load().catch(()=>0)</script>';
   fs.writeFileSync(temp,html.replace('</body>',switchTheme+kickFonts+inject+'</body>'));
@@ -951,8 +968,16 @@ try{
   const dom=await run('layout',width,height);
   const data=dom.match(/VICE_START(%7B[^<]+?)VICE_END/);
   if(!data)throw Error('No layout returned from browser');
-  const {layout,error,issues,generated,theme}=JSON.parse(decodeURIComponent(data[1]));
+  const {layout,error,issues,generated,recognized,theme}=JSON.parse(decodeURIComponent(data[1]));
   if(generated&&!report.generated)report.generated=generated;
+  if(recognized&&!report.recognized){
+   report.recognized=recognized;
+   for(const r of recognized.static)warn('VUI061',r.id,'layout','Stays where Chrome put it: its items are not laid out again in Unity ('+r.why+'). Text or size changes at runtime will not move them');
+   for(const u of recognized.lists?.unsupported||[])warn('VUI062',u.id,'list-style-type',u.style==='bound'?
+    'The item is bound to game data (data-field or data-loc), so its outside marker is not added; Unity shows no marker. Put the bound text in a span inside the item':
+    u.style==='decorated'?'An outside marker beside a box with a background, border, shadow or outline is not added; Unity shows no marker. Use list-style-position:inside or your own ::before':
+    'The marker style '+u.style+' is not written as text; Unity shows no marker. Use disc, circle, square, decimal, decimal-leading-zero, alpha, roman or a string, or list-style:none with your own ::before');
+  }
   current.theme=theme||variant||null;
   for(const item of issues){
    const line=sourceLine(item.id);

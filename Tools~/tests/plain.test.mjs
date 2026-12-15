@@ -9,7 +9,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {launch} from '../chrome.mjs';
-import {autoIds} from '../diagnostics.mjs';
+import {autoIds,autoMarkers} from '../diagnostics.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const compiler=path.join(here,'..','viceui.mjs');
@@ -71,5 +71,34 @@ try{
  const w=rebuilt.issues.find(i=>i.code==='VUI060');
  assert.ok(w&&/main\.section\.article\.h2/.test(w.message)&&/new: main\.section\.article\.figure/.test(w.message),JSON.stringify(rebuilt.issues));
  assert.deepEqual(rebuilt.renamed.gone,['main.section.article.h2']);
- console.log('Plain HTML OK — generated ids stable across sizes and themes, adaptive by default, root and id diagnostics, rename warning');
+ // 5. Plain tags: list markers become text beside the items (and look as Chrome drew them), loose text next to
+ // boxes becomes its own node, unsupported marker styles are reported, tables keep merged cells.
+ const tags=compile(path.join(fixtures,'Tags.html'),'build');
+ assert.equal(tags.ok,true,JSON.stringify(tags.issues.filter(i=>i.severity==='error')));
+ assert.deepEqual(tags.recognized.lists.markers.map(m=>m.text),['•','•','3.','-','4.','•']);
+ assert.deepEqual(tags.recognized.lists.unsupported,[{id:'main.ul-3.li',style:'georgian'}]);
+ assert.ok(tags.issues.some(i=>i.code==='VUI062'&&i.id==='main.ul-3.li'));
+ const tree=JSON.parse(fs.readFileSync(path.join(work,'out','Tags.json'),'utf8'));
+ const find=(n,id)=>n.id===id?n:(n.children||[]).map(c=>find(c,id)).find(Boolean);
+ const li=find(tree,'main.ul.li');
+ assert.deepEqual(li.children.map(c=>c.text),['•','Один']);
+ assert.ok(li.children[0].x===0&&Math.abs(li.children[1].x-li.children[0].w)<.01,'text starts where the marker box ends');
+ assert.deepEqual(find(tree,'main.div').children.map(c=>c.id+':'+c.text),['main.div.span:Цена 12','buy:Купить']);
+ assert.equal(find(tree,'main.ol.li').children[2].id,'main.ol.li.ul');
+ const cells=find(tree,'main.table.tbody.tr-2').children;
+ assert.equal(cells.length,1);assert.equal(Math.round(cells[0].w),Math.round(find(tree,'main.table.tbody.tr').w));
+ assert.equal(find(tree,'main.pre').text,'let x = 1;\nx += 2;');
+ // The page itself looks the same after markers and wrappers are made (same pixels within a marker's edge).
+ {
+  const {decode}=await import('../png.mjs');
+  const b=await launch();
+  try{
+   const url=pathToFileURL(path.join(fixtures,'Tags.html')).href;
+   const shot=async mod=>{const p=await b.open(url,{width:1920,height:1080});if(mod)await p.evaluate('('+autoMarkers+')();('+autoIds+')();0');await p.advance(100);const png=decode(await p.screenshot());await p.close();return png};
+   const x=await shot(false),y=await shot(true);
+   let changed=0;for(let i=0;i<x.data.length;i+=4)if([0,1,2].some(k=>Math.abs(x.data[i+k]-y.data[i+k])>24))changed++;
+   assert.ok(changed<400,'markers drawn as Chrome draws them ('+changed+' pixels differ)');
+  }finally{await b.close()}
+ }
+ console.log('Plain HTML OK — generated ids stable across sizes and themes, adaptive by default, root and id diagnostics, rename warning, lists with markers, mixed text, tables');
 }finally{fs.rmSync(work,{recursive:true,force:true})}

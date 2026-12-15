@@ -21,7 +21,7 @@ export async function launch(browser=findBrowser()){
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'viceui-chrome-'));
  const proc=spawn(browser,['--headless','--no-first-run','--no-default-browser-check','--disable-extensions',
   '--disable-component-update','--disable-background-networking','--disable-sync','--disable-default-apps',
-  '--hide-scrollbars','--mute-audio','--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],
+  '--hide-scrollbars','--mute-audio','--remote-debugging-pipe','--allow-file-access-from-files','--user-data-dir='+profile,'about:blank'],
   {stdio:['ignore','ignore','pipe','pipe','pipe'],windowsHide:true});
  let stderr='',buffer='',nextId=1,closed=false;
  const pending=new Map(),listeners=new Set();

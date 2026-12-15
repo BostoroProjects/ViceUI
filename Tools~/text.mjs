@@ -181,7 +181,7 @@ export function pageText(){
  }
  // Inline formatting inside one text block: span, strong, b, em, i, u, s, small, sub, sup and
  // br. The block becomes one TMP label; each styled stretch is a run.
- const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA'];
+ const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA','A','BDI','BDO','WBR'];
  function rich(el){
   // Parts with an id are separate nodes, and children of flex or grid containers are items.
   const all=[...el.querySelectorAll('*')];
