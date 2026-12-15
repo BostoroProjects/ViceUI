@@ -29,6 +29,8 @@ namespace ViceEmporium.ViceUI
             public float x,y,w,h,gapX,gapY,cellW,cellH;
             public bool pinned;
             public float ax,ay,bx,by;
+            // position:fixed below main: the box is pinned against the screen (ViceFixed), not its parent.
+            public bool screen;
             public void Place(RectTransform r)
             {
                 if(pinned)

@@ -321,6 +321,7 @@ function extract(paint,frozen,chunk,plan){
   return el.matches('img,svg,canvas,video')||cs.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||cs.backgroundImage!=='none'||
    cs.borderImageSource!=='none'||[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())};
  for(const c of screen.querySelectorAll('button,input,select,textarea')){
+  if(c.closest('[data-vice-invisible]'))continue;
   const q=c.getBoundingClientRect();
   const cs=getComputedStyle(c);
   if(!q.width||!q.height||cs.pointerEvents==='none'||cs.visibility!=='visible')continue;
@@ -330,7 +331,7 @@ function extract(paint,frozen,chunk,plan){
    let hit=document.elementFromPoint(x,y);
    if(!hit||hit===c||c.contains(hit)||hit.contains(c))continue;
    while(hit&&hit!==screen&&!hit.id)hit=hit.parentElement;
-   if(!hit||hit===screen||!screen.contains(hit))continue;
+   if(!hit||hit===screen||!screen.contains(hit)||hit.closest('[data-vice-invisible]'))continue;
    // A box that draws nothing (a transparent page or area laid over the controls) keeps letting the clicks through,
    // as Unity always did; VUI069 says that the browser would stop them.
    if(draws(hit))blockers.add(hit);else if(!passes.has(hit))passes.set(hit,c.id);
@@ -338,7 +339,7 @@ function extract(paint,frozen,chunk,plan){
  }
  for(const el of screen.querySelectorAll('*')){
   const cs=getComputedStyle(el);
-  if(['absolute','fixed'].includes(cs.position)&&Number(cs.zIndex)>0&&cs.pointerEvents!=='none'&&!el.closest('button'))blockers.add(el);
+  if(['absolute','fixed'].includes(cs.position)&&Number(cs.zIndex)>0&&cs.pointerEvents!=='none'&&!el.closest('button')&&!el.closest('[data-vice-invisible]'))blockers.add(el);
  }
  function walk(el,parent,scroll=false,clipped=false){
   const r=el.getBoundingClientRect(), s=getComputedStyle(el), id=el.id;
@@ -378,10 +379,10 @@ function extract(paint,frozen,chunk,plan){
    const table=el.hasAttribute('data-vice-table');
    const grid=s.display==='grid',block=el.hasAttribute('data-vice-block')||table;
    const reverse=!grid&&!block&&s.flexDirection.endsWith('-reverse');
-   if(!grid&&!block&&(s.display!=='flex'||!['row','column','row-reverse','column-reverse'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&['wrap','wrap-reverse'].includes(s.flexWrap)))))
-    fail('data-layout supports grid, flex row with optional wrap, nowrap column and nowrap row-reverse or column-reverse');
+   if(!grid&&!block&&(s.display!=='flex'||!['row','column','row-reverse','column-reverse'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(['row','column'].includes(s.flexDirection)&&['wrap','wrap-reverse'].includes(s.flexWrap)))))
+    fail('data-layout supports grid, flex row or column with optional wrap and nowrap row-reverse or column-reverse');
    if(!block&&!['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly'].includes(flowless(s.justifyContent))||
-      !['normal','start','end','flex-start','flex-end','center','stretch'].includes(flowless(s.alignItems)))
+      !['normal','start','end','flex-start','flex-end','center','stretch',...(s.flexDirection==='row'&&s.flexWrap==='nowrap'?['baseline']:[])].includes(flowless(s.alignItems)))
     fail('unsupported alignment: justify-content '+s.justifyContent+', align-items '+s.alignItems);
    const inset=side=>px(s['padding'+side])+px(s['border'+side+'Width']);
    if(table){
@@ -414,14 +415,19 @@ function extract(paint,frozen,chunk,plan){
       fail('unsupported grid track '+x+' in '+k);})};
     const sizes=v=>v==='none'?[]:v.split(/\s+/).map(px);
     const cols=sizes(s.gridTemplateColumns),rowsUsed=sizes(s.gridTemplateRows);
-    const colKinds=kinds('grid-template-columns'),rowKinds=kinds('grid-template-rows');
+    // repeat(auto-fill|auto-fit, …) columns: as many as fit, counted again at runtime (layoutRule.track).
+    const autoRepeat=typed('grid-template-columns').match(/^repeat\((auto-fill|auto-fit),\s*(?:minmax\(([\d.]+)px,\s*1fr\)|([\d.]+)px)\)$/);
+    const colKinds=autoRepeat?[]:kinds('grid-template-columns'),rowKinds=kinds('grid-template-rows');
     const autoRow=typed('grid-auto-rows'),autoCol=typed('grid-auto-columns');
     // Auto columns keep the width Chrome gave them; implicit rows follow grid-auto-rows (px or auto).
-    const tracks=cols.map((w,i)=>i<colKinds.length?(colKinds[i]===0?w:colKinds[i]):(autoCol.endsWith('px')?px(autoCol):w));
+    const tracks=autoRepeat?[]:cols.map((w,i)=>i<colKinds.length?(colKinds[i]===0?w:colKinds[i]):(autoCol.endsWith('px')?px(autoCol):w));
     const rowTracks=rowsUsed.map((h,i)=>i<rowKinds.length?rowKinds[i]:(autoRow.endsWith('px')?px(autoRow):0));
     if(!['normal','start','stretch','flex-start'].includes(s.justifyContent)||!['normal','start','stretch','flex-start'].includes(s.alignContent))
      fail('a placed grid needs justify-content and align-content at the start');
-    Object.assign(layoutRule,{placed:true,columns:cols.length,tracks,rowTracks,rowHeight:autoRow.endsWith('px')?px(autoRow):0});
+    Object.assign(layoutRule,{placed:true,columns:cols.length,tracks,rowTracks,rowHeight:autoRow.endsWith('px')?px(autoRow):0,
+     dense:s.gridAutoFlow.includes('dense')||undefined,columnFlow:s.gridAutoFlow.startsWith('column')||undefined,
+     ...(autoRepeat?{columns:0,track:+(autoRepeat[2]||autoRepeat[3]),fraction:!!autoRepeat[2],fit:autoRepeat[1]==='auto-fit'}:{})});
+    if(autoRepeat&&s.gridAutoFlow.startsWith('column'))fail('repeat(auto-fill) with column flow is not exported');
     // Cell edges as Chrome laid them out, for the items to find their cells.
     const x0=r.left+inset('Left'),y0=r.top+inset('Top');
     const colEdges=[x0],rowEdgesPx=[y0];
@@ -459,9 +465,13 @@ function extract(paint,frozen,chunk,plan){
    s.transform!=='none'||s.filter!=='none'||s.isolation==='isolate'||s.mixBlendMode!=='normal';
   const placed=adaptive&&el!==screen&&['absolute','fixed'].includes(s.position);
   if(placed&&!owner&&tracks.has(el))fail('an absolutely positioned element with keyframes needs a static wrapper in data-fit="adaptive"');
-  if(placed&&s.position==='fixed'&&el.parentElement!==screen)fail('position:fixed is exported only for direct children of main');
+  // position:fixed deeper in the page is placed against the screen (main fills the viewport) unless an ancestor with a
+  // transform, filter or contain makes itself the containing block.
+  const fixedDeep=placed&&s.position==='fixed'&&el.parentElement!==screen;
+  if(fixedDeep)for(let a=el.parentElement;a&&a!==screen;a=a.parentElement){const as=getComputedStyle(a);
+   if(as.transform!=='none'||as.filter!=='none'||as.perspective!=='none'||/paint|layout|strict|content/.test(as.contain))fail('position:fixed inside '+(a.id||a.localName)+', whose transform, filter or contain makes it the containing block: use position:absolute there');}
   // main fills the viewport, so the initial containing block is main itself.
-  const containing=el.offsetParent===el.parentElement||(el.parentElement===screen&&(el.offsetParent===null||el.offsetParent===document.body));
+  const containing=fixedDeep||el.offsetParent===el.parentElement||(el.parentElement===screen&&(el.offsetParent===null||el.offsetParent===document.body));
   if(placed&&!containing)fail('absolute positioning must be relative to the parent element: add position:relative to the parent');
   if((owner&&s.position==='absolute')||placed){
    if(!placed&&(el.offsetParent!==el.parentElement||tracks.has(el)))fail('absolute child needs a positioned data-layout parent and no keyframes');
@@ -485,8 +495,9 @@ function extract(paint,frozen,chunk,plan){
     return [start,end];
    }
    const [ax,bx]=anchors('left','right','width'),[ay,by]=anchors('top','bottom','height');
-   pin={pinned:true,ax,bx,ay,by,x:r.left-parent.left-ax*parent.width,y:r.top-parent.top-ay*parent.height,
-    w:r.width-(bx-ax)*parent.width,h:r.height-(by-ay)*parent.height};
+   const cb=fixedDeep?bounds:parent;
+   pin={pinned:true,ax,bx,ay,by,x:r.left-cb.left-ax*cb.width,y:r.top-cb.top-ay*cb.height,
+    w:r.width-(bx-ax)*cb.width,h:r.height-(by-ay)*cb.height,screen:fixedDeep||undefined};
   }else if(owner){
    if(tracks.has(el)||!['static','relative','sticky'].includes(s.position))
     fail('data-layout children require normal flow or absolute positioning, without animation');
@@ -523,7 +534,9 @@ function extract(paint,frozen,chunk,plan){
     // Its own width and height (px) keep it at the start of the cell; auto stretches it over the cell.
     const len=(dim,measured)=>{const v=typed(dim),mn=typed('min-'+dim),mx=typed('max-'+dim),own=/^[\d.]+px$/.test(v);
      return {size:own?px(v):measured,percent:false,auto:!own,min:/px$/.test(mn)?px(mn):0,max:/px$/.test(mx)?px(mx):1e7,before:0,after:0,autoBefore:false,autoAfter:false,offset:0}};
-    itemRule={span:c1-c0,area:[c0,c1-c0,r0,r1-r0],align:'auto',x:len('width',r.width),y:len('height',r.height),grow:0,shrink:0};
+    // Lines the CSS gives (a number, a line or area name); auto and span N come from auto-placement.
+    const given=v=>v!=='auto'&&!/^span\b/.test(v);
+    itemRule={span:c1-c0,area:[c0,c1-c0,r0,r1-r0],definite:(given(s.gridColumnStart)?1:0)|(given(s.gridRowStart)?2:0),align:'auto',x:len('width',r.width),y:len('height',r.height),grow:0,shrink:0};
    }else if(p.display==='grid'){
     const span=s.gridColumn.match(/^span (\d+)(?: \/ auto)?$/);
     if((s.gridColumn!=='auto'&&!span)||s.gridRow!=='auto'||[s.marginLeft,s.marginRight,s.marginTop,s.marginBottom].some(px))
@@ -535,18 +548,28 @@ function extract(paint,frozen,chunk,plan){
     function axis(dim,lo,hi,measured,main){
      let v=typed(dim);
      if(main&&s.flexBasis!=='auto')v=s.flexBasis;
-     const min=typed('min-'+dim),max=typed('max-'+dim);
+     let min=typed('min-'+dim),max=typed('max-'+dim);
+     // min-content, max-content and fit-content size the box by its content (never stretched); lengths that follow
+     // the window or the parent (vw, calc(), clamp()…) are stored as Chrome's number and carried as expressions.
+     const content={'min-content':'min','max-content':'max','fit-content':'fit'}[v]||'';
+     const computedLength=k=>{const c=getComputedStyle(el)[k.replace(/-(\w)/g,(_,l)=>l.toUpperCase())];return c==='none'?'none':c==='auto'?'auto':c};
+     const fluid=x=>/(vw|vh|vmin|vmax|calc\(|min\(|max\(|clamp\(|r?em\b)/.test(x);
+     if(fluid(min)||/content$/.test(min))min=computedLength('min-'+dim);
+     if(fluid(max)||/content$/.test(max))max=computedLength('max-'+dim);
+     if(fluid(v))v=measured+'px';
+     if(content)v='auto';
      if(!/^(auto|[\d.]+(px|%))$/.test(v)||!(min==='auto'||min.endsWith('px'))||!(max==='none'||max.endsWith('px')))
-      fail('expected auto, px or % sizes and px limits on '+dim);
+      fail('expected auto, px, %, vw/vh, calc()/min()/max()/clamp() or *-content sizes and limits on '+dim+': '+v+' / '+min+' / '+max);
      const percent=v.endsWith('%');
      // margin:auto takes the free space of the line at runtime (getComputedStyle reports the used length,
      // the typed OM keeps the keyword). Only along the main axis, as in flexbox.
      const autoBefore=main&&typed('margin-'+lo.toLowerCase())==='auto',autoAfter=main&&typed('margin-'+hi.toLowerCase())==='auto';
      return {size:v==='auto'?measured:px(v)/(percent?100:1),percent,auto:v==='auto',
       min:px(min),max:max==='none'?1e7:px(max),before:autoBefore?0:px(s['margin'+lo]),after:autoAfter?0:px(s['margin'+hi]),
-      autoBefore,autoAfter,offset:s.position==='relative'?px(s[lo.toLowerCase()]):0};
+      autoBefore,autoAfter,offset:s.position==='relative'?px(s[lo.toLowerCase()]):0,content:content||undefined,
+      ratio:dim==='height'&&v==='auto'&&s.aspectRatio!=='auto'?(()=>{const m=s.aspectRatio.match(/([\d.]+)\s*\/\s*([\d.]+)|^(?:auto\s+)?([\d.]+)$/);return m?(m[3]?+m[3]:+m[1]/+m[2]):undefined})():undefined};
     }
-    if(!['auto','normal','stretch','center','start','end','flex-start','flex-end'].includes(flowless(s.alignSelf)))fail('unsupported align-self');
+    if(!['auto','normal','stretch','center','start','end','flex-start','flex-end','baseline'].includes(flowless(s.alignSelf)))fail('unsupported align-self');
     const block=el.parentElement.hasAttribute('data-vice-block');
     if(block){
      // Block flow as a column whose neighbouring margins collapse at runtime (layoutRule.collapse): items keep their
@@ -585,6 +608,12 @@ function extract(paint,frozen,chunk,plan){
     }else
     itemRule={align:flowless(s.alignSelf),x:axis('width','Left','Right',r.width,p.flexDirection.startsWith('row')),
      y:axis('height','Top','Bottom',r.height,p.flexDirection.startsWith('column')),grow:+s.flexGrow,shrink:+s.flexShrink,cssOrder:+s.order||undefined};
+    // Baseline alignment in a row: the item keeps its offset from the line top that Chrome gave it.
+    if(itemRule&&(itemRule.align==='baseline'||itemRule.align==='auto'&&flowless(p.alignItems)==='baseline')){
+     if(!(p.flexDirection==='row'&&p.flexWrap==='nowrap'))fail('baseline alignment is exported for flex rows without wrapping');
+     const pr=el.parentElement.getBoundingClientRect();
+     itemRule.y.drop=r.top-px(s.marginTop)-(pr.top+px(p.borderTopWidth)+px(p.paddingTop));
+    }
    }
   }
   // A live container with height:auto takes the height of its content, as in the browser.
@@ -953,6 +982,7 @@ function extract(paint,frozen,chunk,plan){
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
   const node={id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,
+   invisible:el.hasAttribute('data-vice-invisible')||undefined,
    block:blockers.has(el)&&!['BUTTON','INPUT','SELECT','TEXTAREA'].includes(el.tagName)||undefined,inert:s.pointerEvents==='none'&&['BUTTON','INPUT','SELECT','TEXTAREA'].includes(el.tagName)||undefined,
    scrollSize:scroller?[el.scrollWidth,el.scrollHeight]:undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
@@ -1225,7 +1255,7 @@ try{
    if(!await page.evaluate('!!window.viceReady',false))throw Error('cascade page not prepared');
    await page.send('DOM.enable');await page.send('CSS.enable');
    const {root}=await page.send('DOM.getDocument',{depth:-1});
-   const PROPS={container:['padding-left','padding-right','padding-top','padding-bottom','column-gap','row-gap'],item:['margin-left','margin-right','margin-top','margin-bottom']};
+   const PROPS={container:['padding-left','padding-right','padding-top','padding-bottom','column-gap','row-gap'],item:['margin-left','margin-right','margin-top','margin-bottom','width','height','min-width','max-width','min-height','max-height']};
    for(const t of targets){
     const id=t.node.id;
     const {nodeId}=await page.send('DOM.querySelector',{nodeId:root.nodeId,selector:'[id="'+id.replace(/"/g,'\\"')+'"]'});
@@ -1249,20 +1279,28 @@ try{
      'return {em:px(s.fontSize),rem:px(getComputedStyle(document.documentElement).fontSize),vars,'+
      'computed:'+JSON.stringify(props)+'.map(k=>px(s.getPropertyValue(k))),border:["Left","Right","Top","Bottom"].map(k=>px(s["border"+k+"Width"])),'+
      'parent:el===document.querySelector("main")?innerWidth:pr.width-px(ps.paddingLeft)-px(ps.paddingRight)-px(ps.borderLeftWidth)-px(ps.borderRightWidth),'+
-     'content:[r.width-px(s.paddingLeft)-px(s.paddingRight)-px(s.borderLeftWidth)-px(s.borderRightWidth),r.height-px(s.paddingTop)-px(s.paddingBottom)-px(s.borderTopWidth)-px(s.borderBottomWidth)]}})()');
+     'content:[r.width-px(s.paddingLeft)-px(s.paddingRight)-px(s.borderLeftWidth)-px(s.borderRightWidth),r.height-px(s.paddingTop)-px(s.paddingBottom)-px(s.borderTopWidth)-px(s.borderBottomWidth)],'+
+     'parentHeight:pr.height-px(ps.paddingTop)-px(ps.paddingBottom)-px(ps.borderTopWidth)-px(ps.borderBottomWidth),'+
+     'extra:s.boxSizing==="content-box"?[px(s.paddingLeft)+px(s.paddingRight)+px(s.borderLeftWidth)+px(s.borderRightWidth),px(s.paddingTop)+px(s.paddingBottom)+px(s.borderTopWidth)+px(s.borderBottomWidth)]:[0,0]}})()');
     const exprs=props.map((prop,k)=>{
      const v=values[k];
      if(!v)return '';
      const n=cssNormalize(v,ctx);
      if(!n.expr)return '';
      // The percentage base: the containing block's width for paddings and margins, the own content box for gaps.
-     const percent=t.kind==='container'&&k===4?ctx.content[0]:t.kind==='container'&&k===5?ctx.content[1]:ctx.parent;
+     // Plain percentages of a size are stored as shares already; content keywords size by content.
+     if(t.kind==='item'&&k>=4&&/content|^auto$|^none$|^[\d.]+%$/.test(v.trim()))return '';
+     // Heights take a percentage of the parent's content height; the other values of its width.
+     const vertical=t.kind==='item'&&(k===5||k===8||k===9);
+     const percent=t.kind==='container'&&k===4?ctx.content[0]:t.kind==='container'&&k===5?ctx.content[1]:vertical?ctx.parentHeight:ctx.parent;
      let got;try{got=cssEvaluate(n.expr,{vw:width,vh:height,percent})}catch{return ''}
-     if(Math.abs(got-ctx.computed[k])>.01){
+     if(Math.abs(got-ctx.computed[k])>(t.kind==="item"&&k>=4?.02:.01)){
       warn('VUI065',id,prop,'"'+v+'" gives '+(+got.toFixed(2))+' px here, Chrome uses '+(+ctx.computed[k].toFixed(2))+' px: kept as a number for this profile');
       return '';
      }
-     // Paddings are stored with the border, as layoutRule.left and the others are.
+     // Paddings are stored with the border, as layoutRule.left and the others are; sizes of a content-box item with its
+     // padding and border, as the item's box is.
+     if(t.kind==='item'&&k>=4){const add=ctx.extra[vertical?1:0];return add?'calc('+n.expr+' + '+add+'px)':n.expr}
      return t.kind==='container'&&k<4&&ctx.border[k]?'calc('+n.expr+' + '+ctx.border[k]+'px)':n.expr;
     });
     if(!exprs.some(Boolean))continue;
@@ -1270,6 +1308,7 @@ try{
     else{
      // In block flow the first and last items keep the space Chrome measured to the parent's edge.
      if(t.block){if(t.first)exprs[2]='';if(t.last)exprs[3]=''}
+     if(exprs.slice(4).every(e=>!e))exprs.length=4;
      if(exprs.some(Boolean))t.node.itemRule.exprs=exprs;
     }
    }
@@ -1397,8 +1436,8 @@ try{
        if(c.itemRule.block&&ax==='y'&&f!=='size')return false;
        // A flexible item (grow or shrink) along the main axis takes a share of the line: its size follows by design.
        if(f==='size'&&(c.itemRule.grow||c.itemRule.shrink)&&ax===(a.layoutRule.mode==='column'?'y':'x'))return false;
-       const expr=fi<2?c.itemRule.exprs?.[ai*2+fi]:'';
-       if(expr)return !carried(expr,d.itemRule[ax]?.[f]||0,inner);
+       const expr=fi<2?c.itemRule.exprs?.[ai*2+fi]:c.itemRule.exprs?.[4+ai]||'';
+       if(expr)return !carried(expr,d.itemRule[ax]?.[f]||0,ai===1&&fi===2?b.h-(b.layoutRule.top||0)-(b.layoutRule.bottom||0):inner);
        return !c.itemRule[ax]?.auto||f!=='size'?Math.abs((c.itemRule[ax]?.[f]||0)-(d.itemRule[ax]?.[f]||0))>.5:false;
       })));
      if(moved.length||items.length){

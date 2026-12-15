@@ -196,6 +196,18 @@ namespace ViceEmporium.ViceUI
             return label.GetPreferredValues(1e6f,1e6f).x-Mathf.Max(0,m.x)-Mathf.Max(0,m.z)+m.x+m.z;
         }
 
+        // CSS min-content: the widest unbreakable piece of the text (its longest word) plus padding and border.
+        public float MinContentWidth()
+        {
+            if(!label) return 0;
+            var m=label.margin;
+            float widest=0;
+            foreach(var word in (label.text??"").Split(new[]{' ','\n','\t','\u200B'},System.StringSplitOptions.RemoveEmptyEntries))
+                widest=Mathf.Max(widest,label.GetPreferredValues(word,1e6f,1e6f).x);
+            // TMP adds only positive margins to its preferred size.
+            return widest-Mathf.Max(0,m.x)-Mathf.Max(0,m.z)+m.x+m.z;
+        }
+
         public float PreferredHeight(float width)
         {
             var face=CurrentFace;

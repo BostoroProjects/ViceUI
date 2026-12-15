@@ -70,6 +70,8 @@ namespace ViceEmporium.ViceUI.Editor
             // Chrome hits this box over a control (a label, a dialog) or it is an overlay above the page: it takes the
             // clicks in Unity too. inert: a control with pointer-events:none lets them through.
             public bool block,inert;
+            // visibility:hidden: keeps its place in the layout, drawn with no alpha and no input (CanvasGroup).
+            public bool invisible;
             // Format 2 (0.4.13-preview.2): window fit, profiles from @media and per-profile values.
             public int format;
             public string fit;
@@ -254,12 +256,22 @@ namespace ViceEmporium.ViceUI.Editor
                 r.pivot=Vector2.one*.5f;
                 r.anchoredPosition+=new Vector2(n.w/2,-n.h/2);
             }
-            if(n.pin.pinned) n.pin.Place(layoutSlot);
+            if(n.pin.pinned && n.pin.screen)
+            {
+                var boxes=n.boxes?.Length>0?n.boxes:new[]{n.pin};
+                layoutSlot.gameObject.AddComponent<ViceFixed>().boxes=boxes;
+            }
+            else if(n.pin.pinned) n.pin.Place(layoutSlot);
             CanvasGroup opacity=null;
             if (n.alpha<1 || interactive || animated)
             {
                 opacity=r.gameObject.AddComponent<CanvasGroup>();
                 opacity.alpha=n.alpha;
+            }
+            if (n.invisible)
+            {
+                if(!r.TryGetComponent<CanvasGroup>(out var hidden)) hidden=r.gameObject.AddComponent<CanvasGroup>();
+                hidden.alpha=0;hidden.interactable=false;hidden.blocksRaycasts=false;
             }
             if (animated) r.gameObject.AddComponent<ViceMotion>().Configure(n.track,opacity);
             if (n.clip) r.gameObject.AddComponent<RectMask2D>();
@@ -505,7 +517,7 @@ namespace ViceEmporium.ViceUI.Editor
                 Check(node.inks,"inks",node.id); Check(node.bgs,"bgs",node.id); Check(node.alphas,"alphas",node.id); Check(node.profileTiles,"profileTiles",node.id);
                 var binding=new ViceResponsive.Binding { rect=(RectTransform)slot };
                 bool used=false;
-                if(node.boxes?.Length>1)
+                if(node.boxes?.Length>1 && !node.pin.screen)
                 {
                     binding.boxes=node.boxes;
                     binding.grid=child.GetComponent<GridLayoutGroup>();
@@ -544,9 +556,9 @@ namespace ViceEmporium.ViceUI.Editor
                     binding.fills=node.bgs;
                     used=true;
                 }
-                if(node.alphas?.Length>0)
+                if(node.alphas?.Length>0 && !node.invisible)
                 {
-                    var group=child.GetComponent<CanvasGroup>()??child.gameObject.AddComponent<CanvasGroup>();
+                    if(!child.TryGetComponent<CanvasGroup>(out var group)) group=child.gameObject.AddComponent<CanvasGroup>();
                     binding.alphas=node.alphas;
                     binding.group=group;
                     used=true;

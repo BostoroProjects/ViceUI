@@ -86,6 +86,17 @@ export function autoBehaviour(){
  const result={states:[],layouts:[],blocks:[],tables:[],static:[],clips:[],scrolls:[],unclipped:[]};
  const main=document.querySelector('main');
  if(!main||document.querySelectorAll('main').length!==1)return result;
+ // visibility:hidden keeps the box's place but draws nothing: the box is exported drawn (to capture its look) and
+ // marked data-vice-invisible, Unity hides it with a CanvasGroup. A box made visible inside a hidden one is marked
+ // data-vice-revealed (Unity cannot show it while its group is hidden).
+ const seen=new Map([main,...main.querySelectorAll('*')].map(e=>[e,getComputedStyle(e).visibility]));
+ for(const el of main.querySelectorAll('*')){
+  if(el.closest('[data-hidden]'))continue;
+  const v=seen.get(el),pv=seen.get(el.parentElement);
+  if(v==='hidden'&&pv!=='hidden')el.setAttribute('data-vice-invisible','');
+  else if(v==='visible'&&pv==='hidden')el.setAttribute('data-vice-revealed','');
+ }
+ for(const el of main.querySelectorAll('[data-vice-invisible]'))el.style.setProperty('visibility','visible','important');
  if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
  const STATE=/:(hover|focus|focus-visible|active|disabled)(?![-\w])/g;
  // A grid whose items are not simply flowed row by row (areas, explicit rows, lines, spans across rows, dense or
@@ -132,8 +143,9 @@ export function autoBehaviour(){
    if(c.getAnimations().length){why=c.localName+' is animated';break}
   }
   if(why){if(flowKids.length>1){result.static.push({id:el.id,why});el.setAttribute('data-vice-static',why)}continue}
-  // Out-of-flow children need their containing block as parent: a positioned block, or main for position:fixed.
-  if(kids.some(c=>{const p=getComputedStyle(c).position;return p==='absolute'||p==='fixed'&&el!==main})&&s.position==='static')continue;
+  // Absolutely positioned children need their containing block as parent (a positioned block); fixed ones are placed
+  // against the screen wherever they are.
+  if(kids.some(c=>getComputedStyle(c).position==='absolute')&&s.position==='static')continue;
   el.setAttribute('data-layout','');el.setAttribute('data-vice-block','');result.blocks.push(el.id);
  }
  // Tables: the table, its row groups and its rows are live (data-vice-table). Rows stack with the spacing Chrome
@@ -162,9 +174,9 @@ export function autoBehaviour(){
   let why='';
   const grid=s.display.endsWith('grid');
   if(s.display.startsWith('inline'))why='inline-'+(grid?'grid':'flex')+' container';
-  else if(!grid&&!(s.flexDirection==='row'&&['nowrap','wrap','wrap-reverse'].includes(s.flexWrap)||['column','row-reverse','column-reverse'].includes(s.flexDirection)&&s.flexWrap==='nowrap'))why='flex-direction '+s.flexDirection+' with flex-wrap '+s.flexWrap;
+  else if(!grid&&!(['row','column'].includes(s.flexDirection)&&['nowrap','wrap','wrap-reverse'].includes(s.flexWrap)||['column','row-reverse','column-reverse'].includes(s.flexDirection)&&s.flexWrap==='nowrap'))why='flex-direction '+s.flexDirection+' with flex-wrap '+s.flexWrap;
   else if(!ok(s.justifyContent,['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly']))why='justify-content '+s.justifyContent;
-  else if(!ok(s.alignItems,['normal','start','end','flex-start','flex-end','center','stretch']))why='align-items '+s.alignItems;
+  else if(!ok(s.alignItems,['normal','start','end','flex-start','flex-end','center','stretch',...(s.flexDirection==='row'&&s.flexWrap==='nowrap'?['baseline']:[])]))why='align-items '+s.alignItems;
   else if(el.hasAttribute('data-bleed'))why='data-bleed';
   else if(grid&&placedGrid(el)){
    // A placed grid: areas, lines, row spans, dense or column flow. Chrome resolves the places; Unity keeps them and
@@ -172,11 +184,12 @@ export function autoBehaviour(){
    const tracks=k=>{const v=el.computedStyleMap().get(k)?.toString()||'none';if(v==='none')return true;
     let t=v.replace(/\[[^\]]*\]/g,' '),prev;do{prev=t;t=t.replace(/repeat\(\d+,([^()]*(\([^()]*\)[^()]*)*)\)/g,' $1 ')}while(t!==prev);
     return (t.match(/minmax\([^)]*\)|\S+/g)||[]).every(x=>/^([\d.]+(px|fr)|auto|min-content|max-content|minmax\(\s*([\d.]+px|auto|0)\s*,\s*[\d.]+(px|fr)\s*\))$/.test(x))};
-   if(!tracks('grid-template-columns'))why='grid-template-columns '+s.gridTemplateColumns;
+   const autoRepeat=/^repeat\((auto-fill|auto-fit),\s*(minmax\([\d.]+px,\s*1fr\)|[\d.]+px)\)$/.test(el.computedStyleMap().get('grid-template-columns')?.toString()||'');
+   if(!autoRepeat&&!tracks('grid-template-columns'))why='grid-template-columns '+s.gridTemplateColumns;
    else if(!tracks('grid-template-rows'))why='grid-template-rows '+el.computedStyleMap().get('grid-template-rows');
    else if(!/^([\d.]+px|auto)$/.test(el.computedStyleMap().get('grid-auto-rows')?.toString()||''))why='grid-auto-rows '+s.gridAutoRows+' (use px or auto)';
    else if(!['normal','start','stretch','flex-start'].includes(s.justifyContent)||!['normal','start','stretch','flex-start'].includes(s.alignContent))why='justify-content '+s.justifyContent+' / align-content '+s.alignContent;
-   else if(el.querySelector(':scope > [data-row]'))why='a data-list in a placed grid';
+   else if(el.querySelector(':scope > [data-row]')&&(s.gridAutoFlow.startsWith('column')||[...el.querySelectorAll(':scope > [data-row]')].some(r=>{const rs=getComputedStyle(r);return !/^(auto|span \d+)$/.test(rs.gridColumnStart)||!/^(auto|span \d+)$/.test(rs.gridRowStart)})))why='a data-list whose rows are placed by line or flow by column';
   }
   else if(grid){
    const spec=el.computedStyleMap().get('grid-template-columns')?.toString()||'';
@@ -235,6 +248,22 @@ export function autoBehaviour(){
 export function autoMarkers(){
  const main=document.querySelector('main');
  if(!main)return;
+ // display:contents makes no box: its children belong to its parent's layout. The element is taken out of the tree
+ // (its children move up, keeping the inherited text styles they had), so every later step sees the boxes Chrome
+ // laid out. A child whose box moves by that is marked data-vice-contents (VUI070: a selector depended on the parent).
+ for(const el of [...main.querySelectorAll('*')].filter(e=>getComputedStyle(e).display==='contents').reverse()){
+  if(el.matches('button,input,select,textarea,[data-list],[data-row],[data-field],[data-loc],[data-states]'))continue;
+  const INHERITED=['color','font-family','font-size','font-style','font-weight','font-stretch','line-height','letter-spacing','word-spacing','text-align','text-transform','white-space','visibility','direction','-webkit-text-fill-color'];
+  const kids=[...el.childNodes].map(n=>{
+   if(n.nodeType===3&&n.textContent.trim()){const span=document.createElement('span');n.replaceWith(span);span.append(n);return span}
+   return n;
+  });
+  const before=new Map(),styles=new Map();
+  for(const k of kids)if(k.nodeType===1){before.set(k,k.getBoundingClientRect());const cs=getComputedStyle(k);styles.set(k,INHERITED.map(p=>[p,cs.getPropertyValue(p)]))}
+  el.replaceWith(...kids);
+  for(const [k,list] of styles)for(const [p,v] of list)if(getComputedStyle(k).getPropertyValue(p)!==v)k.style.setProperty(p,v);
+  for(const [k,r] of before){const q=k.getBoundingClientRect();if(Math.abs(q.left-r.left)+Math.abs(q.top-r.top)+Math.abs(q.width-r.width)+Math.abs(q.height-r.height)>.5)k.setAttribute('data-vice-contents',el.id||el.localName)}
+ }
  const roman=(n,upper)=>{const t=[[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']];let r='';for(const [v,c] of t)while(n>=v){r+=c;n-=v}return upper?r.toUpperCase():r};
  const alpha=(n,upper)=>{let r='';while(n>0){n--;r=String.fromCharCode(97+n%26)+r;n=Math.floor(n/26)}return upper?r.toUpperCase():r};
  const format=(type,n)=>{
@@ -343,7 +372,7 @@ export function audit(){
    if(rule.cssRules)scan(rule.cssRules);
   }
  })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-static vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
@@ -362,7 +391,9 @@ export function audit(){
   }
   const css=getComputedStyle(el);
   if(css.display==='none'&&!adaptive)error('VUI020','display','Use data-hidden on a measurable node instead of display:none');
-  if(css.visibility!=='visible'&&!el.closest('[data-hidden]'))warn('VUI021','visibility','Unity does not inherit CSS visibility. Use data-hidden');
+  if(el.hasAttribute('data-vice-contents'))warn('VUI070','display','Its box moved when '+el.dataset.viceContents+' (display:contents) was taken out of the tree: a selector depends on that parent (for example parent > child). Write the rule for this element directly');
+  if(el.hasAttribute('data-vice-revealed'))warn('VUI021','visibility','visibility:visible inside a box with visibility:hidden: Unity hides the whole group (CanvasGroup), so this box stays hidden. Hide the siblings instead of the parent');
+  else if(css.visibility!=='visible'&&!el.closest('[data-hidden]')&&!el.closest('[data-vice-invisible]'))warn('VUI021','visibility','Unity does not inherit CSS visibility. Use data-hidden');
   // Group opacity: Chrome draws the box with its descendants into one layer and fades the layer; Unity fades every
   // graphic on its own (CanvasGroup), so where two of them overlap the lower one shows through.
   if(+css.opacity<1&&css.opacity!=='0'){
@@ -378,7 +409,7 @@ export function audit(){
   }
   // Sticky is carried inside a scroll view (data-vice-scroll) for a top offset; elsewhere only its place is.
   const stickyOk=css.position==='sticky'&&el.parentElement?.closest('[data-vice-scroll]')&&css.top!=='auto'&&css.bottom==='auto';
-  if(css.position==='sticky'&&!stickyOk||(css.position==='fixed'&&!(adaptive&&el.parentElement===main)))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');
+  if(css.position==='sticky'&&!stickyOk||(css.position==='fixed'&&!adaptive))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');
   if(el.matches('button,input,select')&&css.pointerEvents==='none')warn('VUI023','pointer-events','Use disabled to block control input in Unity');
   if(el.matches('a[href],textarea,iframe,video,canvas,[contenteditable="true"]'))warn('VUI024',el.localName,'No native behaviour for this element. Use button, input or select');
   if(el.matches('[data-static],input,select'))return;

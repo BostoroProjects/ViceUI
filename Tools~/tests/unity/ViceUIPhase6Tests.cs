@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); Wrap(); Accept(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); Wrap(); Accept(); Sizes(); Inline(); Dense(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -646,6 +646,112 @@ static class ViceUIPhase6Tests
             Try("Russian texts again (Accept-0.json)", () => { page.Localize(k => ru.TryGetValue(k, out var v) ? v : k, "ru"); return At("Accept-0.json"); });
             Try("the table scrolled to its end under the sticky header row (Accept-end.json)", () => At("Accept-end.json", 1000));
             Try("back to the top (Accept-0.json)", () => At("Accept-0.json"));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Sizes.html: widths and heights in vw, min() and clamp(); max-, fit- and min-content boxes in a block; an
+    // aspect-ratio box; a wrapping flex column with a visibility:hidden item that keeps its place; a toast with
+    // position:fixed inside a list that scrolls. Wider window, longer texts, a hidden item and the list scrolled to
+    // its end give Chrome's boxes (Sizes-*.json).
+    static void Sizes()
+    {
+        GameObject prefab = null;
+        Try("build Sizes.html: fluid and content sizes, aspect-ratio, column wrap, visibility, fixed", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Sizes", "Input", Generated, Legacy);
+            var k3 = prefab.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "k3").GetComponent<CanvasGroup>();
+            if (!k3 || k3.alpha != 0 || k3.blocksRaycasts) throw new Exception("k3 is not hidden by a CanvasGroup");
+            if (!prefab.GetComponentsInChildren<ViceFixed>(true).Any(f => f.name == "toast")) throw new Exception("no ViceFixed on the toast");
+            return "k3 hidden in place, toast fixed";
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            responsive.Simulate(new Vector2(1920, 1080));
+            RectTransform Find(string id) => root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id);
+            var list = root.GetComponentsInChildren<ViceScroll>(true).First(v => v.name == "list");
+            var fixeds = root.GetComponentsInChildren<ViceFixed>(true);
+            string At(string json)
+            {
+                foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(list.content);
+                Canvas.ForceUpdateCanvases();
+                return Tree(root, "Input/" + json, () => { foreach (var f in fixeds) f.Apply(); });
+            }
+            void Text(string id, string value) => ViceBindings.Field.Show(Find(id).GetComponentInChildren<TMP_Text>(true), value);
+            Try("as built (Sizes-0.json)", () => At("Sizes-0.json"));
+            Try("a 2560×1080 window: 30vw and clamp() follow, the toast keeps to the corner (Sizes-2560.json)", () => { responsive.Simulate(new Vector2(2560, 1080)); return At("Sizes-2560.json"); });
+            Try("back to 1920×1080 (Sizes-0.json)", () => { responsive.Simulate(new Vector2(1920, 1080)); return At("Sizes-0.json"); });
+            Try("longer texts: max-content widens, fit-content wraps at the block, min-content takes the longest word (Sizes-text.json)", () =>
+            {
+                Text("max", "Ширина по тексту, который стал длиннее");
+                Text("fit", "Подходящая ширина для очень длинной подписи, которая не влезает в строку");
+                Text("min", "Короткие слова тут");
+                return At("Sizes-text.json");
+            });
+            Try("texts back (Sizes-0.json)", () => { Text("max", "Ширина по тексту"); Text("fit", "Подходящая ширина"); Text("min", "Самое узкое слово"); return At("Sizes-0.json"); });
+            Try("the list scrolled to its end: the fixed toast stays (Sizes-scroll.json)", () =>
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(list.content);
+                list.content.anchoredPosition = new Vector2(0, Mathf.Max(0, list.content.rect.height - list.viewport.rect.height));
+                return At("Sizes-scroll.json");
+            });
+            Try("the list back to the top (Sizes-0.json)", () => { list.content.anchoredPosition = Vector2.zero; return At("Sizes-0.json"); });
+            Try("k1 hidden: the column refills (Sizes-hide.json)", () => { Find("k1").gameObject.SetActive(false); return At("Sizes-hide.json"); });
+            Try("k1 shown again (Sizes-0.json)", () => { Find("k1").gameObject.SetActive(true); return At("Sizes-0.json"); });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Inline.html: a label, a big number and a unit on one baseline (align-items:baseline), and a row whose middle
+    // items sit in a display:contents wrapper. A longer number and a longer tag give Chrome's boxes (Inline-*.json).
+    static void Inline()
+    {
+        GameObject prefab = null;
+        Try("build Inline.html: baseline row, display:contents", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Inline", "Input", Generated, Legacy);
+            var b = prefab.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "b");
+            if (b.parent.name != "tags") throw new Exception("b is under " + b.parent.name);
+            return "b is an item of tags";
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            root.GetComponent<ViceResponsive>().Simulate(new Vector2(1920, 1080));
+            void Text(string id, string value) => ViceBindings.Field.Show(root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id).GetComponentInChildren<TMP_Text>(true), value);
+            Try("as built (Inline-0.json)", () => Tree(root, "Input/Inline-0.json"));
+            Try("a longer number and tag (Inline-value.json)", () => { Text("value", "1 234 567"); Text("b", "Шляпы и кепки"); return Tree(root, "Input/Inline-value.json"); });
+            Try("back (Inline-0.json)", () => { Text("value", "12 450"); Text("b", "Шляпы"); return Tree(root, "Input/Inline-0.json"); });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Dense.html: placed grids with repeat(auto-fill), wide and tall tiles, dense flow and one tile fixed at the top
+    // left. A wider window and hidden tiles place the tiles again as Chrome does (Dense-*.json).
+    static void Dense()
+    {
+        GameObject prefab = null;
+        Try("build Dense.html: dense auto-placement with spans", () => { prefab = ViceUIPrefabBuilder.Build("Dense", "Input", Generated, Legacy); return AssetDatabase.GetAssetPath(prefab); });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            responsive.Simulate(new Vector2(1920, 1080));
+            GameObject Find(string id) => root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id).gameObject;
+            Try("as built (Dense-0.json)", () => Tree(root, "Input/Dense-0.json"));
+            Try("a 2560×1080 window: more columns, tiles placed again (Dense-2560.json)", () => { responsive.Simulate(new Vector2(2560, 1080)); return Tree(root, "Input/Dense-2560.json"); });
+            Try("back to 1920×1080 (Dense-0.json)", () => { responsive.Simulate(new Vector2(1920, 1080)); return Tree(root, "Input/Dense-0.json"); });
+            Try("tiles hidden: the others move into the holes (Dense-hide.json)", () => { foreach (var id in new[] { "g3", "v3", "g1" }) Find(id).SetActive(false); return Tree(root, "Input/Dense-hide.json"); });
+            Try("tiles shown again (Dense-0.json)", () => { foreach (var id in new[] { "g3", "v3", "g1" }) Find(id).SetActive(true); return Tree(root, "Input/Dense-0.json"); });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

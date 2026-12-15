@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · dense auto-placement with spans</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:40px;background:#151018}
+/* As many 160 px columns as fit; wide and tall tiles; later tiles fill earlier holes (dense); one tile fixed at the top left. */
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-auto-rows:90px;grid-auto-flow:row dense;gap:10px;width:900px;background:#221a2b}
+.gallery div{padding:8px;background:#3a3046}
+.gallery .w2{grid-column:span 2;background:#4b2e5c}
+.gallery .h2{grid-row:span 2;background:#2a5a6a}
+.gallery .top{grid-column:1 / 3;grid-row:1;background:#803030}
+.wide{width:70vw}
+</style></head><body>
+<main>
+ <div class="gallery" id="gallery"><div id="top" class="top">top</div><div id="g1" class="">1</div><div id="g2" class="w2">2</div><div id="g3" class="">3</div><div id="g4" class="h2">4</div><div id="g5" class="">5</div><div id="g6" class="">6</div><div id="g7" class="w2">7</div><div id="g8" class="">8</div><div id="g9" class="h2">9</div><div id="g10" class="">10</div><div id="g11" class="">11</div><div id="g12" class="">12</div></div>
+ <div class="gallery wide" id="wide"><div id="v1" class="">1</div><div id="v2" class="w2">2</div><div id="v3" class="">3</div><div id="v4" class="h2">4</div><div id="v5" class="">5</div><div id="v6" class="">6</div><div id="v7" class="w2">7</div><div id="v8" class="">8</div><div id="v9" class="h2">9</div><div id="v10" class="">10</div><div id="v11" class="">11</div><div id="v12" class="">12</div></div>
+</main>
+</body></html>

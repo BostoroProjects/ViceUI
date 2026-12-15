@@ -36,6 +36,9 @@ namespace ViceEmporium.ViceUI
             // are pixels, negative values fr weights, 0 auto (the tallest item of the row that spans only it).
             public bool placed;
             public float[] rowTracks;
+            // grid-auto-flow of a placed grid: dense packs later items into earlier holes; column flow keeps the cells
+            // Chrome resolved (no auto-placement at runtime).
+            public bool dense,columnFlow;
         }
         [SerializeField] Style[] styles;
         int profile;
@@ -126,11 +129,21 @@ namespace ViceEmporium.ViceUI
             {
                 if(!child.TryGetComponent<ViceLayoutItem>(out var item) || item.styles==null || profile>=item.styles.Length) continue;
                 var x=item.styles[profile].exprs;
-                if(x==null || x.Length!=4) continue;
+                if(x==null || x.Length<4) continue;
                 if(ViceCss.TryEvaluate(x[0],ic,out var v)) item.styles[profile].x.before=v;
                 if(ViceCss.TryEvaluate(x[1],ic,out v)) item.styles[profile].x.after=v;
                 if(ViceCss.TryEvaluate(x[2],ic,out v)) item.styles[profile].y.before=v;
                 if(ViceCss.TryEvaluate(x[3],ic,out v)) item.styles[profile].y.after=v;
+                // Sizes and limits: width, height, min-width, max-width, min-height, max-height (heights against the
+                // content height of this container).
+                if(x.Length<10) continue;
+                var vc=new ViceCss.Context(vp.x,vp.y,rectTransform.rect.height-styles[profile].top-styles[profile].bottom);
+                if(ViceCss.TryEvaluate(x[4],ic,out v)) item.styles[profile].x.size=v;
+                if(ViceCss.TryEvaluate(x[5],vc,out v)) item.styles[profile].y.size=v;
+                if(ViceCss.TryEvaluate(x[6],ic,out v)) item.styles[profile].x.min=v;
+                if(ViceCss.TryEvaluate(x[7],ic,out v)) item.styles[profile].x.max=v;
+                if(ViceCss.TryEvaluate(x[8],vc,out v)) item.styles[profile].y.min=v;
+                if(ViceCss.TryEvaluate(x[9],vc,out v)) item.styles[profile].y.max=v;
             }
         }
         public void Apply(int index)
@@ -157,6 +170,7 @@ namespace ViceEmporium.ViceUI
                     rectChildren[k]=item;
                 }
             if(Rule.reverse) rectChildren.Reverse();
+            if(Rule.mode=="grid" && Rule.placed) PlaceItems(Rule);
             // Flex lines report their content width, so a parent line can size a nested row with width:auto.
             float preferred=0;
             var r=Rule;
@@ -199,6 +213,7 @@ namespace ViceEmporium.ViceUI
                     preferred=s.top+s.bottom+total*s.rowHeight+Mathf.Max(0,total-1)*s.gapY;
                 }
             }
+            else if(s.wrap && s.mode=="column") preferred=rectTransform.rect.height;
             else if(s.wrap) preferred=s.top+s.bottom+MeasureRows(s);
             else if(rectChildren.Count>0)
             {
@@ -210,10 +225,11 @@ namespace ViceEmporium.ViceUI
                     var a=Item(i).y;
                     bool line=Item(i).line;
                     var text=a.auto && !a.percent?TextOf(rectChildren[i]):null;
-                    float length=a.percent?0:a.auto&&rectChildren[i].TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
+                    float length=a.ratio>0&&Ratio(i,out float rh)?rh:a.percent?0:a.auto&&rectChildren[i].TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
                         text?text.PreferredHeight(rectChildren[i].rect.width):a.size;
                     float lead=collapse && i>0 && !line && !prevLine?Collapse(prevAfter,a.before)-prevAfter:a.before;
                     length=Mathf.Clamp(length,a.min,a.max)+lead+a.after;
+                    if(s.mode=="row" && (Item(i).align=="baseline" || Item(i).align=="auto" && s.align=="baseline")) length+=a.drop-BaselineTop(s);
                     prevAfter=a.after;prevLine=line;
                     sum+=length;
                     max=Mathf.Max(max,length);
@@ -272,10 +288,62 @@ namespace ViceEmporium.ViceUI
         // A placed grid: columns from the tracks (pixels and fr shares of the free width), rows from rowTracks; each item
         // covers its cell (column, span, row, span) and stretches over it.
         float[] rowEdges=System.Array.Empty<float>();
-        int[] Area(int i)
+        int[] Area(int i)=>i<placedAreas.Count?placedAreas[i]:new[]{0,1,0,1};
+        readonly System.Collections.Generic.List<int[]> placedAreas=new System.Collections.Generic.List<int[]>();
+        // The column tracks of a placed grid: the authored ones, or as many as fit for repeat(auto-fill/auto-fit).
+        float[] autoTracks=System.Array.Empty<float>();
+        float[] PlacedTracks(Style s)
         {
-            var a=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile].area:null;
-            return a!=null && a.Length==4?a:new[]{0,1,0,1};
+            if(s.tracks!=null && s.tracks.Length>0 || !(s.track>0)) return s.tracks??System.Array.Empty<float>();
+            float space=rectTransform.rect.width-s.left-s.right;
+            int count=Mathf.Max(1,Mathf.FloorToInt((space+s.gapX+.001f)/(s.track+s.gapX)));
+            if(autoTracks.Length!=count) autoTracks=new float[count];
+            for(int i=0;i<count;i++) autoTracks[i]=s.fraction?-1:s.track;
+            return autoTracks;
+        }
+        // CSS grid auto-placement (row flow) over the visible items: items with both lines given keep their cell, items
+        // with a row only take the first free columns of that row, the others follow the cursor (sparse) or the first
+        // hole that fits (dense). Spans and the explicit column count come from the cells Chrome resolved.
+        void PlaceItems(Style s)
+        {
+            placedAreas.Clear();
+            int n=rectChildren.Count,cols=PlacedTracks(s).Length;
+            var source=new int[n][];var definite=new int[n];
+            for(int i=0;i<n;i++)
+            {
+                var st=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile]:default;
+                source[i]=st.area!=null && st.area.Length==4?st.area:new[]{0,1,0,1};
+                definite[i]=s.columnFlow?3:st.definite;
+                cols=Mathf.Max(cols,(definite[i]&1)!=0?source[i][0]+source[i][1]:source[i][1]);
+                placedAreas.Add(null);
+            }
+            var taken=new System.Collections.Generic.HashSet<long>();
+            bool Free(int c,int r,int cs,int rs){ if(c<0||c+cs>cols) return false; for(int y=r;y<r+rs;y++) for(int x=c;x<c+cs;x++) if(taken.Contains((long)y*4096+x)) return false; return true; }
+            void Take(int i,int c,int r){ var a=source[i]; placedAreas[i]=new[]{c,a[1],r,a[3]}; for(int y=r;y<r+a[3];y++) for(int x=c;x<c+a[1];x++) taken.Add((long)y*4096+x); }
+            for(int i=0;i<n;i++) if(definite[i]==3) Take(i,source[i][0],source[i][2]);
+            for(int i=0;i<n;i++)
+            {
+                if(definite[i]!=2) continue;
+                int c=0;while(!Free(c,source[i][2],source[i][1],source[i][3]) && c<cols) c++;
+                Take(i,Mathf.Min(c,Mathf.Max(0,cols-source[i][1])),source[i][2]);
+            }
+            int row=0,col=0;
+            for(int i=0;i<n;i++)
+            {
+                if(definite[i]==3 || definite[i]==2) continue;
+                int cs=Mathf.Min(source[i][1],cols),rs=source[i][3];
+                if(s.dense){ row=0;col=0; }
+                if((definite[i]&1)!=0)
+                {
+                    int c=source[i][0];
+                    if(!s.dense && c<col) row++;
+                    while(!Free(c,row,cs,rs)) row++;
+                    Take(i,c,row);col=c+cs;
+                    continue;
+                }
+                while(!Free(col,row,cs,rs)){ col++; if(col+cs>cols){ col=0;row++; } }
+                Take(i,col,row);col+=cs;
+            }
         }
         // The height an item asks of its rows: its own height when the CSS gives one, else its content (a nested
         // layout, a text), else the height Chrome gave it (content that is not laid out again).
@@ -284,6 +352,7 @@ namespace ViceEmporium.ViceUI
             var child=rectChildren[i];
             var y=child.TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile].y:default;
             if(item && !y.auto && y.size>0) return Mathf.Clamp(y.size,y.min,y.max);
+            if(Ratio(i,out float ratioHeight)) return ratioHeight;
             float h=child.TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
                 TextOf(child) is ViceText text?text.PreferredHeight(child.rect.width):item?y.size:child.rect.height;
             return item?Mathf.Clamp(h,y.min,y.max):h;
@@ -355,16 +424,17 @@ namespace ViceEmporium.ViceUI
         {
             if(axis==0)
             {
-                int cols=s.tracks?.Length??0;
+                var tracks=PlacedTracks(s);
+                int cols=tracks.Length;
                 for(int i=0;i<rectChildren.Count;i++){ var a=Area(i); cols=Mathf.Max(cols,a[0]+a[1]); }
                 if(edges.Length<cols+1) edges=new float[cols+1];
                 float available=rectTransform.rect.width-s.left-s.right-Mathf.Max(0,cols-1)*s.gapX,weight=0;
-                for(int c=0;c<cols;c++){ float t=s.tracks!=null && c<s.tracks.Length?s.tracks[c]:0; if(t<0) weight-=t; else available-=t; }
+                for(int c=0;c<cols;c++){ float t=c<tracks.Length?tracks[c]:0; if(t<0) weight-=t; else available-=t; }
                 float unit=weight>0?Mathf.Max(0,available/weight):0;
                 edges[0]=s.left;
                 for(int c=0;c<cols;c++)
                 {
-                    float t=s.tracks!=null && c<s.tracks.Length?s.tracks[c]:0;
+                    float t=c<tracks.Length?tracks[c]:0;
                     edges[c+1]=edges[c]+(t<0?-t*unit:t)+s.gapX;
                 }
                 for(int i=0;i<rectChildren.Count;i++)
@@ -401,7 +471,7 @@ namespace ViceEmporium.ViceUI
                 var child=rectChildren[i];
                 int span=child.TryGetComponent<ViceLayoutItem>(out var cell)?Mathf.Clamp(cell.styles[profile].span,1,cols):1;
                 if(col+span>cols){ row++;col=0;rowHeights[row]=0; }
-                float h=child.TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
+                float h=Ratio(i,out float rh)?rh:child.TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
                     TextOf(child) is ViceText text?text.PreferredHeight(child.rect.width):child.rect.height;
                 rowHeights[row]=Mathf.Max(rowHeights[row],h);
                 col+=span;
@@ -422,6 +492,14 @@ namespace ViceEmporium.ViceUI
         }
         float Width(int i,ViceLayoutItem.Axis a,float space)
         {
+            if(!string.IsNullOrEmpty(a.content))
+            {
+                var text=TextOf(rectChildren[i]);
+                float content=text?(a.content=="min"?text.MinContentWidth():text.PreferredWidth()):
+                    rectChildren[i].TryGetComponent<ViceLayout>(out var box)?box.preferredWidth:a.size;
+                if(a.content=="fit") content=Mathf.Min(content,space-a.before-a.after);
+                return Mathf.Clamp(content,a.min,a.max);
+            }
             if(a.auto && !a.percent)
             {
                 var text=TextOf(rectChildren[i]);
@@ -460,8 +538,104 @@ namespace ViceEmporium.ViceUI
             }
         }
 
+        // flex-direction:column with flex-wrap: items fill a column down to the container's height, then start the next
+        // column to the right; a column is as wide as its widest item (items stretch to it), align-content spreads the
+        // columns, justify-content the items inside a column. The container's height must be its own.
+        float[] lineWidths=System.Array.Empty<float>();
+        void WrapColumns(Style s,int axis)
+        {
+            int count=rectChildren.Count;
+            if(rows.Length<count) rows=new Row[count];
+            if(lineWidths.Length<count) lineWidths=new float[count];
+            float spaceX=Mathf.Max(0,rectTransform.rect.width-s.left-s.right),spaceY=Mathf.Max(0,rectTransform.rect.height-s.top-s.bottom);
+            float Height(int i)
+            {
+                var a=Item(i).y;
+                if(a.ratio>0) return Mathf.Clamp(rectChildren[i].rect.width/a.ratio,a.min,a.max);
+                if(a.auto && !a.percent && rectChildren[i].TryGetComponent<ViceLayout>(out var sub)) return Mathf.Clamp(sub.preferredHeight,a.min,a.max);
+                if(a.auto && !a.percent && TextOf(rectChildren[i]) is ViceText text) return Mathf.Clamp(text.PreferredHeight(rectChildren[i].rect.width),a.min,a.max);
+                return Length(a,spaceY);
+            }
+            rowCount=0;
+            for(int first=0;first<count;)
+            {
+                int end=first;float used=0,width=0;
+                while(end<count)
+                {
+                    var a=Item(end).y;
+                    float extra=Height(end)+a.before+a.after+(end==first?0:s.gapY);
+                    if(end>first && used+extra>spaceY+.001f) break;
+                    used+=extra;
+                    var x=Item(end).x;
+                    width=Mathf.Max(width,Width(end,x,spaceX)+x.before+x.after);
+                    end++;
+                }
+                lineWidths[rowCount]=width;
+                rows[rowCount++]=new Row{first=first,end=end,height=width};
+                first=end;
+            }
+            if(axis==0)
+            {
+                float total=Mathf.Max(0,rowCount-1)*s.gapX;
+                for(int k=0;k<rowCount;k++) total+=lineWidths[k];
+                float free=spaceX-total,start=s.left,gap=s.gapX;
+                Spread(s.content,rowCount,free,ref start,ref gap);
+                float extra=s.content=="normal"||s.content=="stretch"?Mathf.Max(0,free)/Mathf.Max(1,rowCount):0;
+                for(int k=0;k<rowCount;k++)
+                {
+                    float lineWidth=lineWidths[k]+extra;
+                    for(int i=rows[k].first;i<rows[k].end;i++)
+                    {
+                        var item=Item(i);var a=item.x;
+                        string align=item.align=="auto"?s.align:item.align;
+                        float room=lineWidth-a.before-a.after;
+                        float size=a.auto&&(align=="normal"||align=="stretch")?Mathf.Clamp(room,a.min,a.max):Width(i,a,spaceX);
+                        float x=start+a.before+a.offset+Alignment(align)*(room-size);
+                        if(s.crossReverse) x=s.left+s.left+spaceX-x-size;
+                        SetChildAlongAxis(rectChildren[i],0,x,size);
+                    }
+                    start+=lineWidth+gap;
+                }
+                return;
+            }
+            for(int k=0;k<rowCount;k++)
+            {
+                int first=rows[k].first,n=rows[k].end-first;
+                float margins=0;
+                for(int i=0;i<n;i++)
+                {
+                    var item=Item(first+i);var a=item.y;float h=Height(first+i);
+                    cells[i]=new Cell{axis=a,size=h,grow=item.grow,shrink=item.shrink*h};
+                    margins+=a.before+a.after;
+                }
+                PlaceLine(first,n,1,spaceY-margins-(n-1)*s.gapY,s.top,s.gapY,s.justify);
+            }
+        }
+
+        // The smallest line-top offset among the baseline-aligned items of a row (they keep Chrome's offsets relative to
+        // each other); 0 when none.
+        float BaselineTop(Style s)
+        {
+            if(s.mode!="row") return 0;
+            float min=float.MaxValue;
+            for(int i=0;i<rectChildren.Count;i++)
+            {
+                var item=Item(i);
+                if(item.align=="baseline" || item.align=="auto" && s.align=="baseline") min=Mathf.Min(min,item.y.drop);
+            }
+            return min==float.MaxValue?0:min;
+        }
+
+        // aspect-ratio: the height follows the box's width.
+        bool Ratio(int i,out float height)
+        {
+            var a=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile].y:default;
+            height=a.ratio>0?Mathf.Clamp(rectChildren[i].rect.width/a.ratio,a.min,a.max):0;
+            return a.ratio>0;
+        }
         float CrossHeight(int i,ViceLayoutItem.Axis a,float space)
         {
+            if(a.ratio>0) return Mathf.Clamp(rectChildren[i].rect.width/a.ratio,a.min,a.max);
             // a nested container with height:auto is as tall as its content (grid, wrapped or single line)
             if(a.auto && !a.percent && rectChildren[i].TryGetComponent<ViceLayout>(out var sub))return Mathf.Clamp(sub.preferredHeight,a.min,a.max);
             if(a.auto && !a.percent) { var text=TextOf(rectChildren[i]); if(text) return Mathf.Clamp(text.PreferredHeight(rectChildren[i].rect.width),a.min,a.max); }
@@ -522,6 +696,11 @@ namespace ViceEmporium.ViceUI
             if(s.mode=="grid" && s.placed){ Placed(s,axis);return; }
             if(s.mode=="grid"){ Grid(s,axis);return; }
             if(cells.Length<count) cells=new Cell[count];
+            if(s.wrap && s.mode=="column")
+            {
+                WrapColumns(s,axis);
+                return;
+            }
             if(s.wrap)
             {
                 if(x) WrapHorizontal(s,space); else WrapVertical(s,space);
@@ -530,6 +709,7 @@ namespace ViceEmporium.ViceUI
             if(count==0)return;
             bool main=x==(s.mode=="row");
             float available=space-(count-1)*gap;
+            float minDrop=BaselineTop(s);
             for(int i=0;i<count;i++)
             {
                 var child=rectChildren[i];
@@ -538,11 +718,11 @@ namespace ViceEmporium.ViceUI
                 var align=item.align=="auto"?s.align:item.align;
                 float length=x?Width(i,a,space):CrossHeight(i,a,space);
                 float room=space-a.before-a.after;
-                if(!main && a.auto && (align=="stretch" || align=="normal")) length=room;
+                if(!main && a.auto && string.IsNullOrEmpty(a.content) && !(a.ratio>0) && (align=="stretch" || align=="normal")) length=room;
                 length=Mathf.Clamp(length,a.min,a.max);
                 if(!main)
                 {
-                    float shift=Alignment(align)*(room-length);
+                    float shift=align=="baseline"&&!x?a.drop-minDrop:Alignment(align)*(room-length);
                     SetChildAlongAxis(child,axis,start+a.before+a.offset+shift,length);
                     continue;
                 }
