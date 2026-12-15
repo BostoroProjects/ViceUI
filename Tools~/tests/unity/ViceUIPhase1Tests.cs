@@ -102,7 +102,7 @@ static class ViceUIPhase1Tests
                    ?? throw new Exception("Missing font " + key);
         }
 
-        foreach (var name in new[] { "Adaptive", "AdaptiveSafe", "ViewportFixed", "Layout", "ViewportProbe", "BorderImage" })
+        foreach (var name in new[] { "Adaptive", "AdaptiveSafe", "ViewportFixed", "Layout", "ViewportProbe", "BorderImage", "Patterns" })
             Try($"build {name} (format 2)", () =>
             {
                 var prefab = ViceUIPrefabBuilder.Build(name, "Input", Generated, Font);
@@ -144,7 +144,7 @@ static class ViceUIPhase1Tests
         Try("format 1 and format 2 lay out the same (Layout)", () => SameLayout(
             Generated + "/Format1/ViceUI_Layout.prefab", Generated + "/ViceUI_Layout.prefab", true));
 
-        foreach (var name in new[] { "Adaptive", "ViewportFixed", "Layout", "BorderImage" })
+        foreach (var name in new[] { "Adaptive", "ViewportFixed", "Layout", "BorderImage", "Patterns" })
         {
             var started = DateTime.Now;
             try
