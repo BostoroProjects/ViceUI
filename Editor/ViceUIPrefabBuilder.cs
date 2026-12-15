@@ -193,7 +193,7 @@ namespace ViceEmporium.ViceUI.Editor
         static RectTransform ScrollView(Node n,RectTransform r)
         {
             bool y=n.scroll!="x",x=n.scroll!="y";
-            var scroll=r.gameObject.AddComponent<ScrollRect>();
+            var scroll=r.gameObject.AddComponent<ViceScroll>();
             scroll.vertical=y;
             scroll.horizontal=x;
             scroll.movementType=ScrollRect.MovementType.Clamped;
@@ -207,10 +207,11 @@ namespace ViceEmporium.ViceUI.Editor
             hit.canvasRenderer.cullTransparentMesh=true;
             var content=Rect("Content",viewport,r.gameObject.scene);
             content.pivot=new Vector2(0,1);
-            content.anchorMin=new Vector2(0,1);
+            // y only: as wide as the view; x only: as tall as the view; both: the scroll area.
+            content.anchorMin=new Vector2(0,x&&!y?0:1);
             content.anchorMax=new Vector2(y&&!x?1:0,1);
             float w=n.scrollSize?.Length==2?n.scrollSize[0]:n.w,h=n.scrollSize?.Length==2?n.scrollSize[1]:n.h;
-            content.sizeDelta=new Vector2(y&&!x?0:w,h);
+            content.sizeDelta=new Vector2(y&&!x?0:w,x&&!y?0:h);
             content.anchoredPosition=Vector2.zero;
             var fit=content.gameObject.AddComponent<ContentSizeFitter>();
             if(y) fit.verticalFit=ContentSizeFitter.FitMode.PreferredSize;

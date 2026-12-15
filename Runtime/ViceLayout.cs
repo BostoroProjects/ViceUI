@@ -166,6 +166,17 @@ namespace ViceEmporium.ViceUI
                 }
                 preferred=r.left+r.right+(r.mode=="row"&&!r.wrap?sum+(rectChildren.Count-1)*r.gapX:max);
             }
+            // A grid of fixed tracks is as wide as its tracks (a grid wider than its scroll view).
+            else if(r.mode=="grid")
+            {
+                if(r.tracks!=null && r.tracks.Length>0)
+                {
+                    float sum=0;
+                    foreach(var t in r.tracks) if(t>0) sum+=t;
+                    preferred=r.left+r.right+sum+(r.tracks.Length-1)*r.gapX;
+                }
+                else if(r.columns>0 && !r.fraction && r.track>0) preferred=r.left+r.right+r.columns*r.track+(r.columns-1)*r.gapX;
+            }
             SetLayoutInputForAxis(0,-1,preferred,0,0);
         }
         public override void CalculateLayoutInputVertical()

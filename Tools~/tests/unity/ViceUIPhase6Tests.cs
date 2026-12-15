@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); Layers(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -354,6 +354,77 @@ static class ViceUIPhase6Tests
                 }
                 if (bad.Count > 0) throw new Exception(string.Join("; ", bad));
                 return string.Join(", ", data.probes.Select(p => p.paint + (p.hit != "" ? "→" + p.hit : "")));
+            });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Scrolls.html: a vertical list (outer) with a strip that scrolls sideways inside it, and a grid wider and taller
+    // than its box. Content sizes equal Chrome's scroll areas; a vertical wheel turn over the strip scrolls the list,
+    // a sideways one the strip; focusing a control brings it into view as Chrome's focus() does (Scrolls-<id>.json).
+    static void Scrolls()
+    {
+        GameObject prefab = null;
+        Try("build Scrolls.html: nested scroll views, both axes", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Scrolls", "Input", Generated, Legacy);
+            var views = prefab.GetComponentsInChildren<ViceScroll>(true).ToDictionary(v => v.name);
+            string Axes(string id) => (views[id].horizontal ? "x" : "") + (views[id].vertical ? "y" : "");
+            var axes = $"outer {Axes("outer")}, strip {Axes("strip")}, grid {Axes("grid")}";
+            if (axes != "outer y, strip x, grid xy") throw new Exception(axes);
+            return axes;
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            if (responsive) responsive.Simulate(new Vector2(1920, 1080));
+            var views = root.GetComponentsInChildren<ViceScroll>(true).ToDictionary(v => v.name);
+            void Settle()
+            {
+                foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+                foreach (var v in views.Values) LayoutRebuilder.ForceRebuildLayoutImmediate(v.content);
+                Canvas.ForceUpdateCanvases();
+            }
+            Settle();
+            RectTransform Find(string id) => root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id);
+            string Pos() => string.Join(", ", views.Values.Select(v => $"{v.name} {-v.content.anchoredPosition.x:0.##}/{v.content.anchoredPosition.y:0.##}"));
+            Try("content sizes equal Chrome's scroll areas (outer 600×670, strip 950×120, grid 1250×320)", () =>
+            {
+                string Size(string id) => $"{views[id].content.rect.width:0.##}×{views[id].content.rect.height:0.##}";
+                var got = $"outer {Size("outer")}, strip {Size("strip")}, grid {Size("grid")}";
+                if (got != "outer 580×670, strip 950×120, grid 1250×320" && got != "outer 600×670, strip 950×120, grid 1250×320") throw new Exception(got);
+                return got + "; " + Tree(root, "Input/Scrolls-0.json");
+            });
+            Try("wheel over the strip: a vertical turn scrolls the list, a sideways one the strip", () =>
+            {
+                var e = new UnityEngine.EventSystems.PointerEventData(null) { scrollDelta = new Vector2(0, -1) };
+                views["strip"].OnScroll(e);
+                float list = views["outer"].content.anchoredPosition.y, strip = views["strip"].content.anchoredPosition.x;
+                if (Mathf.Abs(list - 38) > .01f || Mathf.Abs(strip) > .01f) throw new Exception("after a vertical turn " + Pos());
+                e.scrollDelta = new Vector2(-1, 0);
+                views["strip"].OnScroll(e);
+                if (Mathf.Abs(views["strip"].content.anchoredPosition.x + 38) > .01f || Mathf.Abs(views["outer"].content.anchoredPosition.y - 38) > .01f) throw new Exception("after a sideways turn " + Pos());
+                // At its start the strip passes a turn back towards the start on to nobody: it stays.
+                e.scrollDelta = new Vector2(1, 0); views["strip"].OnScroll(e); views["strip"].OnScroll(e);
+                if (Mathf.Abs(views["strip"].content.anchoredPosition.x) > .01f) throw new Exception("back to the start " + Pos());
+                string result = Pos();
+                views["outer"].content.anchoredPosition = Vector2.zero; views["strip"].content.anchoredPosition = Vector2.zero;
+                return result;
+            });
+            foreach (var (id, json) in new[] { ("b8", "Scrolls-b8.json"), ("b1", "Scrolls-b1.json"), ("b5", "Scrolls-b5.json") })
+                Try($"focus {id}: the list scrolls as Chrome's focus() ({json})", () =>
+                {
+                    views["outer"].Reveal(Find(id));
+                    return Pos() + "; " + Tree(root, "Input/" + json);
+                });
+            Try("focus g18 in the grid: both axes (Scrolls-g18.json)", () =>
+            {
+                views["outer"].content.anchoredPosition = Vector2.zero;
+                views["grid"].Reveal(Find("g18"));
+                return Pos() + "; " + Tree(root, "Input/Scrolls-g18.json");
             });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }

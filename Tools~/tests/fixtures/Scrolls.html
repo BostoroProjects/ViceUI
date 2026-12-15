@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · nested scroll views, both axes, focus</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:40px;background:#151018;display:flex;gap:40px;align-items:flex-start}
+/* A vertical list with a horizontal strip inside: the wheel over the strip scrolls the list. */
+.outer{width:600px;height:400px;overflow-y:auto;padding:10px;background:#221a2b}
+.outer h3{margin:0 0 10px;height:30px;font-weight:normal}
+.strip{display:flex;gap:10px;overflow-x:auto;height:120px;margin-bottom:10px;background:#2c2236}
+.tile{flex:none;width:150px;height:100px;background:#4b2e5c}
+.outer button{display:block;width:100%;height:50px;margin:0 0 10px;font:inherit;color:#eee;background:#3a3046;border:0}
+.outer button:focus{background:#6a4a7a;outline:none}
+/* A grid wider and taller than its box scrolls on both axes. */
+.grid{width:500px;height:300px;overflow:auto;display:grid;grid-template-columns:repeat(6,200px);grid-auto-rows:100px;gap:10px;background:#221a2b}
+.grid div{background:#3a5a3a}
+</style></head><body>
+<main>
+ <div class="outer" id="outer">
+  <h3 id="title">Каталог</h3>
+  <div class="strip" id="strip"><div class="tile" id="t1"></div><div class="tile" id="t2"></div><div class="tile" id="t3"></div><div class="tile" id="t4"></div><div class="tile" id="t5"></div><div class="tile" id="t6"></div></div>
+  <button id="b1">1</button><button id="b2">2</button><button id="b3">3</button><button id="b4">4</button><button id="b5">5</button><button id="b6">6</button><button id="b7">7</button><button id="b8">8</button>
+ </div>
+ <div class="grid" id="grid"><div id="g1"></div><div id="g2"></div><div id="g3"></div><div id="g4"></div><div id="g5"></div><div id="g6"></div><div id="g7"></div><div id="g8"></div><div id="g9"></div><div id="g10"></div><div id="g11"></div><div id="g12"></div><div id="g13"></div><div id="g14"></div><div id="g15"></div><div id="g16"></div><div id="g17"></div><div id="g18" tabindex="0"></div></div>
+</main>
+</body></html>
