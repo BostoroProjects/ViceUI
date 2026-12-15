@@ -98,28 +98,30 @@ static class ViceUIPhase5Tests
                 var go = new GameObject("EventSystem", typeof(EventSystem));
                 SceneManager.MoveGameObjectToScene(go, scene);
                 var button = Find(root, "buy").GetComponentInChildren<ViceButton>(true);
-                var graphic = button.targetGraphic;
-                var rect = (RectTransform)button.transform;
-                Color Tint() => graphic is RawImage raw ? raw.color : graphic.color;
-                var restColor = Tint(); var restPos = rect.anchoredPosition;
+                var raw = button.targetGraphic as RawImage ?? throw new Exception("buy draws no atlas tile");
+                var affine = new SerializedObject(button).FindProperty("affine").objectReferenceValue as ViceTransform
+                    ?? throw new Exception("buy has no transform for translateY");
+                string State() => $"uv {raw.uvRect.x:0.####},{raw.uvRect.y:0.####} ty {affine.Current.ty:0.##}";
                 var ev = new PointerEventData(go.GetComponent<EventSystem>()) { button = PointerEventData.InputButton.Left };
+                var rest = State(); var restUv = raw.uvRect; var restTy = affine.Current.ty;
                 button.OnPointerEnter(ev);
-                button.SampleTransition(1);
-                var hoverColor = Tint(); var hoverPos = rect.anchoredPosition;
+                var hover = State(); var hoverUv = raw.uvRect; var hoverTy = affine.Current.ty;
                 button.OnPointerDown(ev);
-                var pressColor = Tint();
+                var pressed = State();
                 button.OnPointerUp(ev);
                 button.OnPointerExit(ev);
-                button.SampleTransition(1);
-                var backColor = Tint(); var backPos = rect.anchoredPosition;
+                var back = State();
                 var looks = new SerializedObject(button).FindProperty("looks");
                 string Look(int i) { var l = looks.GetArrayElementAtIndex(i); var bg = l.FindPropertyRelative("bg").colorValue; return "#" + ColorUtility.ToHtmlStringRGB(bg) + " ty " + l.FindPropertyRelative("pose").FindPropertyRelative("ty").floatValue; }
                 var exported = Look(0) + " / hover " + Look(1);
-                var hover = looks.GetArrayElementAtIndex(1);
-                if (ColorUtility.ToHtmlStringRGB(hover.FindPropertyRelative("bg").colorValue) != "B32A78" ||
-                    Mathf.Abs(Mathf.Abs(hover.FindPropertyRelative("pose").FindPropertyRelative("ty").floatValue) - 2) > .01f)
+                var hoverLook = looks.GetArrayElementAtIndex(1);
+                if (ColorUtility.ToHtmlStringRGB(hoverLook.FindPropertyRelative("bg").colorValue) != "B32A78" ||
+                    Mathf.Abs(Mathf.Abs(hoverLook.FindPropertyRelative("pose").FindPropertyRelative("ty").floatValue) - 2) > .01f)
                     throw new Exception("hover look exported as " + Look(1));
-                return $"looks {exported}; rest {restColor} {restPos}, hover {hoverColor} {hoverPos}, pressed {pressColor}, after exit {backColor} {backPos}";
+                if (hoverUv == restUv) throw new Exception("hover shows the rest tile: " + rest + " / " + hover);
+                if (Mathf.Abs(Mathf.Abs(hoverTy - restTy) - 2) > .01f) throw new Exception("hover moved by " + (hoverTy - restTy) + " instead of 2 px: " + rest + " / " + hover);
+                if (back != rest) throw new Exception("not back after exit: " + rest + " / " + back);
+                return $"looks {exported}; rest {rest}, hover {hover}, pressed {pressed}, after exit {back}";
             });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
