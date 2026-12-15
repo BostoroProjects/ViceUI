@@ -308,13 +308,14 @@ function extract(paint,frozen,chunk,plan){
   if(lines&&r.height+.51<lines*style.line+style.top+style.bottom)fail('not enough height for clamped lines');
   return style;
  }
- function walk(el,parent,scroll=false){
+ function walk(el,parent,scroll=false,clipped=false){
   const r=el.getBoundingClientRect(), s=getComputedStyle(el), id=el.id;
   const fail=m=>{throw Error(id+': '+m)};
   if(adaptive&&el!==screen&&s.display==='none')return stub(el);
   if(!(el.hasAttribute('data-vice-auto')?/^[-\w]+(\.[-\w]+)*$/:/^[-\w]+$/).test(id)||ids.has(id)) fail('missing/duplicate id');
   ids.add(id);
-  if(!r.width||!r.height||r.left<parent.left-.51||r.top<parent.top-.51||r.right>parent.right+.51||(!scroll&&r.bottom>parent.bottom+.51))fail('outside parent or empty');
+  // A child of a clipping container (data-clip) may reach beyond it: Unity's mask cuts it as overflow does.
+  if(!r.width||!r.height||!clipped&&(r.left<parent.left-.51||r.top<parent.top-.51||r.right>parent.right+.51||(!scroll&&r.bottom>parent.bottom+.51)))fail('outside parent or empty');
   const control=el.tagName==='SELECT'?'select':el.tagName==='INPUT'?el.type:'';
   if(control&&!['select','text','range','checkbox'].includes(control))fail('unsupported control');
   if(control==='range'&&el.step&&!['1','any'].includes(el.step))fail('range step must be 1 or any');
@@ -752,7 +753,7 @@ function extract(paint,frozen,chunk,plan){
    (p.a!==1&&p.px!==.5)||(p.d!==1&&p.py!==.5))||!!track?.frames.some(f=>f.pose.b||f.pose.c);
   if(affine&&(row||clip||el===screen))fail('transform an inner wrapper instead of main, a repeated root or data-clip');
   if(!affine&&track)for(const f of track.frames)delete f.pose;
-  const children=flat||control||typography||text?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list));
+  const children=flat||control||typography||text?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list,clip));
   if(layoutRule?.mode==='grid'&&layoutRule.columns&&children.some(c=>c.itemRule?.span>layoutRule.columns))
    fail('grid-column span exceeds explicit column count');
   if(children.some(c=>c.z)){
@@ -973,6 +974,7 @@ try{
   if(recognized&&!report.recognized){
    report.recognized=recognized;
    for(const r of recognized.static)warn('VUI061',r.id,'layout','Stays where Chrome put it: its items are not laid out again in Unity ('+r.why+'). Text or size changes at runtime will not move them');
+   for(const u of recognized.unclipped||[])warn('VUI064',u.id,'overflow','Content beyond this box is drawn in Unity: '+u.why);
    for(const u of recognized.lists?.unsupported||[])warn('VUI062',u.id,'list-style-type',u.style==='bound'?
     'The item is bound to game data (data-field or data-loc), so its outside marker is not added; Unity shows no marker. Put the bound text in a span inside the item':
     u.style==='decorated'?'An outside marker beside a box with a background, border, shadow or outline is not added; Unity shows no marker. Use list-style-position:inside or your own ::before':

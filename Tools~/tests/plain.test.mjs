@@ -104,5 +104,11 @@ try{
    assert.ok(changed<400,'markers drawn as Chrome draws them ('+changed+' pixels differ)');
   }finally{await b.close()}
  }
- console.log('Plain HTML OK — generated ids stable across sizes and themes, adaptive by default, root and id diagnostics, rename warning, lists with markers, mixed text, tables');
+ // 6. Overflow: a clipped live row, a scrolling column of equal rows, a clipped plain box.
+ const clip=compile(path.join(fixtures,'Clip.html'),'build');
+ assert.equal(clip.ok,true,JSON.stringify(clip.issues.filter(i=>i.severity==='error')));
+ assert.deepEqual([clip.recognized.layouts,clip.recognized.clips,clip.recognized.scrolls],[['main.div'],['main.div','main.section'],['main.div-2']]);
+ const clipTree=JSON.parse(fs.readFileSync(path.join(work,'out','Clip.json'),'utf8'));
+ assert.deepEqual(clipTree.children.map(c=>[c.id,!!c.clip,!!c.list,c.flow||'']),[['main.div',true,false,''],['main.div-2',false,true,'column'],['main.section',true,false,'']]);
+ console.log('Plain HTML OK — generated ids stable across sizes and themes, adaptive by default, root and id diagnostics, rename warning, lists with markers, mixed text, tables, overflow');
 }finally{fs.rmSync(work,{recursive:true,force:true})}

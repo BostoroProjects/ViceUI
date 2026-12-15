@@ -83,7 +83,7 @@ export function autoIds(){
 // Explicit attributes win, and screens written with them get nothing added. A container left static is returned
 // with the reason, so the report can say why its items will not move in Unity.
 export function autoBehaviour(){
- const result={states:[],layouts:[],static:[]};
+ const result={states:[],layouts:[],static:[],clips:[],scrolls:[],unclipped:[]};
  const main=document.querySelector('main');
  if(!main||document.querySelectorAll('main').length!==1)return result;
  if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
@@ -131,8 +131,30 @@ export function autoBehaviour(){
    if(c.getAnimations().length){why=c.localName+' is animated';break}
    if(grid&&cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto'||[cs.marginLeft,cs.marginRight,cs.marginTop,cs.marginBottom].some(v=>parseFloat(v)))){why=c.localName+' is placed or has margins in the grid';break}
   }
+  // A scrolling column of equal rows is a scroll list (data-flow + data-scroll), not a live layout.
+  const scrolls=/auto|scroll/.test(s.overflowY);
+  if(scrolls&&!grid&&s.flexDirection==='column'&&!el.hasAttribute('data-scroll')){
+   const kids=[...el.children],first=kids[0].getBoundingClientRect();
+   if(kids.every(c=>{const r=c.getBoundingClientRect();return Math.abs(r.width-first.width)<.5&&Math.abs(r.height-first.height)<.5})){
+    el.setAttribute('data-flow','');el.setAttribute('data-scroll','');el.setAttribute('data-vice-scroll','');result.scrolls.push(el.id);continue;
+   }
+   result.unclipped.push({id:el.id,why:'overflow-y:'+s.overflowY+' on a column whose rows differ in size (a scroll list needs rows of one size)'});
+  }
   if(why){result.static.push({id:el.id,why});continue}
   el.setAttribute('data-layout','');el.setAttribute('data-vice-layout','');result.layouts.push(el.id);
+  const clips=s.overflow==='hidden'||s.overflow==='clip'&&s.overflowClipMargin==='0px'&&['Top','Right','Bottom','Left'].every(k=>!parseFloat(s['border'+k+'Width']));
+  if(clips&&!el.hasAttribute('data-bleed')){el.setAttribute('data-clip','');el.setAttribute('data-vice-clip','');result.clips.push(el.id)}
+ }
+ // Clipping and scrolling that nothing above turned into data-clip or data-scroll would draw the overflow in Unity.
+ for(const el of main.querySelectorAll('*')){
+  if(el.hasAttribute('data-clip')||el.hasAttribute('data-scroll')||el.closest('[data-static]')||result.unclipped.some(u=>u.id===el.id))continue;
+  const s=getComputedStyle(el);
+  if(s.overflowX==='visible'&&s.overflowY==='visible')continue;
+  if(el.matches('input,select,textarea,button,img'))continue;
+  const clips=s.overflow==='hidden'||s.overflow==='clip'&&s.overflowClipMargin==='0px'&&['Top','Right','Bottom','Left'].every(k=>!parseFloat(s['border'+k+'Width']));
+  if(clips&&!el.hasAttribute('data-bleed')&&el.children.length){el.setAttribute('data-clip','');el.setAttribute('data-vice-clip','');result.clips.push(el.id);continue}
+  if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
+   result.unclipped.push({id:el.id,why:'overflow '+s.overflowX+' '+s.overflowY+' with content beyond the box; Unity clips boxes with overflow:hidden (data-clip) and scrolls columns of equal rows (data-scroll)'});
  }
  return result;
 }
@@ -235,7 +257,7 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-fit vice-layout vice-marker vice-nomarker vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-clip vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
