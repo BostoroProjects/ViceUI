@@ -142,15 +142,22 @@ namespace ViceEmporium.ViceUI
         public bool Refresh(bool force)
         {
             if(!canvas) { canvas=GetComponent<Canvas>(); scaler=GetComponent<CanvasScaler>(); }
-            var window=canvas.rootCanvas.pixelRect.size;
+            var root=canvas.rootCanvas;
+            // A camera canvas covers its camera's pixel rectangle. Canvas.pixelRect can lag one layout
+            // behind a new render texture in Edit Mode; the camera's own rectangle is always current.
+            var cam=root.renderMode==RenderMode.ScreenSpaceCamera ? root.worldCamera : null;
+            var window=cam ? cam.pixelRect.size : root.pixelRect.size;
             Rect area;
             float pixelsPerUnit;
             if(canvas.isRootCanvas)
             {
                 area=new Rect(Vector2.zero,window);
-                if(safeArea)
+                // Screen.safeArea is in screen pixels: it applies only to a canvas drawn to the screen.
+                bool toScreen=root.renderMode==RenderMode.ScreenSpaceOverlay || (cam && !cam.targetTexture);
+                if(safeArea && (safeOverride.HasValue || toScreen))
                 {
-                    var safe=safeOverride??Screen.safeArea;
+                    var safe=safeOverride ?? Screen.safeArea;
+                    if(!safeOverride.HasValue && cam) safe.position-=cam.pixelRect.position;
                     area=Rect.MinMaxRect(Mathf.Max(0,safe.xMin),Mathf.Max(0,safe.yMin),
                         Mathf.Min(window.x,safe.xMax),Mathf.Min(window.y,safe.yMax));
                 }
@@ -168,7 +175,7 @@ namespace ViceEmporium.ViceUI
             if(!force && area.size==lastArea && active>=0) return true;
             lastArea=area.size;
             // 0.4 measured this canvas's pixel rectangle, also when nested; kept for those profiles.
-            Apply(window,area,pixelsPerUnit,canvas.pixelRect.size);
+            Apply(window,area,pixelsPerUnit,canvas.isRootCanvas ? window : canvas.pixelRect.size);
             return true;
         }
 

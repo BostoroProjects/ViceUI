@@ -37,7 +37,7 @@ namespace ViceEmporium.ViceUI.Editor
             public int compared; public float maxDelta; public bool ok;
             public string image; public Offender[] offenders; public string error;
         }
-        [Serializable] public class LiveResult { public string[] steps; public bool restored, sameObjects, textKept, selectionKept; public Offender[] moved; }
+        [Serializable] public class LiveResult { public string[] steps; public float[] stepDelta; public bool restored, sameObjects, textKept, selectionKept; public Offender[] moved; }
         [Serializable] public class Result { public string screen, prefab, fit, created; public float tolerance; public bool ok; public SizeResult[] sizes; public LiveResult live; public string[] errors; }
 
         public static Result Run(string prefabPath,string chromeMatrixJson,string screen,string outputDirectory,float tolerance=1f,bool images=true)
@@ -121,7 +121,7 @@ namespace ViceEmporium.ViceUI.Editor
                         sizes.Add(r);
                     }
                 }
-                if(responsive && responsive.Mode==ViceResponsive.Fit.Adaptive) result.live=Live(instance,canvas,responsive,cam,nodes,tolerance,errors);
+                if(responsive && responsive.Mode==ViceResponsive.Fit.Adaptive) result.live=Live(instance,canvas,responsive,cam,nodes,chrome.sizes,tolerance,errors);
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
             result.sizes=sizes.ToArray();
@@ -198,10 +198,10 @@ namespace ViceEmporium.ViceUI.Editor
             Object.DestroyImmediate(tex);
         }
 
-        static LiveResult Live(GameObject instance,Canvas canvas,ViceResponsive responsive,Camera cam,Dictionary<string,RectTransform> nodes,float tolerance,List<string> errors)
+        static LiveResult Live(GameObject instance,Canvas canvas,ViceResponsive responsive,Camera cam,Dictionary<string,RectTransform> nodes,SizeEntry[] chrome,float tolerance,List<string> errors)
         {
             var steps=new[]{new Vector2(1920,1080),new Vector2(1024,768),new Vector2(3840,1080),new Vector2(1920,1080)};
-            var live=new LiveResult{steps=steps.Select(s=>s.x+"x"+s.y).ToArray()};
+            var live=new LiveResult{steps=steps.Select(s=>s.x+"x"+s.y).ToArray(),stepDelta=new float[steps.Length]};
             var ids=nodes.Keys.ToArray();
             var objects=ids.ToDictionary(id=>id,id=>nodes[id]);
             var label=instance.GetComponentsInChildren<TMPro.TMP_Text>(true).FirstOrDefault();
@@ -226,6 +226,22 @@ namespace ViceEmporium.ViceUI.Editor
                         Layout(instance,canvas,responsive,steps[i],false);
                     }
                     var state=ids.ToDictionary(id=>id,id=>nodes[id].gameObject.activeInHierarchy?Pixels(nodes[id],cam,(int)steps[i].y):null);
+                    // Every step is also compared with Chrome at that window, when the matrix has it.
+                    var entry=chrome.FirstOrDefault(c=>Mathf.RoundToInt(c.window[0])==(int)steps[i].x && Mathf.RoundToInt(c.window[1])==(int)steps[i].y);
+                    if(entry!=null)
+                    {
+                        float worst=0; string worstId=null;
+                        foreach(var node in entry.nodes)
+                        {
+                            if(!state.TryGetValue(node.id,out var px)) continue;
+                            if((px!=null)!=node.shown){ worst=float.PositiveInfinity; worstId=node.id; break; }
+                            if(px==null) continue;
+                            for(int k=0;k<4;k++){ float d=Mathf.Abs(px[k]-node.px[k]); if(d>worst){ worst=d; worstId=node.id; } }
+                        }
+                        live.stepDelta[i]=worst;
+                        if(worst>tolerance) errors.Add($"live step {i+1} ({live.steps[i]}): {worstId} is {worst:0.###} px away from Chrome");
+                    }
+                    else live.stepDelta[i]=-1;
                     if(i==0) first=state;
                     if(i==steps.Length-1) last=state;
                     cam.targetTexture=null;
