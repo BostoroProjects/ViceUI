@@ -106,6 +106,7 @@ static class ViceUIPhase3Tests
         if (!prefab) return;
 
         Try("relayout: a longer text moves its neighbours as in Chrome (no rebuild)", () => Relayout());
+        Try("boxes sized by their text follow longer and shorter values (left, right, centre, flex items, auto height)", () => TextFit());
         Try("format 2 JSON still imports with 0.4 text (automatic size, no ViceText)", () =>
         {
             var old = ViceUIPrefabBuilder.Build("Layout", "Input/format2", Generated + "/Format2", Legacy);
@@ -334,6 +335,82 @@ static class ViceUIPhase3Tests
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
+    // TextFit: shrink-to-fit labels anchored left, right and in the centre, flex items of a fixed
+    // screen, a button, line-height: normal with a fallback glyph and an auto-height paragraph.
+    // Boxes, lines and first baselines match Chrome for the original values, for longer values
+    // (TextFitLong) set at runtime and again for the original values.
+    static string TextFit()
+    {
+        var prefab = ViceUIPrefabBuilder.Build("TextFit", "Input", Generated, Legacy);
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            Camera(scene, root);
+            Canvas.ForceUpdateCanvases();
+            var ids = new[] { "tag", "right", "mid", "rowA", "rowB", "btn", "arrow", "para" };
+            RectTransform Find(string id) => root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id);
+            ViceText Text(string id) => root.GetComponentsInChildren<ViceText>(true).Single(t => t.Label.name == id + "-text");
+            string Compare(string json)
+            {
+                Canvas.ForceUpdateCanvases();
+                var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+                var boxes = new Dictionary<string, Box>();
+                void Index(Box b) { boxes[b.id] = b; foreach (var c in b.children ?? Array.Empty<Box>()) Index(c); }
+                Index(data);
+                float worst = 0; string where = "";
+                foreach (var id in ids)
+                {
+                    var r = Find(id);
+                    var parent = (RectTransform)r.parent;
+                    var p = (Vector2)r.localPosition + new Vector2(r.rect.xMin, r.rect.yMax);
+                    var got = new[] { p.x - parent.rect.xMin, parent.rect.yMax - p.y, r.rect.width, r.rect.height };
+                    var b = boxes[id];
+                    var want = new[] { b.x, b.y, b.w, b.h };
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float d = Mathf.Abs(got[k] - want[k]);
+                        if (d > worst) { worst = d; where = $"{id}.{"xywh"[k]} {got[k]:0.##}/{want[k]:0.##}"; }
+                    }
+                }
+                if (worst > 1)
+                {
+                    var detail = string.Join("; ", ids.Select(id =>
+                    {
+                        var r = Find(id);
+                        var t = Text(id);
+                        var b = boxes[id];
+                        return $"{id} {r.rect.width:0.##}x{r.rect.height:0.##} (Chrome {b.w:0.##}x{b.h:0.##}) pref {t.PreferredWidth():0.##} margin {t.Label.margin} font {t.Label.font.name} {t.Label.fontSize} text «{t.Label.text}»";
+                    }));
+                    throw new Exception($"{Path.GetFileName(json)}: box Δ {worst:0.##} px at {where}; {detail}");
+                }
+                var texts = ViceUIPrefabBuilder.MeasureTexts(root, json);
+                var breaks = texts.Where(m => m.lines.Length != m.expectedLines.Length || !m.lines.Zip(m.expectedLines, Same).All(x => x))
+                    .Select(m => $"{m.id} [{string.Join("|", m.lines)}] ≠ [{string.Join("|", m.expectedLines)}]").ToList();
+                if (breaks.Count > 0) throw new Exception($"{Path.GetFileName(json)}: lines {string.Join("; ", breaks)}");
+                var baseline = texts.OrderByDescending(m => Mathf.Abs(m.baseline - m.expectedBaseline)).First();
+                if (Mathf.Abs(baseline.baseline - baseline.expectedBaseline) > .05f)
+                    throw new Exception($"{Path.GetFileName(json)}: {baseline.id} baseline {baseline.baseline:0.##}/{baseline.expectedBaseline:0.##}");
+                return $"box Δ {worst:0.##}, baseline Δ {Mathf.Abs(baseline.baseline - baseline.expectedBaseline):0.##}";
+            }
+            string before = Compare("Input/TextFit.json");
+            var longer = new Dictionary<string, string>
+            {
+                ["tag"] = "VICE UI   /   0.4.13 preview 3", ["right"] = "VICE UI   /   0.4.13 preview 3",
+                ["mid"] = "ПОДКЛЮЧЕНО К СЕТИ КЛУБА", ["rowA"] = "НАСТРОЙКИ ЧИПА ИГРОКА", ["rowB"] = "VICE UI  /  0.4.13",
+                ["arrow"] = "HTML   /   CSS   →   UNITY   →   UGUI",
+                ["para"] = "Модули собираются на верстаке этажа −1. Детали лежат в сундуках −1 и −2, а схемы — у торговца.",
+            };
+            var original = longer.Keys.ToDictionary(k => k, k => Text(k).Source);
+            foreach (var kv in longer) Text(kv.Key).Set(kv.Value);
+            string afterLong = Compare("Input/TextFitLong.json");
+            foreach (var kv in original) Text(kv.Key).Set(kv.Value);
+            string again = Compare("Input/TextFit.json");
+            return $"original {before}; longer {afterLong}; original again {again}";
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
 #pragma warning disable CS0649
     [Serializable] class Box { public string id; public float x, y, w, h; public Box[] children; }
 #pragma warning restore CS0649
@@ -347,6 +424,8 @@ static class ViceUIPhase3Tests
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(.02f, .02f, .03f);
         cam.orthographic = true;
+        // The target first: a Screen Space - Camera canvas takes its size from the camera's pixel rect.
+        cam.targetTexture = RenderTexture.GetTemporary(1920, 1080, 24, RenderTextureFormat.ARGB32);
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceCamera;
         canvas.worldCamera = cam;
@@ -354,7 +433,7 @@ static class ViceUIPhase3Tests
         var scaler = root.GetComponent<CanvasScaler>();
         if (scaler) scaler.enabled = false;
         canvas.scaleFactor = 1;
-        cam.targetTexture = RenderTexture.GetTemporary(1920, 1080, 24, RenderTextureFormat.ARGB32);
+        Canvas.ForceUpdateCanvases();
         return cam;
     }
 

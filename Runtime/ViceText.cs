@@ -26,6 +26,10 @@ namespace ViceEmporium.ViceUI
             public float size,line,spacing,word;
             // Padding plus border: left, top, right, bottom.
             public Vector4 insets;
+            // A box sized by its text: the widest it may grow to (the available width in CSS),
+            // 0 for a fixed width; and whether its height follows the lines.
+            public float fitWidth;
+            public bool fitHeight;
         }
 
         // A styled stretch of the text (span, strong, em, u, s, small, sub, sup), in characters
@@ -55,6 +59,8 @@ namespace ViceEmporium.ViceUI
         [SerializeField] float shrink=1;
         [SerializeField] FontStyles decoration;
         [SerializeField] string source="";
+        // Edges that move when the box follows its text: left, right or both; up, down or both.
+        [SerializeField] string growX="right",growY="down";
         int profile;
         string language="";
 
@@ -65,6 +71,14 @@ namespace ViceEmporium.ViceUI
         public string TextTransform=>textTransform;
         public string WhiteSpace=>whiteSpace;
         public float Shrink { get=>shrink; set { shrink=Mathf.Clamp(value,.01f,1); Apply(); } }
+
+        // Which edges of a box sized by its text move (from where Chrome grew it).
+        public void SetGrowth(string horizontal,string vertical)
+        {
+            growX=string.IsNullOrEmpty(horizontal)?"right":horizontal;
+            growY=string.IsNullOrEmpty(vertical)?"down":vertical;
+            if(label) ShowText();
+        }
 
         public void Configure(TMP_Text target,Face[] fonts,Box[] profiles,string transformValue,string space,
             string valign,bool breakEverywhere,FontStyles lines,string text,Run[] parts=null)
@@ -157,7 +171,34 @@ namespace ViceEmporium.ViceUI
             var m=label.margin;
             float text=label.GetPreferredValues(Mathf.Max(1,width-m.x-m.z),1e6f).y-Mathf.Max(0,m.y)-Mathf.Max(0,m.w);
             int lines=string.IsNullOrEmpty(label.text)?1:Mathf.Max(1,Mathf.RoundToInt((text-asc-desc)/Mathf.Max(1e-3f,height))+1);
-            return box.insets.y+box.insets.w+lines*height;
+            float first=height;
+            if(!(line>0) && !string.IsNullOrEmpty(label.text))
+            {
+                label.ForceMeshUpdate();
+                if(label.textInfo.lineCount>0)
+                {
+                    float b=CssBaseline(face.font,size,0,out _),top=b,bottom=height-b;
+                    UniteLine(label.textInfo,0,face.font,size,ref top,ref bottom);
+                    first=top+bottom;
+                }
+            }
+            return box.insets.y+box.insets.w+first+(lines-1)*height;
+        }
+
+        // line-height: normal unites the metrics of every font that draws glyphs on a line
+        // (Blink adds the fallback fonts' ascent and descent to the line box).
+        static void UniteLine(TMP_TextInfo info,int line,TMP_FontAsset primary,float size,ref float top,ref float bottom)
+        {
+            var li=info.lineInfo[line];
+            var seen=new System.Collections.Generic.HashSet<TMP_FontAsset>{primary};
+            for(int c=li.firstCharacterIndex;c<=li.lastCharacterIndex && c<info.characterCount;c++)
+            {
+                var font=info.characterInfo[c].fontAsset;
+                if(!font || !seen.Add(font)) continue;
+                float b=CssBaseline(font,size,0,out float h);
+                top=Mathf.Max(top,b);
+                bottom=Mathf.Max(bottom,h-b);
+            }
         }
 
         // A label inside a ViceLayout item: the container lays its items out again.
@@ -178,7 +219,38 @@ namespace ViceEmporium.ViceUI
         void ShowText()
         {
             ShowRaw();
+            FitBox();
             Settle();
+        }
+
+        // A box that CSS sizes by its text (an absolutely positioned label without a width, a
+        // flex item in a fixed screen) takes the width and height of the current text, as the
+        // browser would; a live container (ViceLayout) sizes its own items.
+        void FitBox()
+        {
+            var b=CurrentBox;
+            if(!label || b==null || b.fitWidth<=0 && !b.fitHeight) return;
+            if(!(label.transform.parent is RectTransform box) || box.parent && box.parent.GetComponent<ViceLayout>()) return;
+            if(b.fitWidth>0)
+            {
+                label.margin=baseMargin;
+                // A hair more than the line needs: TMP wraps a line that only just fits.
+                Resize(box,0,Mathf.Min(PreferredWidth()+.01f,b.fitWidth),growX=="left"?-1:growX=="both"?0:1);
+            }
+            if(b.fitHeight) Resize(box,1,PreferredHeight(box.rect.width),growY=="up"?1:growY=="both"?0:-1);
+        }
+
+        // Moves one edge (or both) of the box so that its size on this axis becomes size.
+        static void Resize(RectTransform box,int axis,float size,int edge)
+        {
+            float delta=size-box.rect.size[axis];
+            if(Mathf.Abs(delta)<1e-3f) return;
+            Vector2 min=box.offsetMin,max=box.offsetMax;
+            if(edge>0) max[axis]+=delta;
+            else if(edge<0) min[axis]-=delta;
+            else { min[axis]-=delta/2f; max[axis]+=delta/2f; }
+            box.offsetMin=min;
+            box.offsetMax=max;
         }
 
         void ShowRaw()
@@ -222,6 +294,7 @@ namespace ViceEmporium.ViceUI
             profile=index;
             Apply();
             if(!label) return;
+            FitBox();
             Settle();
             Relayout();
         }
@@ -325,8 +398,10 @@ namespace ViceEmporium.ViceUI
             label.margin=m;
         }
 
-        Vector4 baseMargin;
-        float lineBox,firstBaseline;
+        // Margins and line box of the current face and profile, kept with the label so that a
+        // value set on a fresh instance starts from them.
+        [SerializeField] Vector4 baseMargin;
+        [SerializeField] float lineBox,firstBaseline;
 
         // TMP places lines by the ascender and descender of each glyph's own font, CSS by the
         // first available font. When fallback fonts or formatted parts draw some glyphs, the
@@ -345,8 +420,19 @@ namespace ViceEmporium.ViceUI
             var rect=label.rectTransform.rect;
             float actual=rect.yMax-info.lineInfo[0].baseline;
             float lines=info.lineCount;
-            float desired=verticalAlign=="center"?box.insets.y+(rect.height-box.insets.y-box.insets.w-lines*lineBox)/2f+firstBaseline:
-                verticalAlign=="bottom"?rect.height-box.insets.w-lines*lineBox+firstBaseline:box.insets.y+firstBaseline;
+            float first=firstBaseline,height=lineBox;
+            var face=CurrentFace;
+            float line=face==null || float.IsNaN(face.line)?box.line:face.line;
+            if(!(line>0) && face!=null && face.font)
+            {
+                float size=float.IsNaN(face.size)?box.size:face.size;
+                float top=first,bottom=lineBox-firstBaseline;
+                UniteLine(info,0,face.font,size,ref top,ref bottom);
+                first=top;
+                if(info.lineCount==1) height=top+bottom;
+            }
+            float desired=verticalAlign=="center"?box.insets.y+(rect.height-box.insets.y-box.insets.w-lines*height)/2f+first:
+                verticalAlign=="bottom"?rect.height-box.insets.w-lines*height+first:box.insets.y+first;
             float d=desired-actual;
             if(Mathf.Abs(d)<.01f) return;
             var m=baseMargin;

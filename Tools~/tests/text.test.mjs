@@ -64,6 +64,16 @@ check(bound.runs.some(r=>r.field==='count')&&bound.runs.some(r=>r.loc==='ui.tota
 const lang=nodes.get('lang');
 check(json.languages.join()==='en,de'&&lang.langs.length===2&&lang.langs[0].font.faces[0].file==='ChakraPetch-SemiBold.ttf','language fonts');
 
+// Page rules for every element (main *{position:absolute}, main span{…}) do not reach the probes
+// that measure the first baseline: Play 24px/34px → 22 + floor((34 − 22 − 5) / 2) = 25.
+const abs=run('FontsAbsolute');
+assert.equal(abs.status,0,abs.stderr);
+const absNodes=new Map();
+(function index(n){absNodes.set(n.id,n);for(const c of n.children||[])index(c)})(JSON.parse(fs.readFileSync(path.join(out,'FontsAbsolute.json'),'utf8')));
+check(absNodes.get('plain').textLayout.baseline===25,'baseline under main *{position:absolute}: '+absNodes.get('plain').textLayout.baseline);
+// Flex item 40px line centred in 60px: top 10, Play 30px → 28 + floor((40 − 28 − 7) / 2) = 30, so 40.
+check(absNodes.get('flex').textLayout.baseline===40,'flex baseline under page rules: '+absNodes.get('flex').textLayout.baseline);
+
 // Broken fonts are named.
 const codes=name=>{
  const r=run(name,'validate');

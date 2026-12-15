@@ -219,7 +219,7 @@ function extract(paint,frozen,chunk,plan){
  // browser and reports what Unity cannot reproduce.
  // Where a flex or grid container puts its anonymous text item: vertical position of the
  // line box and, for a single line, the horizontal one.
- function place(s,align){
+ function place(s,align,el){
   const v=x=>['center','safe center','unsafe center'].includes(x)?'center':['flex-end','end','last baseline','self-end'].includes(x)?'bottom':'top';
   const h=x=>['center','safe center','unsafe center','space-around','space-evenly'].includes(x)?'center':['flex-end','end','right','self-end'].includes(x)?'right':null;
   if(s.display==='flex'||s.display==='inline-flex'){
@@ -229,6 +229,9 @@ function extract(paint,frozen,chunk,plan){
   }
   if(s.display==='grid'||s.display==='inline-grid')
    return {valign:v(s.alignItems==='normal'?s.alignContent:s.alignItems),align:h(s.justifyItems)||h(s.justifyContent)||align};
+  // A button centres its content block vertically whatever its display (Chrome lays it out
+  // as an anonymous flex box); author flex or grid alignment is read above.
+  if(el&&el.tagName==='BUTTON')return {valign:'center',align};
   return {valign:s.display==='table-cell'&&s.verticalAlign==='middle'?'center':'top',align};
  }
  function typeOf(el,s,r,strict,fail){
@@ -271,7 +274,7 @@ function extract(paint,frozen,chunk,plan){
    decoration:s.textDecorationLine,
    italic:s.fontStyle!=='normal',transform,
    wordBreak:s.wordBreak,overflowWrap:s.overflowWrap,hyphens:s.hyphens,indent:px(s.textIndent),
-   ...place(s,align),
+   ...place(s,align,el),
    overflow:ellipsis?'ellipsis':hidden?'clip':'strict'};
   // Explicit permission to shrink the font when a value does not fit (Unity only; CSS has no
   // such rule). Without it text keeps its CSS size.
@@ -279,6 +282,17 @@ function extract(paint,frozen,chunk,plan){
    const v=Number(el.dataset.shrink);
    if(!(v>0&&v<1))fail('data-shrink expects the smallest allowed size as a ratio between 0 and 1, for example 0.8');
    style.shrink=v;
+  }
+  // A positioned box or a flex or grid item sized by its text (shrink-to-fit width, auto
+  // height) keeps following it in Unity. A live container (ViceLayout) sizes its items itself;
+  // elsewhere the label resizes its own box.
+  const parentDisplay=el.parentElement?getComputedStyle(el.parentElement).display:'';
+  if(['absolute','fixed'].includes(s.position)||/flex|grid/.test(parentDisplay)){
+   const f=viceText.fit(el,r);
+   if(f){
+    if(f.width){style.fitWidth=f.width;style.growX=f.growX}
+    if(f.growY){style.fitHeight=true;style.growY=f.growY}
+   }
   }
   if(style.indent)note('VUI046','text-indent','text-indent is not exported');
   if(s.fontVariantCaps!=='normal')note('VUI046','font-variant-caps',s.fontVariantCaps+' is not exported');

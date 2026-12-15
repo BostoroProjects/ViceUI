@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Boxes sized by their text: longer values</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+@font-face{font-family:Russo;src:url(fonts/RussoOne-Regular.ttf)}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-Regular.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+main{width:1920px;height:1080px;position:relative;background:#160d1e;color:#f6ebff;font:24px Play}
+/* Shrink-to-fit boxes: left edge, right edge and centre stay where CSS puts them. */
+#tag{position:absolute;left:100px;top:100px;font:22px/34px Play;letter-spacing:3px;color:#fac061}
+#right{position:absolute;right:100px;top:100px;font:22px/34px Play;letter-spacing:3px;color:#fac061}
+#mid{position:absolute;left:0;right:0;top:170px;margin:auto;width:fit-content;font:bold 30px/40px Play;padding:0 20px;background:#3a1d3a}
+/* Flex items of a fixed screen. */
+#row{position:absolute;left:100px;top:260px;width:900px;height:70px;display:flex;align-items:center;justify-content:space-between;border:2px solid #53304a}
+#rowA{font:46px Russo;color:#ff50ad}
+#rowB{font:22px/30px Play;letter-spacing:2px}
+/* A button centres its text vertically. */
+#btn{position:absolute;left:100px;top:380px;width:320px;height:76px;font:bold 26px Play;color:#f6ebff;background:#2a1226;border:2px solid #7c4a2a;border-radius:8px}
+/* line-height: normal with glyphs from a fallback font. */
+#arrow{position:absolute;left:100px;top:500px;font:20px Play,'Chakra Petch';letter-spacing:2px;color:#af93ac}
+/* Auto height grows with the lines. */
+#para{position:absolute;left:100px;top:580px;width:420px;font:20px/28px Play;padding:8px 12px;background:#241428}
+</style></head><body><main id="fit">
+<div id="tag">VICE UI   /   0.4.13 preview 3</div>
+<div id="right">VICE UI   /   0.4.13 preview 3</div>
+<div id="mid">ПОДКЛЮЧЕНО К СЕТИ КЛУБА</div>
+<div id="row"><span id="rowA">НАСТРОЙКИ ЧИПА ИГРОКА</span><span id="rowB">VICE UI  /  0.4.13</span></div>
+<button id="btn">ЗАКРЕПИТЬ</button>
+<div id="arrow">HTML   /   CSS   →   UNITY   →   UGUI</div>
+<div id="para">Модули собираются на верстаке этажа −1. Детали лежат в сундуках −1 и −2, а схемы — у торговца.</div>
+</main></body></html>

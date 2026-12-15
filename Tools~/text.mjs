@@ -104,6 +104,32 @@ export function pageText(){
    optical:s.fontOpticalSizing,sizeAdjust:s.fontSizeAdjust};
  }
 
+ // Whether the element's box follows its text, as a shrink-to-fit width or an auto height:
+ // the text is swapped for a one-letter and a very long probe and the box measured each time.
+ // Returns the widest box (the available width), the edges that move and whether the height
+ // follows; null for a box of fixed size. The element's nodes are put back unchanged.
+ function fit(el,box){
+  const keep=document.createDocumentFragment();
+  while(el.firstChild)keep.appendChild(el.firstChild);
+  const probe=document.createElement('span');
+  probe.style.cssText='all:unset!important';
+  probe.textContent='ш';
+  el.appendChild(probe);
+  const small=el.getBoundingClientRect();
+  probe.textContent='ш'.repeat(8)+' ш'.repeat(400);
+  const large=el.getBoundingClientRect();
+  probe.remove();
+  el.appendChild(keep);
+  const side=(a,b,start,end)=>Math.abs(a[start]-b[start])<.5?'end':Math.abs(a[end]-b[end])<.5?'start':'both';
+  const out={};
+  if(large.width-small.width>.5){
+   out.width=Math.round(large.width*1000)/1000;
+   out.growX={start:'left',end:'right',both:'both'}[side(small,large,'left','right')];
+  }
+  if(large.height-small.height>.5)out.growY={start:'up',end:'down',both:'both'}[side(small,large,'top','bottom')];
+  return out.width||out.growY?out:null;
+ }
+
  // Line boxes of rendered text, relative to the element's border box. Each line keeps its
  // characters (DOM text, before text-transform), its horizontal extent and the top of its
  // first glyph box. The first baseline comes from a zero-size inline-block.
@@ -134,11 +160,13 @@ export function pageText(){
    }
   }
   const marker=document.createElement('span');
-  marker.style.cssText='display:inline-block!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;vertical-align:baseline!important';
+  // all:unset keeps the inherited font and drops what page rules give every element (main *{position:absolute}).
+  marker.style.cssText='all:unset!important;display:inline-block!important;width:0!important;height:0!important;vertical-align:baseline!important';
   // In a flex or grid container the text is an anonymous item; a span takes its place.
   let host=el,wrap=null;
   if(/flex|grid/.test(getComputedStyle(el).display)){
    wrap=document.createElement('span');
+   wrap.style.cssText='all:unset!important';
    while(el.firstChild)wrap.appendChild(el.firstChild);
    el.appendChild(wrap);host=wrap;
   }
@@ -214,7 +242,7 @@ export function pageText(){
     field:key.field||'',loc:key.loc||''};
   })};
  }
- return {faces,load,fontOf,measure,families,rich,runs,INLINE};
+ return {faces,load,fontOf,measure,fit,families,rich,runs,INLINE};
 }
 
 // ---------------------------------------------------------------- Node side: font files

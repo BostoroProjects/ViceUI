@@ -12,8 +12,9 @@ namespace ViceEmporium.ViceUI.Editor
 #pragma warning disable CS0649
         [Serializable] class TextStyle
         {
-            public float line,word,left,right,top,bottom,indent,shrink;
-            public string overflow,space,decoration,transform,align,valign,wordBreak,overflowWrap,hyphens;
+            public float line,word,left,right,top,bottom,indent,shrink,fitWidth;
+            public bool fitHeight;
+            public string overflow,space,decoration,transform,align,valign,wordBreak,overflowWrap,hyphens,growX,growY;
             public int lines;
             public bool italic;
         }
@@ -112,7 +113,8 @@ namespace ViceEmporium.ViceUI.Editor
             {
                 var s=styles[Mathf.Min(i,styles.Length-1)];
                 boxes[i]=new ViceText.Box{size=sizes[Mathf.Min(i,sizes.Length-1)],line=s.line,
-                    spacing=spacings[Mathf.Min(i,spacings.Length-1)],word=s.word,insets=new Vector4(s.left,s.top,s.right,s.bottom)};
+                    spacing=spacings[Mathf.Min(i,spacings.Length-1)],word=s.word,insets=new Vector4(s.left,s.top,s.right,s.bottom),
+                    fitWidth=s.fitWidth,fitHeight=s.fitHeight};
             }
             label.richText=false;
             label.parseCtrlCharacters=false;
@@ -160,6 +162,7 @@ namespace ViceEmporium.ViceUI.Editor
             }
             var text=label.gameObject.AddComponent<ViceText>();
             if(css.shrink>0 && css.shrink<1) text.Shrink=css.shrink;
+            text.SetGrowth(css.growX,css.growY);
             text.Configure(label,faces.ToArray(),boxes,css.transform,css.space,css.valign,css.wordBreak=="break-all",lines,n.text,parts.ToArray());
             foreach(var face in faces) ViceUIFonts.CheckGlyphs(face.font,text.Format(n.text),n.id,string.IsNullOrEmpty(face.lang)?"its text":"its text ("+face.lang+")");
         }
