@@ -20,6 +20,10 @@ namespace ViceEmporium.ViceUI
             // Block flow: vertical margins of neighbouring items collapse as in CSS (the larger positive one, the
             // smaller negative one, their sum when the signs differ) instead of adding up.
             public bool collapse;
+            // Paddings (with the border) and gaps that follow the window or the parent (ViceCss text): left, right,
+            // top, bottom, gapX, gapY; empty for a fixed value. Resolved before each layout pass with the screen's
+            // CSS viewport (ViceResponsive) and the percentage base of each value.
+            public string[] exprs;
             public string content;
             // Positive values are pixels, negative values are fr weights.
             public float[] tracks;
@@ -41,6 +45,83 @@ namespace ViceEmporium.ViceUI
         Cell[] cells=System.Array.Empty<Cell>();
 
         public void Configure(Style[] rules) { styles=rules; SetDirty(); }
+
+        ViceResponsive responsive;
+        bool listening;
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            if(!listening && Dynamic() && (responsive=GetComponentInParent<ViceResponsive>(true)))
+            {
+                responsive.Changed+=OnViewport;
+                listening=true;
+            }
+        }
+        protected override void OnDisable()
+        {
+            if(listening && responsive) responsive.Changed-=OnViewport;
+            listening=false;
+            base.OnDisable();
+        }
+        void OnViewport(ViceResponsive.Metrics m)=>SetDirty();
+        bool Dynamic()
+        {
+            if(styles==null) return false;
+            foreach(var s in styles) if(s.exprs!=null && s.exprs.Length>0) return true;
+            foreach(Transform child in transform)
+                if(child.TryGetComponent<ViceLayoutItem>(out var item) && item.styles!=null)
+                    foreach(var s in item.styles) if(s.exprs!=null && s.exprs.Length>0) return true;
+            return false;
+        }
+
+        // The CSS viewport of the screen: ViceResponsive's current metrics, else the root rectangle.
+        Vector2 Viewport()
+        {
+            if(!responsive) responsive=GetComponentInParent<ViceResponsive>(true);
+            if(responsive && responsive.Current.viewport.x>0) return responsive.Current.viewport;
+            var root=responsive?responsive.Root:null;
+            return root?root.rect.size:new Vector2(1920,1080);
+        }
+
+        // Expressions of this profile become numbers for this pass: paddings against the containing block's width
+        // (the parent's content box, the viewport for the screen root), gaps against the own content box, item
+        // margins against this container's content width.
+        void Resolve()
+        {
+            if(styles==null || profile>=styles.Length) return;
+            var vp=Viewport();
+            var e=styles[profile].exprs;
+            if(e!=null && e.Length==6)
+            {
+                float parent=vp.x;
+                if(!(responsive && responsive.Root==rectTransform) && transform.parent is RectTransform pr)
+                {
+                    parent=pr.rect.width;
+                    if(pr.TryGetComponent<ViceLayout>(out var up) && up.styles!=null && up.profile<up.styles.Length)
+                        parent-=up.styles[up.profile].left+up.styles[up.profile].right;
+                }
+                var c=new ViceCss.Context(vp.x,vp.y,parent);
+                if(ViceCss.TryEvaluate(e[0],c,out var v)) styles[profile].left=v;
+                if(ViceCss.TryEvaluate(e[1],c,out v)) styles[profile].right=v;
+                if(ViceCss.TryEvaluate(e[2],c,out v)) styles[profile].top=v;
+                if(ViceCss.TryEvaluate(e[3],c,out v)) styles[profile].bottom=v;
+                var s=styles[profile];
+                if(ViceCss.TryEvaluate(e[4],new ViceCss.Context(vp.x,vp.y,rectTransform.rect.width-s.left-s.right),out v)) styles[profile].gapX=v;
+                if(ViceCss.TryEvaluate(e[5],new ViceCss.Context(vp.x,vp.y,rectTransform.rect.height-s.top-s.bottom),out v)) styles[profile].gapY=v;
+            }
+            float inner=rectTransform.rect.width-styles[profile].left-styles[profile].right;
+            var ic=new ViceCss.Context(vp.x,vp.y,inner);
+            foreach(var child in rectChildren)
+            {
+                if(!child.TryGetComponent<ViceLayoutItem>(out var item) || item.styles==null || profile>=item.styles.Length) continue;
+                var x=item.styles[profile].exprs;
+                if(x==null || x.Length!=4) continue;
+                if(ViceCss.TryEvaluate(x[0],ic,out var v)) item.styles[profile].x.before=v;
+                if(ViceCss.TryEvaluate(x[1],ic,out v)) item.styles[profile].x.after=v;
+                if(ViceCss.TryEvaluate(x[2],ic,out v)) item.styles[profile].y.before=v;
+                if(ViceCss.TryEvaluate(x[3],ic,out v)) item.styles[profile].y.after=v;
+            }
+        }
         public void Apply(int index)
         {
             if(profile==index) return;
@@ -50,6 +131,7 @@ namespace ViceEmporium.ViceUI
         public override void CalculateLayoutInputHorizontal()
         {
             base.CalculateLayoutInputHorizontal();
+            Resolve();
             // The sibling order controls painting. Restore DOM order for layout only.
             if(Rule.ordered)
                 for(int i=1;i<rectChildren.Count;i++)

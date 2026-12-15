@@ -2,6 +2,7 @@ import {audit,autoIds,autoBehaviour,autoMarkers} from './diagnostics.mjs';
 import {launch,findBrowser,pngSize} from './chrome.mjs';
 import {parseMedia,constants,evaluate,flatten,regions,signature} from './media.mjs';
 import {pageText,resolveFonts} from './text.mjs';
+import {normalize as cssNormalize,evaluate as cssEvaluate} from './cssmath.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -1025,6 +1026,79 @@ try{
   return layout;
  }
 
+ // Paddings, gaps and margins of live layouts that follow the window or the parent (vw, vh, %, calc(), min(),
+ // max(), clamp(), var(), em) are carried as expressions: the authored value is read with Chrome's own cascade
+ // (CSS.getMatchedStylesForNode on a page prepared like the layout pages), normalized by cssmath.mjs, checked
+ // against the computed value of this profile and stored in layoutRule.exprs / itemRule.exprs. A value that does
+ // not reproduce Chrome is left as the profile's number (VUI065 reports it if it drifts).
+ async function carryExpressions(tree,[width,height]){
+  const targets=[];
+  (function collect(n,parent){
+   if(n.profileHidden)return;
+   if(n.layoutRule)targets.push({node:n,kind:'container'});
+   if(n.itemRule&&parent?.layoutRule&&!n.pin)targets.push({node:n,kind:'item',block:!!parent.layoutRule.block,first:parent.children.filter(c=>c.itemRule&&!c.pin)[0]===n,last:parent.children.filter(c=>c.itemRule&&!c.pin).at(-1)===n});
+   for(const c of n.children||[])collect(c,n);
+  })(tree,null);
+  if(!targets.length)return;
+  const prepass='<script>window.addEventListener("load",()=>{('+autoMarkers+')();('+autoIds+')();('+autoBehaviour+')();window.viceReady=1})</script>';
+  const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
+  fs.writeFileSync(temp,html.replace('</body>',switchTheme+prepass+'</body>'));
+  const page=await browser.open(pathToFileURL(temp).href,{width,height});
+  try{
+   if(!await page.evaluate('!!window.viceReady',false))throw Error('cascade page not prepared');
+   await page.send('DOM.enable');await page.send('CSS.enable');
+   const {root}=await page.send('DOM.getDocument',{depth:-1});
+   const PROPS={container:['padding-left','padding-right','padding-top','padding-bottom','column-gap','row-gap'],item:['margin-left','margin-right','margin-top','margin-bottom']};
+   for(const t of targets){
+    const id=t.node.id;
+    const {nodeId}=await page.send('DOM.querySelector',{nodeId:root.nodeId,selector:'[id="'+id.replace(/"/g,'\\"')+'"]'});
+    if(!nodeId)continue;
+    const m=await page.send('CSS.getMatchedStylesForNode',{nodeId});
+    const sources=[...(m.matchedCSSRules||[]).map(r=>r.rule.style),...(m.inlineStyle?[m.inlineStyle]:[])];
+    const authored=prop=>{
+     let normal=null,important=null;
+     for(const style of sources)for(const d of style.cssProperties||[]){
+      if(d.name!==prop||d.disabled||d.parsedOk===false||d.value==='')continue;
+      if(d.important)important=d.value;else normal=d.value;
+     }
+     return important??normal;
+    };
+    const props=PROPS[t.kind];
+    const values=props.map(authored);
+    if(!values.some(v=>v&&/(vw|vh|vmin|vmax|%|calc\(|min\(|max\(|clamp\(|var\(|em\b)/i.test(v)))continue;
+    const ctx=await page.evaluate('(()=>{const el=document.getElementById('+JSON.stringify(id)+'),s=getComputedStyle(el),p=el.parentElement,ps=getComputedStyle(p);'+
+     'const px=v=>parseFloat(v)||0,r=el.getBoundingClientRect(),pr=p.getBoundingClientRect();'+
+     'const vars={};for(const name of '+JSON.stringify([...new Set(values.join(' ').match(/--[\w-]+/g)||[])])+')vars[name]=s.getPropertyValue(name);'+
+     'return {em:px(s.fontSize),rem:px(getComputedStyle(document.documentElement).fontSize),vars,'+
+     'computed:'+JSON.stringify(props)+'.map(k=>px(s.getPropertyValue(k))),border:["Left","Right","Top","Bottom"].map(k=>px(s["border"+k+"Width"])),'+
+     'parent:el===document.querySelector("main")?innerWidth:pr.width-px(ps.paddingLeft)-px(ps.paddingRight)-px(ps.borderLeftWidth)-px(ps.borderRightWidth),'+
+     'content:[r.width-px(s.paddingLeft)-px(s.paddingRight)-px(s.borderLeftWidth)-px(s.borderRightWidth),r.height-px(s.paddingTop)-px(s.paddingBottom)-px(s.borderTopWidth)-px(s.borderBottomWidth)]}})()');
+    const exprs=props.map((prop,k)=>{
+     const v=values[k];
+     if(!v)return '';
+     const n=cssNormalize(v,ctx);
+     if(!n.expr)return '';
+     // The percentage base: the containing block's width for paddings and margins, the own content box for gaps.
+     const percent=t.kind==='container'&&k===4?ctx.content[0]:t.kind==='container'&&k===5?ctx.content[1]:ctx.parent;
+     let got;try{got=cssEvaluate(n.expr,{vw:width,vh:height,percent})}catch{return ''}
+     if(Math.abs(got-ctx.computed[k])>.01){
+      warn('VUI065',id,prop,'"'+v+'" gives '+(+got.toFixed(2))+' px here, Chrome uses '+(+ctx.computed[k].toFixed(2))+' px: kept as a number for this profile');
+      return '';
+     }
+     // Paddings are stored with the border, as layoutRule.left and the others are.
+     return t.kind==='container'&&k<4&&ctx.border[k]?'calc('+n.expr+' + '+ctx.border[k]+'px)':n.expr;
+    });
+    if(!exprs.some(Boolean))continue;
+    if(t.kind==='container')t.node.layoutRule.exprs=exprs;
+    else{
+     // In block flow the first and last items keep the space Chrome measured to the parent's edge.
+     if(t.block){if(t.first)exprs[2]='';if(t.last)exprs[3]=''}
+     if(exprs.some(Boolean))t.node.itemRule.exprs=exprs;
+    }
+   }
+  }finally{await page.close()}
+ }
+
  // The first pass reads the page attributes and media rules at the default reference size.
  let layout=await read([1920,1080]);
  const meta=layout.meta, adaptive=meta.fit==='adaptive', legacy=meta.legacy;
@@ -1085,6 +1159,7 @@ try{
  if(layout.atlasOverflow)throw Error('atlas exceeds 2048, reduce data-fx samples or decoration sizes');
  const alternatives=[];
  for(const v of viewports.slice(1))alternatives.push(await read(v));
+ if(adaptive)for(const [i,tree] of [layout,...alternatives].entries())await carryExpressions(tree,viewports[i]);
  [layout,...alternatives].forEach((l,i)=>{
   const got=l.meta.media.map(m=>m.matches?'1':'0').join(''),want=signature(trees,...viewports[i]);
   if(got!==want)throw Error('main: profile '+viewports[i].join('x')+' has media results '+got+' in Chrome, expected '+want);
@@ -1131,14 +1206,27 @@ try{
     // window (vw, %, clamp()), its items would drift as well: say so instead of trusting the live layout.
     if(a.layoutRule&&b.layoutRule&&!a.profileHidden&&!b.profileHidden&&drift<20){
      const keys=['left','right','top','bottom','gapX','gapY','track','rowHeight','minHeight'];
-     const moved=keys.filter(k=>Math.abs((a.layoutRule[k]||0)-(b.layoutRule[k]||0))>.5);
-     const items=(a.children||[]).map((c,k)=>[c,b.children?.[k]]).filter(([c,d])=>c.itemRule&&d?.itemRule&&!c.itemRule.block&&
-      ['x','y'].some(ax=>['before','after','size'].some(f=>!c.itemRule[ax]?.auto||f!=='size'?Math.abs((c.itemRule[ax]?.[f]||0)-(d.itemRule[ax]?.[f]||0))>.5:false)));
+     // A carried expression is evaluated at the second window; only a value it does not reproduce drifts.
+     const ctxW=parent?parent.w-(parent.layoutRule?.left||0)-(parent.layoutRule?.right||0):p[0];
+     const carried=(expr,want,percent)=>{try{return Math.abs(cssEvaluate(expr,{vw:p[0],vh:p[1],percent})-want)<=.5}catch{return false}};
+     const moved=keys.filter((k,idx)=>{
+      const expr=a.layoutRule.exprs?.[idx];
+      if(expr)return !carried(expr,b.layoutRule[k]||0,idx===4?b.w-b.layoutRule.left-b.layoutRule.right:idx===5?b.h-b.layoutRule.top-b.layoutRule.bottom:ctxW);
+      return Math.abs((a.layoutRule[k]||0)-(b.layoutRule[k]||0))>.5;
+     });
+     const inner=b.w-(b.layoutRule.left||0)-(b.layoutRule.right||0);
+     const items=(a.children||[]).map((c,k)=>[c,b.children?.[k]]).filter(([c,d])=>c.itemRule&&d?.itemRule&&
+      ['x','y'].some((ax,ai)=>['before','after','size'].some((f,fi)=>{
+       if(c.itemRule.block&&ax==='y'&&f!=='size')return false;
+       const expr=fi<2?c.itemRule.exprs?.[ai*2+fi]:'';
+       if(expr)return !carried(expr,d.itemRule[ax]?.[f]||0,inner);
+       return !c.itemRule[ax]?.auto||f!=='size'?Math.abs((c.itemRule[ax]?.[f]||0)-(d.itemRule[ax]?.[f]||0))>.5:false;
+      })));
      if(moved.length||items.length){
       drift++;
       warn('VUI065',a.id,'layout','Its spacing changes inside one @media profile ('+viewports[i].join('x')+' → '+p.join('x')+'): '+
        [...moved.map(k=>k+' '+(+(a.layoutRule[k]||0).toFixed(2))+' → '+(+(b.layoutRule[k]||0).toFixed(2))),...items.map(([c])=>c.id+' margins or size')].join(', ')+
-       '. Unity keeps the values of the profile; values that follow the window (vw, %, clamp()) are not carried yet. Use px, or an @media rule per size',{profile:viewports[i]});
+       '. Unity keeps the values of the profile for these; give them px, vw, vh, %, calc(), min(), max() or clamp() over those units (carried as expressions), or an @media rule per size',{profile:viewports[i]});
      }
     }
     const liveKids=!!(a.layoutRule||a.flow);

@@ -29,3 +29,5 @@ Node checks of the comparison tools (no Unity): `node "Tools~/tests/compare.test
 ## Phase 6 · block flow
 
 `ViceUIPhase6Tests.cs` builds `Block.json` (Tools~/tests/fixtures/Block.html: a heading, a paragraph, a section with two boxes and a footer in normal block flow with collapsing margins) and compares every box with Chrome (±1 px) as built, after a longer paragraph is set at runtime (`BlockLong.json`), with the section hidden (`BlockHidden.json`: the footer's and the paragraph's margins collapse) and after both are put back. `run output/ViceUI/phase1-unity/project ViceUIPhase6Tests.Run` — `Output/phase6-results.json`.
+
+`ViceUIPhase6Tests.cs` also builds `Plain.json`, whose main has `padding:clamp(12px, 3vw, 64px)` carried as an expression, and checks the header at windows whose CSS viewport is 1920, 2000 and 2560 px wide and back: 57.6, 60, 64 (the upper limit), 57.6 px.

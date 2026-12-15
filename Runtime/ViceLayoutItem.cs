@@ -18,6 +18,9 @@ namespace ViceEmporium.ViceUI
             public float grow,shrink;
             public string align;
             public int span,order;
+            // Margins that follow the window or the parent (ViceCss text): x.before, x.after, y.before, y.after;
+            // empty for a fixed value. Resolved by the parent ViceLayout before each layout pass.
+            public string[] exprs;
         }
         public Style[] styles;
     }

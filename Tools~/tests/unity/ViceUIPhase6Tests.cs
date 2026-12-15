@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); }
+        try { Block(); Fluid(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -116,6 +116,48 @@ static class ViceUIPhase6Tests
                 Find("box").gameObject.SetActive(true);
                 return Compare("Input/Block.json");
             });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Plain.html: main has padding:clamp(12px, 3vw, 64px). The expression is carried, so the header and the cards move
+    // with the window inside one @media profile as in Chrome: 57.6 px at a 1920 px wide viewport, 60 at 2000, 64 (the
+    // upper limit) at 2560, and back.
+    static void Fluid()
+    {
+        GameObject prefab = null;
+        Try("build Plain.json with the carried padding expression", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Plain", "Input", Generated, Legacy);
+            var main = prefab.GetComponentsInChildren<ViceLayout>(true).First(l => l.name == "main");
+            var style = new SerializedObject(main).FindProperty("styles").GetArrayElementAtIndex(0).FindPropertyRelative("exprs");
+            if (style.arraySize != 6 || style.GetArrayElementAtIndex(0).stringValue != "clamp(12px, 3vw, 64px)")
+                throw new Exception("exprs not imported: " + style.arraySize);
+            return "main exprs[0] = " + style.GetArrayElementAtIndex(0).stringValue;
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            RectTransform Find(string id) => root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id);
+            string At(Vector2 window)
+            {
+                var m = responsive.Simulate(window);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(Find("main"));
+                Canvas.ForceUpdateCanvases();
+                var header = Find("main.header");
+                var parent = (RectTransform)header.parent;
+                float x = header.localPosition.x + header.rect.xMin - parent.rect.xMin;
+                float y = parent.rect.yMax - (header.localPosition.y + header.rect.yMax);
+                float want = Mathf.Clamp(.03f * m.viewport.x, 12, 64);
+                if (Mathf.Abs(x - want) > .05f || Mathf.Abs(y - want) > .05f || Mathf.Abs(header.rect.width - (m.viewport.x - 2 * want)) > .05f)
+                    throw new Exception($"viewport {m.viewport}: header at {x:0.##},{y:0.##} width {header.rect.width:0.##}, expected padding {want:0.##}");
+                return $"{m.viewport.x:0}: {x:0.##}";
+            }
+            Try("padding clamp(12px, 3vw, 64px) follows the window inside one profile and returns", () =>
+                string.Join(" → ", new[] { new Vector2(1920, 1080), new Vector2(2000, 1080), new Vector2(2560, 1080), new Vector2(1920, 1080) }.Select(At)));
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

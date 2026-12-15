@@ -69,6 +69,9 @@ try{
  const json=JSON.parse(fs.readFileSync(path.join(work,'out','Plain.json'),'utf8'));
  const autos=[];(function walk(n){if(n.auto)autos.push(n.id);for(const c of n.children||[])walk(c)})(json);
  assert.deepEqual(autos,expected);
+ // main's padding:clamp(12px, 3vw, 64px) is carried as an expression (phase 6), checked against Chrome.
+ assert.deepEqual(json.layouts[0].exprs,['clamp(12px, 3vw, 64px)','clamp(12px, 3vw, 64px)','clamp(12px, 3vw, 64px)','clamp(12px, 3vw, 64px)','','']);
+ assert.ok(!built.issues.some(i=>i.code==='VUI065'),'no drift left for main');
  const changed=variant('Plain',source.replace('<h2>Куртка</h2>','<figure><h2>Куртка</h2></figure>'));
  const rebuilt=compile(changed,'build');
  assert.equal(rebuilt.ok,true,JSON.stringify(rebuilt.issues));
