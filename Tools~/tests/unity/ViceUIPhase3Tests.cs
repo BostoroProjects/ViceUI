@@ -439,10 +439,14 @@ static class ViceUIPhase3Tests
             link.Set("СИНХРОНИЗАЦИЯ");
             string shrunk = Size();
             Expect(link.Label.enableAutoSizing && link.Label.fontSize < css - .5f && link.Label.fontSize >= css * .55f - .01f, "long value: " + shrunk);
+            Expect(link.Overflows, "a value wider than the box at 55 % does not report overflow: " + shrunk);
+            link.Set("СВЯЗЬ ЕСТЬ");
+            string fitted = Size();
+            Expect(link.Label.enableAutoSizing && !link.Overflows, "a value that fits after shrinking reports overflow: " + fitted);
             link.Set(linkValue);
             string restored = Size();
             Expect(!link.Label.enableAutoSizing && Mathf.Abs(link.Label.fontSize - css) < .01f, "restored: " + restored);
-            return $"original {before}; longer {afterLong}; original again {again}; CSS overflow only for the overfull button; data-shrink: {own} → {shrunk} → {restored}";
+            return $"original {before}; longer {afterLong}; original again {again}; CSS overflow only for the overfull button; data-shrink: {own} → {shrunk} (overflows) → {fitted} (fits) → {restored}";
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

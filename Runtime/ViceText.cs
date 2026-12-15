@@ -86,12 +86,27 @@ namespace ViceEmporium.ViceUI
                 label.ForceMeshUpdate();
                 var r=label.rectTransform.rect;
                 bool wraps=label.textWrappingMode==TextWrappingModes.Normal || label.textWrappingMode==TextWrappingModes.PreserveWhitespace;
+                // data-shrink: the value overflows only if it does not fit at the smallest size allowed.
+                if(label.enableAutoSizing)
+                    return wraps ? label.isTextOverflowing && label.fontSize<=label.fontSizeMin+.01f : WidthAt(label.fontSizeMin)>r.width+1;
                 if(!wraps && PreferredWidth()>r.width+1) return true;
                 int lines=Mathf.Max(1,label.textInfo.lineCount);
                 float room=r.height-b.insets.y-b.insets.w;
                 int fit=Mathf.Max(1,Mathf.FloorToInt((room+1)/Mathf.Max(1e-3f,lineBox)));
                 return lines>fit && !b.fitHeight;
             }
+        }
+
+        float WidthAt(float size)
+        {
+            bool auto=label.enableAutoSizing;
+            float current=label.fontSize;
+            label.enableAutoSizing=false;
+            label.fontSize=size;
+            float width=PreferredWidth();
+            label.fontSize=current;
+            label.enableAutoSizing=auto;
+            return width;
         }
 
         // Which edges of a box sized by its text move (from where Chrome grew it).
