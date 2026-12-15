@@ -48,6 +48,8 @@ namespace ViceEmporium.ViceUI
         Cell[] cells=System.Array.Empty<Cell>();
 
         public void Configure(Style[] rules) { styles=rules; SetDirty(); }
+        // The bottom padding (with the border) of the current profile, for boxes that keep inside it (ViceSticky).
+        public float PaddingBottom=>styles!=null && profile<styles.Length?styles[profile].bottom:0;
 
         ViceResponsive responsive;
         bool listening;

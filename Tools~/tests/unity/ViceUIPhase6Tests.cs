@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); }
+        try { Block(); Fluid(); Flow(); Scroll(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -198,21 +198,34 @@ static class ViceUIPhase6Tests
     }
 
     // Every box of the reference tree against the prefab (±1 px), positions relative to the parent box.
-    static string Tree(GameObject root, string json)
+    static string Tree(GameObject root, string json, Action settle = null)
     {
         foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
         Canvas.ForceUpdateCanvases();
+        settle?.Invoke();
         var all = root.GetComponentsInChildren<RectTransform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
         var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
         float worst = 0; string where = ""; int count = 0;
-        void Visit(Box b, bool top)
+        var corners = new Vector3[4];
+        void Visit(Box b, Box up)
         {
-            if (!top)
+            if (up != null)
             {
                 if (!all.TryGetValue(b.id, out var r)) throw new Exception("no object " + b.id);
-                var parent = (RectTransform)r.parent;
-                if (parent.name.StartsWith("@")) parent = (RectTransform)parent.parent;
-                var p = (Vector2)r.localPosition + new Vector2(r.rect.xMin, r.rect.yMax);
+                // The frame of the JSON parent: an ancestor with that name (scroll views put Viewport/Content between).
+                var direct = (RectTransform)r.parent;
+                if (direct.name.StartsWith("@")) direct = (RectTransform)direct.parent;
+                var parent = direct;
+                while (parent.name != up.id && parent.parent is RectTransform next) parent = next;
+                Vector2 p;
+                if (parent == direct) p = (Vector2)r.localPosition + new Vector2(r.rect.xMin, r.rect.yMax);
+                else
+                {
+                    // Through Viewport/Content: the top-left corner carried up by the local transforms (world space is
+                    // empty in a preview scene, the canvas has no scale there).
+                    p = (Vector2)r.localPosition + new Vector2(r.rect.xMin, r.rect.yMax);
+                    for (var t = direct; t != parent; t = (RectTransform)t.parent) p = (Vector2)t.localPosition + Vector2.Scale(p, t.localScale);
+                }
                 var got = new[] { p.x - parent.rect.xMin, parent.rect.yMax - p.y, r.rect.width, r.rect.height };
                 var want = new[] { b.x, b.y, b.w, b.h };
                 for (int k = 0; k < 4; k++)
@@ -222,11 +235,67 @@ static class ViceUIPhase6Tests
                 }
                 count++;
             }
-            foreach (var c in b.children ?? Array.Empty<Box>()) Visit(c, false);
+            foreach (var c in b.children ?? Array.Empty<Box>()) Visit(c, b);
         }
-        Visit(data, true);
-        if (worst > 1) throw new Exception($"{Path.GetFileName(json)}: Δ {worst:0.##} px at {where}");
+        Visit(data, null);
+        if (worst > 1) throw new Exception($"{Path.GetFileName(json)}: Δ {worst:0.##} px at {where}; " + Debug(root));
         return $"{count} boxes, max Δ {worst:0.##} px ({where})";
+    }
+
+    static string Debug(GameObject root) => string.Join(" | ", root.GetComponentsInChildren<RectTransform>(true).Take(12).Select(t =>
+        $"{t.name} p={t.parent?.name} lp={(Vector2)t.localPosition} r={t.rect} s={t.lossyScale.x:0.###}"));
+
+    // Scroll.html: a block that scrolls (overflow-y:auto) with a sticky header (position:sticky; top:0). The content
+    // is as tall as Chrome's scroll area; scrolled by 150 px and to the end the rows move under the header, which
+    // stays at the top of the view, as Chrome lays them out with scrollTop 150 and 245 (the end).
+    static void Scroll()
+    {
+        GameObject prefab = null;
+        Try("build Scroll.html: a scroll view with a sticky header", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Scroll", "Input", Generated, Legacy);
+            var panel = prefab.GetComponentsInChildren<ScrollRect>(true).Single();
+            if (panel.name != "panel" || panel.horizontal || !panel.vertical) throw new Exception("scroll rect " + panel.name + " h " + panel.horizontal);
+            var stickies = prefab.GetComponentsInChildren<ViceSticky>(true);
+            if (stickies.Length != 1 || stickies[0].name != "head") throw new Exception("sticky: " + string.Join(",", stickies.Select(s => s.name)));
+            return AssetDatabase.GetAssetPath(prefab);
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            if (responsive) responsive.Simulate(new Vector2(1920, 1080));
+            var scroll = root.GetComponentInChildren<ScrollRect>(true);
+            var sticky = root.GetComponentInChildren<ViceSticky>(true);
+            string At(float offset, string json)
+            {
+                foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+                Canvas.ForceUpdateCanvases();
+                float max = Mathf.Max(0, scroll.content.rect.height - scroll.viewport.rect.height);
+                scroll.content.anchoredPosition = new Vector2(0, Mathf.Min(offset, max));
+                string tree;
+                try { tree = Tree(root, json, sticky.Apply); }
+                catch (Exception e)
+                {
+                    var head = (RectTransform)sticky.transform;
+                    throw new Exception($"sticky shift {sticky.Shift:0.##}, head {head.anchoredPosition} parent {head.parent.name} content {scroll.content.anchoredPosition} {scroll.content.localPosition} view {scroll.viewport.rect} — " + e.Message.Split(';')[0]);
+                }
+                return $"content {scroll.content.rect.height:0.##} px, scrolled {scroll.content.anchoredPosition.y:0.##}: " + tree;
+            }
+            Try("content as tall as Chrome's scroll area (545 px)", () =>
+            {
+                At(0, "Input/Scroll-0.json");
+                if (Mathf.Abs(scroll.content.rect.height - 545) > 1) throw new Exception("content height " + scroll.content.rect.height);
+                return "content " + scroll.content.rect.height;
+            });
+            Try("not scrolled: equals Chrome (Scroll-0.json)", () => At(0, "Input/Scroll-0.json"));
+            Try("scrolled 150 px: rows under the header, header at the top (Scroll-150.json)", () => At(150, "Input/Scroll-150.json"));
+            Try("scrolled to the end (245 px): (Scroll-400.json)", () => At(400, "Input/Scroll-400.json"));
+            Try("back to the top: equals Chrome (Scroll-0.json)", () => At(0, "Input/Scroll-0.json"));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
 
     static void Try(string name, Func<string> body)

@@ -56,7 +56,7 @@ namespace ViceEmporium.ViceUI.Editor
                     }
                     obj.gameObject.AddComponent<ViceSkin>().Configure(surface,text,styles);
                 }
-                var container=n.list?obj.Find("Viewport/Content"):obj;
+                var container=Inner(n,obj);
                 for(int i=0;i<n.children.Length;i++)Visit(container,nodes.Select(v=>v.children[i]).ToArray());
             }
             Visit(root,variants.ToArray());

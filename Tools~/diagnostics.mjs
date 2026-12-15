@@ -123,7 +123,7 @@ export function autoBehaviour(){
    // An inline-level box (a button, an inline-block) may stand alone on its line between blocks.
    if(inlineBox(c)&&(k>0&&inlineBox(flowKids[k-1])||k<flowKids.length-1&&inlineBox(flowKids[k+1]))){why=c.localName+' shares its line with another inline box';break}
    if(inlineBox(c)&&!/^inline-(block|flex|grid|table)$/.test(cs.display)){why=c.localName+' is display:'+cs.display;break}
-   if(cs.position!=='static'&&cs.position!=='relative'){why=c.localName+' is position:'+cs.position;break}
+   if(!['static','relative','sticky'].includes(cs.position)){why=c.localName+' is position:'+cs.position;break}
    if(c.getAnimations().length){why=c.localName+' is animated';break}
   }
   if(why){if(flowKids.length>1)result.static.push({id:el.id,why});continue}
@@ -153,34 +153,38 @@ export function autoBehaviour(){
   }
   if(!why)for(const c of el.children){
    const cs=getComputedStyle(c);
-   if(!['static','relative','absolute'].includes(cs.position)){why=c.localName+' is position:'+cs.position;break}
+   if(!['static','relative','absolute','sticky'].includes(cs.position)){why=c.localName+' is position:'+cs.position;break}
    if(c.getAnimations().length){why=c.localName+' is animated';break}
    if(grid&&cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto'||[cs.marginLeft,cs.marginRight,cs.marginTop,cs.marginBottom].some(v=>parseFloat(v)))){why=c.localName+' is placed or has margins in the grid';break}
-  }
-  // A scrolling column of equal rows is a scroll list (data-flow + data-scroll), not a live layout.
-  const scrolls=/auto|scroll/.test(s.overflowY);
-  if(scrolls&&!grid&&s.flexDirection==='column'&&!el.hasAttribute('data-scroll')){
-   const kids=[...el.children],first=kids[0].getBoundingClientRect();
-   if(kids.every(c=>{const r=c.getBoundingClientRect();return Math.abs(r.width-first.width)<.5&&Math.abs(r.height-first.height)<.5})){
-    el.setAttribute('data-flow','');el.setAttribute('data-scroll','');el.setAttribute('data-vice-scroll','');result.scrolls.push(el.id);continue;
-   }
-   result.unclipped.push({id:el.id,why:'overflow-y:'+s.overflowY+' on a column whose rows differ in size (a scroll list needs rows of one size)'});
   }
   if(why){result.static.push({id:el.id,why});continue}
   el.setAttribute('data-layout','');el.setAttribute('data-vice-layout','');result.layouts.push(el.id);
   const clips=s.overflow==='hidden'||s.overflow==='clip'&&s.overflowClipMargin==='0px'&&['Top','Right','Bottom','Left'].every(k=>!parseFloat(s['border'+k+'Width']));
   if(clips&&!el.hasAttribute('data-bleed')){el.setAttribute('data-clip','');el.setAttribute('data-vice-clip','');result.clips.push(el.id)}
  }
+ // A live container that scrolls (overflow auto or scroll) becomes a scroll view: its items are laid out in a
+ // content box that moves under a mask, as tall or wide as Chrome's scroll area (data-vice-scroll = y, x or both).
+ for(const el of main.querySelectorAll('[data-vice-layout],[data-vice-block]')){
+  const s=getComputedStyle(el);
+  // overflow-y:auto turns a visible overflow-x into auto as well: an axis scrolls when the author asks for scroll, or
+  // for auto when its content overflows now; a box that scrolls on neither axis yet scrolls vertically.
+  const ox=s.overflowX,oy=s.overflowY;
+  if(!/auto|scroll/.test(ox+oy))continue;
+  const x=ox==='scroll'||ox==='auto'&&el.scrollWidth>el.clientWidth+1;
+  const y=oy==='scroll'||oy==='auto'&&(el.scrollHeight>el.clientHeight+1||!x);
+  el.setAttribute('data-vice-scroll',x&&y?'both':x?'x':'y');el.removeAttribute('data-clip');el.removeAttribute('data-vice-clip');
+  result.clips=result.clips.filter(id=>id!==el.id);result.scrolls.push(el.id);
+ }
  // Clipping and scrolling that nothing above turned into data-clip or data-scroll would draw the overflow in Unity.
  for(const el of main.querySelectorAll('*')){
-  if(el.hasAttribute('data-clip')||el.hasAttribute('data-scroll')||el.closest('[data-static]')||result.unclipped.some(u=>u.id===el.id))continue;
+  if(el.hasAttribute('data-clip')||el.hasAttribute('data-scroll')||el.hasAttribute('data-vice-scroll')||el.closest('[data-static]')||result.unclipped.some(u=>u.id===el.id))continue;
   const s=getComputedStyle(el);
   if(s.overflowX==='visible'&&s.overflowY==='visible')continue;
   if(el.matches('input,select,textarea,button,img'))continue;
   const clips=s.overflow==='hidden'||s.overflow==='clip'&&s.overflowClipMargin==='0px'&&['Top','Right','Bottom','Left'].every(k=>!parseFloat(s['border'+k+'Width']));
   if(clips&&!el.hasAttribute('data-bleed')&&el.children.length){el.setAttribute('data-clip','');el.setAttribute('data-vice-clip','');result.clips.push(el.id);continue}
   if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
-   result.unclipped.push({id:el.id,why:'overflow '+s.overflowX+' '+s.overflowY+' with content beyond the box; Unity clips boxes with overflow:hidden (data-clip) and scrolls columns of equal rows (data-scroll)'});
+   result.unclipped.push({id:el.id,why:'overflow '+s.overflowX+' '+s.overflowY+' with content beyond the box; Unity clips boxes with overflow:hidden (data-clip) and scrolls live containers (block, flex or grid)'});
  }
  return result;
 }
@@ -283,7 +287,7 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
@@ -303,7 +307,9 @@ export function audit(){
   const css=getComputedStyle(el);
   if(css.display==='none'&&!adaptive)error('VUI020','display','Use data-hidden on a measurable node instead of display:none');
   if(css.visibility!=='visible'&&!el.closest('[data-hidden]'))warn('VUI021','visibility','Unity does not inherit CSS visibility. Use data-hidden');
-  if(css.position==='sticky'||(css.position==='fixed'&&!(adaptive&&el.parentElement===main)))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');
+  // Sticky is carried inside a scroll view (data-vice-scroll) for a top offset; elsewhere only its place is.
+  const stickyOk=css.position==='sticky'&&el.parentElement?.closest('[data-vice-scroll]')&&css.top!=='auto'&&css.bottom==='auto';
+  if(css.position==='sticky'&&!stickyOk||(css.position==='fixed'&&!(adaptive&&el.parentElement===main)))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');
   if(el.matches('button,input,select')&&css.pointerEvents==='none')warn('VUI023','pointer-events','Use disabled to block control input in Unity');
   if(el.matches('a[href],textarea,iframe,video,canvas,[contenteditable="true"]'))warn('VUI024',el.localName,'No native behaviour for this element. Use button, input or select');
   if(el.matches('[data-static],input,select'))return;

@@ -63,6 +63,10 @@ namespace ViceEmporium.ViceUI.Editor
             public string[] options;
             public int index;
             public bool list,disabled,@checked;
+            // A live container that scrolls (y, x or both) and Chrome's scroll area; position:sticky with a top offset.
+            public string scroll;
+            public float[] scrollSize;
+            public Sticky sticky;
             // Format 2 (0.4.13-preview.2): window fit, profiles from @media and per-profile values.
             public int format;
             public string fit;
@@ -175,6 +179,44 @@ namespace ViceEmporium.ViceUI.Editor
             return atlas;
         }
 
+        // JsonUtility fills every class field, so a node without position:sticky gets one too: `on` tells them apart.
+        [Serializable] public class Sticky { public bool on; public float top; }
+
+        // The node's children live in Viewport/Content for scroll lists (data-scroll) and scroll views (scroll).
+        static Transform Inner(Node n,Transform t)=>n.list||!string.IsNullOrEmpty(n.scroll)?t.Find("Viewport/Content"):t;
+
+        // A live container that scrolls: ScrollRect on the box, a masked viewport, a content box as large as the
+        // scroll area that carries the layout and follows its preferred size.
+        static RectTransform ScrollView(Node n,RectTransform r)
+        {
+            bool y=n.scroll!="x",x=n.scroll!="y";
+            var scroll=r.gameObject.AddComponent<ScrollRect>();
+            scroll.vertical=y;
+            scroll.horizontal=x;
+            scroll.movementType=ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity=38;
+            var viewport=Rect("Viewport",r,r.gameObject.scene);
+            Stretch(viewport);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            // The view takes wheel and drag over its empty parts too.
+            var hit=viewport.gameObject.AddComponent<Image>();
+            hit.color=Color.clear;
+            hit.canvasRenderer.cullTransparentMesh=true;
+            var content=Rect("Content",viewport,r.gameObject.scene);
+            content.pivot=new Vector2(0,1);
+            content.anchorMin=new Vector2(0,1);
+            content.anchorMax=new Vector2(y&&!x?1:0,1);
+            float w=n.scrollSize?.Length==2?n.scrollSize[0]:n.w,h=n.scrollSize?.Length==2?n.scrollSize[1]:n.h;
+            content.sizeDelta=new Vector2(y&&!x?0:w,h);
+            content.anchoredPosition=Vector2.zero;
+            var fit=content.gameObject.AddComponent<ContentSizeFitter>();
+            if(y) fit.verticalFit=ContentSizeFitter.FitMode.PreferredSize;
+            if(x) fit.horizontalFit=ContentSizeFitter.FitMode.PreferredSize;
+            scroll.viewport=viewport;
+            scroll.content=content;
+            return content;
+        }
+
         static void Emit(Node n, Transform parent, Func<string,bool,TMP_FontAsset> resolveFont, Texture2D atlas)
         {
             var r = Rect(n.id,parent,parent.gameObject.scene);
@@ -193,11 +235,14 @@ namespace ViceEmporium.ViceUI.Editor
                 Stretch(r);
                 r.gameObject.AddComponent<ViceTransform>().Configure(axis,n.pose);
             }
+            RectTransform scrollContent=null;
             if(n.layouts?.Length>0)
             {
-                r.gameObject.AddComponent<ViceLayout>().Configure(n.layouts);
-                if(n.layouts[0].autoHeight) r.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
+                if(!string.IsNullOrEmpty(n.scroll)) scrollContent=ScrollView(n,r);
+                (scrollContent??r).gameObject.AddComponent<ViceLayout>().Configure(n.layouts);
+                if(!scrollContent && n.layouts[0].autoHeight) r.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
             }
+            if(n.sticky!=null && n.sticky.on) layoutSlot.gameObject.AddComponent<ViceSticky>().top=n.sticky.top;
             bool interactive=n.states!=null && n.states.Length>=5;
             bool animated=n.track?.frames!=null && n.track.frames.Length>1;
             if (!n.affine && (interactive || animated))
@@ -329,7 +374,7 @@ namespace ViceEmporium.ViceUI.Editor
                 if(n.hoverFrames?.Length>1)
                     r.GetComponent<ViceButton>().ConfigureHover(n.hoverFrames.Select(UV).ToArray());
             }
-            var container=Flow(n,r);
+            var container=scrollContent??Flow(n,r);
             foreach (var child in n.children) Emit(child,container,resolveFont,atlas);
             if(n.timeline)
             {
@@ -452,7 +497,7 @@ namespace ViceEmporium.ViceUI.Editor
                     binding.column=child.GetComponent<VerticalLayoutGroup>();
                     used=true;
                 }
-                binding.layout=child.GetComponent<ViceLayout>();
+                binding.layout=Inner(node,child).GetComponent<ViceLayout>();
                 if(binding.layout && (node.layouts?.Length>1)) used=true;
                 if(node.layouts?.Length>0 && node.layouts[0].autoHeight && !child.GetComponent<ContentSizeFitter>())
                     child.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
@@ -500,7 +545,7 @@ namespace ViceEmporium.ViceUI.Editor
                     used=true;
                 }
                 if(used) targets.Add(binding);
-                foreach(var c in node.children) Collect(c,node.list?child.Find("Viewport/Content"):child);
+                foreach(var c in node.children) Collect(c,Inner(node,child));
             }
             foreach(var c in data.children) Collect(c,main);
             var widths=data.legacy || data.format<2 ? data.widths : new[]{ (int)data.w };

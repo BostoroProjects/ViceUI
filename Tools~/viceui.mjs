@@ -371,7 +371,8 @@ function extract(paint,frozen,chunk,plan){
    }
   }
   let pin;
-  const z=(s.position!=='static'||owner)?Number(s.zIndex)||0:0;
+  // A sticky box paints above the boxes that scroll under it (positioned, z-index auto: after the in-flow ones).
+  const z=(s.position!=='static'||owner)?Number(s.zIndex)||(s.position==='sticky'&&s.zIndex==='auto'?.5:0):0;
   const placed=adaptive&&el!==screen&&['absolute','fixed'].includes(s.position);
   if(placed&&!owner&&tracks.has(el))fail('an absolutely positioned element with keyframes needs a static wrapper in data-fit="adaptive"');
   if(placed&&s.position==='fixed'&&el.parentElement!==screen)fail('position:fixed is exported only for direct children of main');
@@ -403,7 +404,7 @@ function extract(paint,frozen,chunk,plan){
    pin={pinned:true,ax,bx,ay,by,x:r.left-parent.left-ax*parent.width,y:r.top-parent.top-ay*parent.height,
     w:r.width-(bx-ax)*parent.width,h:r.height-(by-ay)*parent.height};
   }else if(owner){
-   if(tracks.has(el)||!['static','relative'].includes(s.position))
+   if(tracks.has(el)||!['static','relative','sticky'].includes(s.position))
     fail('data-layout children require normal flow or absolute positioning, without animation');
    const p=getComputedStyle(el.parentElement);
    if(p.display==='grid'){
@@ -471,7 +472,11 @@ function extract(paint,frozen,chunk,plan){
   }
   // A live container with height:auto takes the height of its content, as in the browser.
   // In fixed screens too, so a container grows when its text gets longer at runtime.
-  if(layoutRule)layoutRule.autoHeight=!owner&&el!==screen&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
+  // A scroll view (data-vice-scroll): its items sit in a content box as large as Chrome's scroll area.
+  const scroller=live?el.getAttribute('data-vice-scroll')||'':'';
+  if(layoutRule)layoutRule.autoHeight=!owner&&el!==screen&&!scroller&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
+  // position:sticky with a top offset inside a scroll view: laid out in flow, held at the top while the view scrolls.
+  const sticky=s.position==='sticky'&&el.parentElement.closest('[data-vice-scroll]')&&s.top!=='auto'?{on:true,top:px(s.top)}:undefined;
   if(layoutRule?.autoHeight&&px(s.minHeight))layoutRule.minHeight=px(s.minHeight);
   const list=el.hasAttribute('data-scroll');
   const {list:repeat='',row='',field='',loc=''}=el.dataset;
@@ -797,7 +802,7 @@ function extract(paint,frozen,chunk,plan){
    (p.a!==1&&p.px!==.5)||(p.d!==1&&p.py!==.5))||!!track?.frames.some(f=>f.pose.b||f.pose.c);
   if(affine&&(row||clip||el===screen))fail('transform an inner wrapper instead of main, a repeated root or data-clip');
   if(!affine&&track)for(const f of track.frames)delete f.pose;
-  const children=flat||control||typography||text?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list,clip));
+  const children=flat||control||typography||text?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list,clip||!!scroller));
   if(layoutRule?.mode==='grid'&&layoutRule.columns&&children.some(c=>c.itemRule?.span>layoutRule.columns))
    fail('grid-column span exceeds explicit column count');
   // CSS order changes the layout order (stable: order, then document order); z-index the painting order. Unity's
@@ -820,7 +825,8 @@ function extract(paint,frozen,chunk,plan){
   const nextTheme=el.hasAttribute('data-next-theme');
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
-  return {id,auto:el.hasAttribute('data-vice-auto')||undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
+  return {id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,
+   scrollSize:scroller?[el.scrollWidth,el.scrollHeight]:undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
    gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:!!el.disabled,
    value:el.value||'',checked:!!el.checked,placeholder:el.placeholder||'',min:+el.min||0,max:el.max?+el.max:100,step:el.step==='any'?0:+el.step||1,

@@ -45,7 +45,7 @@ namespace ViceEmporium.ViceUI.Editor
                     });
                 }
                 var rows=new List<ViceBindings>();
-                var container=node.list?target.Find("Viewport/Content"):target;
+                var container=Inner(node,target);
                 foreach(var child in node.children)
                 {
                     if(string.IsNullOrEmpty(child.row)) Walk(child,container,fields);
