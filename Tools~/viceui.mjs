@@ -316,7 +316,10 @@ function extract(paint,frozen,chunk,plan){
  // targets do. Each control is probed on a grid of points: whatever Chrome hits there instead of the control (a label,
  // a dialog, a backdrop) becomes a raycast target in Unity (block). Overlays that are not over a control yet but sit
  // above the page (position absolute or fixed with a positive z-index: menus, dialogs) block too.
- const blockers=new Set();
+ const blockers=new Set(),passes=new Map();
+ const draws=el=>{const cs=getComputedStyle(el);
+  return el.matches('img,svg,canvas,video')||cs.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||cs.backgroundImage!=='none'||
+   cs.borderImageSource!=='none'||[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())};
  for(const c of screen.querySelectorAll('button,input,select,textarea')){
   const q=c.getBoundingClientRect();
   const cs=getComputedStyle(c);
@@ -327,7 +330,10 @@ function extract(paint,frozen,chunk,plan){
    let hit=document.elementFromPoint(x,y);
    if(!hit||hit===c||c.contains(hit)||hit.contains(c))continue;
    while(hit&&hit!==screen&&!hit.id)hit=hit.parentElement;
-   if(hit&&hit!==screen&&screen.contains(hit))blockers.add(hit);
+   if(!hit||hit===screen||!screen.contains(hit))continue;
+   // A box that draws nothing (a transparent page or area laid over the controls) keeps letting the clicks through,
+   // as Unity always did; VUI069 says that the browser would stop them.
+   if(draws(hit))blockers.add(hit);else if(!passes.has(hit))passes.set(hit,c.id);
   }
  }
  for(const el of screen.querySelectorAll('*')){
@@ -1031,6 +1037,8 @@ function extract(paint,frozen,chunk,plan){
    if(!flat&&!el.hasAttribute('data-composite'))el.style.webkitTextFillColor='transparent';
   }
  }
+ layout.textIssues=(layout.textIssues||[]).concat([...passes].map(([el,control])=>({code:'VUI069',id:el.id,property:'pointer-events',
+  message:'This box draws nothing but lies over '+control+' and takes its clicks in Chrome; Unity lets them through to the control. Give it pointer-events:none so the page behaves the same in the browser'})));
  return layout;
 }
 const json=process.argv.includes('--json')&&(mode==='validate'||mode==='build');

@@ -14,6 +14,7 @@ const compile=(file,mode='build')=>{
  const r=spawnSync(process.execPath,[compiler,file,path.join(work,'out'),mode,'--json'],{encoding:'utf8',maxBuffer:64e6,windowsHide:true});
  try{return JSON.parse(r.stdout)}catch{throw Error('compiler output: '+r.stdout.slice(0,400)+r.stderr.slice(0,400))}
 };
+const variant=(name,html)=>{const f=path.join(work,name+'.html');fs.writeFileSync(f,html.replaceAll('url(fonts/','url(../fonts/'));return f};
 const nodes=json=>{const all=new Map();(function f(n){all.set(n.id,n);for(const c of n.children||[])f(c)})(json);return all};
 try{
  const report=compile(path.join(fixtures,'Layers.html'));
@@ -37,5 +38,10 @@ try{
  const issues=compile(faded,'validate').issues.filter(i=>i.code==='VUI066');
  assert.deepEqual([...new Set(issues.map(i=>i.id))],['cards'],JSON.stringify(issues));
  assert.match(issues[0].message,/c2 shows c1 through it/);
- console.log('Layers OK — z-index and stacking contexts, click areas (block, inert), group opacity (VUI066)');
+ // A transparent box over a control keeps letting the clicks through in Unity (as before) and is reported (VUI069).
+ const veiled=compile(variant('Veiled',source.replace('<div class="ghost"','<div id="veil" style="position:absolute;left:40px;top:500px;width:200px;height:60px"></div><div class="ghost"')),'build');
+ assert.equal(veiled.ok,true,JSON.stringify(veiled.issues));
+ assert.ok(veiled.issues.some(i=>i.code==='VUI069'&&i.id==='veil'),JSON.stringify(veiled.issues.map(i=>[i.code,i.id])));
+ assert.equal(nodes(JSON.parse(fs.readFileSync(path.join(work,'out','Veiled.json'),'utf8'))).get('veil').block,undefined);
+ console.log('Layers OK — z-index and stacking contexts, click areas (block, inert), group opacity (VUI066), transparent overlays reported (VUI069)');
 }finally{fs.rmSync(work,{recursive:true,force:true})}
