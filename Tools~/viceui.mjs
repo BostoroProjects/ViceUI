@@ -215,17 +215,19 @@ function extract(paint,frozen,chunk,plan){
   return {id,profileHidden:true,children:leaf?[]:[...el.children].filter(c=>!c.dataset.viceCopy&&!(layered&&c.hasAttribute('data-layer'))).map(stub)};
  }
  const texts=[],textIssues=[];
+ // Some Chrome builds report flex-start/flex-end as flow-start/flow-end in computed styles.
+ const flowless=x=>x==='flow-start'?'flex-start':x==='flow-end'?'flex-end':x;
  // Typography of a text node. data-type keeps the strict 0.4 checks; other text follows the
  // browser and reports what Unity cannot reproduce.
  // Where a flex or grid container puts its anonymous text item: vertical position of the
  // line box and, for a single line, the horizontal one.
  function place(s,align,el){
-  const v=x=>['center','safe center','unsafe center'].includes(x)?'center':['flex-end','end','last baseline','self-end'].includes(x)?'bottom':'top';
-  const h=x=>['center','safe center','unsafe center','space-around','space-evenly'].includes(x)?'center':['flex-end','end','right','self-end'].includes(x)?'right':null;
+  const v=x=>(x=flowless(x),['center','safe center','unsafe center'].includes(x)?'center':['flex-end','end','last baseline','self-end'].includes(x)?'bottom':'top');
+  const h=x=>(x=flowless(x),['center','safe center','unsafe center','space-around','space-evenly'].includes(x)?'center':['flex-end','end','right','self-end'].includes(x)?'right':null);
   if(s.display==='flex'||s.display==='inline-flex'){
    const row=!s.flexDirection.startsWith('column'),rev=s.flexDirection.endsWith('reverse');
    if(row)return {valign:v(s.alignItems),align:h(s.justifyContent)||(rev&&s.justifyContent==='normal'?'right':align)};
-   return {valign:rev&&['normal','flex-start'].includes(s.justifyContent)?'bottom':v(s.justifyContent),align:h(s.alignItems)||align};
+   return {valign:rev&&['normal','flex-start'].includes(flowless(s.justifyContent))?'bottom':v(s.justifyContent),align:h(s.alignItems)||align};
   }
   if(s.display==='grid'||s.display==='inline-grid')
    return {valign:v(s.alignItems==='normal'?s.alignContent:s.alignItems),align:h(s.justifyItems)||h(s.justifyContent)||align};
@@ -336,11 +338,11 @@ function extract(paint,frozen,chunk,plan){
    const grid=s.display==='grid';
    if(!grid&&(s.display!=='flex'||!['row','column'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&s.flexWrap==='wrap'))))
     fail('data-layout supports grid, flex row with optional wrap or nowrap column');
-   if(!['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly'].includes(s.justifyContent)||
-      !['normal','start','end','flex-start','flex-end','center','stretch'].includes(s.alignItems))
-    fail('unsupported alignment');
+   if(!['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly'].includes(flowless(s.justifyContent))||
+      !['normal','start','end','flex-start','flex-end','center','stretch'].includes(flowless(s.alignItems)))
+    fail('unsupported alignment: justify-content '+s.justifyContent+', align-items '+s.alignItems);
    const inset=side=>px(s['padding'+side])+px(s['border'+side+'Width']);
-   layoutRule={wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection,align:s.alignItems,justify:s.justifyContent,
+   layoutRule={wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
     gapX:px(s.columnGap),gapY:px(s.rowGap),left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')};
    if(grid){
     const spec=typed('grid-template-columns');
@@ -410,8 +412,8 @@ function extract(paint,frozen,chunk,plan){
       min:px(min),max:max==='none'?1e7:px(max),before:px(s['margin'+lo]),after:px(s['margin'+hi]),
       offset:s.position==='relative'?px(s[lo.toLowerCase()]):0};
     }
-    if(!['auto','normal','stretch','center','start','end','flex-start','flex-end'].includes(s.alignSelf))fail('unsupported align-self');
-    itemRule={align:s.alignSelf,x:axis('width','Left','Right',r.width,p.flexDirection==='row'),
+    if(!['auto','normal','stretch','center','start','end','flex-start','flex-end'].includes(flowless(s.alignSelf)))fail('unsupported align-self');
+    itemRule={align:flowless(s.alignSelf),x:axis('width','Left','Right',r.width,p.flexDirection==='row'),
      y:axis('height','Top','Bottom',r.height,p.flexDirection==='column'),grow:+s.flexGrow,shrink:+s.flexShrink};
    }
   }

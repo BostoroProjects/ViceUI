@@ -105,7 +105,7 @@ static class ViceUIPhase3Tests
         });
         if (!prefab) return;
 
-        Try("relayout: a longer text moves its neighbours as in Chrome (no rebuild)", () => Relayout());
+        Try("relayout: a longer text moves its neighbours as in Chrome (no rebuild; end-aligned row with min-width, centred card with a wrapping name)", () => Relayout());
         Try("boxes sized by their text follow longer and shorter values (left, right, centre, flex items, auto height)", () => TextFit());
         Try("format 2 JSON still imports with 0.4 text (automatic size, no ViceText)", () =>
         {
@@ -231,7 +231,15 @@ static class ViceUIPhase3Tests
                 string de = t.Label.font.name;
                 t.SetLanguage("ru");
                 Expect(ru.Contains("Play") && en.Contains("ChakraPetch-SemiBold") && de == en && t.Label.font.name == ru, $"ru {ru}, en {en}, de {de}");
-                return $"ru {ru}; en/de {en}";
+                // A row cloned at run time (data-list) keeps the language of its template.
+                t.SetLanguage("en");
+                var copy = Object.Instantiate(t.transform.parent.gameObject, t.transform.parent.parent).GetComponentInChildren<ViceText>();
+                copy.Set("Long value");
+                string cloned = copy.Language + " " + copy.Label.font.name;
+                Object.DestroyImmediate(copy.transform.parent.gameObject);
+                t.SetLanguage("ru");
+                Expect(cloned == "en " + en, "clone " + cloned);
+                return $"ru {ru}; en/de {en}; clone {cloned}";
             });
             Try("inline formatting: strong, em, u, s, small, sub, sup in one label", () =>
             {
@@ -291,13 +299,13 @@ static class ViceUIPhase3Tests
             ViceText Text(string id) => root.GetComponentsInChildren<ViceText>(true).Single(t => t.Label.name == id + "-text");
             string Compare(string json)
             {
-                foreach (var id in new[] { "row", "column" }) LayoutRebuilder.ForceRebuildLayoutImmediate(Find(id));
+                foreach (var id in new[] { "row", "column", "end", "card" }) LayoutRebuilder.ForceRebuildLayoutImmediate(Find(id));
                 var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
                 var boxes = new Dictionary<string, Box>();
                 void Index(Box b) { boxes[b.id] = b; foreach (var c in b.children ?? Array.Empty<Box>()) Index(c); }
                 Index(data);
                 float worst = 0; string where = "";
-                foreach (var id in new[] { "chipA", "chipB", "chipC", "desc", "after" })
+                foreach (var id in new[] { "chipA", "chipB", "chipC", "desc", "after", "endA", "endB", "cardName", "cardSub" })
                 {
                     var r = Find(id);
                     var parent = (RectTransform)r.parent;
@@ -314,7 +322,7 @@ static class ViceUIPhase3Tests
                 }
                 if (worst > 1)
                 {
-                    var detail = string.Join(", ", new[] { "row", "chipA", "chipB", "chipC", "column", "desc", "after" }.Select(id =>
+                    var detail = string.Join(", ", new[] { "row", "chipA", "chipB", "chipC", "column", "desc", "after", "end", "endA", "endB", "card", "cardName", "cardSub" }.Select(id =>
                     {
                         var r = Find(id);
                         var t = r.Find(id + "-text")?.GetComponent<ViceText>();
@@ -327,9 +335,13 @@ static class ViceUIPhase3Tests
             string before = Compare("Input/Relayout.json");
             Text("chipA").Set("Очень длинная подпись кнопки");
             Text("desc").Set("Длинное описание, которое переносится на несколько строк внутри колонки шириной 360 пикселей и сдвигает следующий блок вниз.");
+            Text("endA").Set("ВЫБРАТЬ ЛЮБОЕ ПРИЛОЖЕНИЕ");
+            Text("cardName").Set("ПРОГРЕССИЯ МАНЬЯЧКА");
             string longer = Compare("Input/RelayoutLong.json");
             Text("chipA").Set("Коротко");
             Text("desc").Set("Короткое описание");
+            Text("endA").Set("ВЫБРАТЬ");
+            Text("cardName").Set("ПРОГРЕССИЯ");
             string after = Compare("Input/Relayout.json");
             return $"short {before}; long {longer}; short again {after}";
         }
@@ -406,7 +418,17 @@ static class ViceUIPhase3Tests
             string afterLong = Compare("Input/TextFitLong.json");
             foreach (var kv in original) Text(kv.Key).Set(kv.Value);
             string again = Compare("Input/TextFit.json");
-            return $"original {before}; longer {afterLong}; original again {again}";
+            // Overflow as CSS sees it: none of these boxes overflows; a fixed button with more
+            // lines than it holds does, and stops when its value fits again.
+            var over = ids.Where(id => Text(id).Overflows).ToList();
+            Expect(over.Count == 0, "overflow reported for " + string.Join(", ", over));
+            var button = Text("btn");
+            string label = button.Source;
+            button.Set("ЗАКРЕПИТЬ ЭТОТ МОДУЛЬ НА РАБОЧЕМ СТОЛЕ ЧИПА НАВСЕГДА");
+            Expect(button.Overflows, "a button with four lines in a two-line box does not report overflow");
+            button.Set(label);
+            Expect(!button.Overflows, "overflow stays after the value fits again");
+            return $"original {before}; longer {afterLong}; original again {again}; CSS overflow only for the overfull button";
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

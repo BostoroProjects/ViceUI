@@ -11,6 +11,13 @@ main{width:1920px;height:1080px;position:relative}
 #chipB{font-weight:bold;letter-spacing:1px}
 #column{position:absolute;left:40px;top:200px;width:360px;display:flex;flex-direction:column;gap:8px}
 .desc{font:16px/22px Play;padding:4px 8px;border-left:2px solid #e9b25c}
+/* A footer row aligned to the end whose labels keep a minimum width (the chip's hints), and a card
+   column centred on both axes whose name wraps (the chip's application card). */
+#end{position:absolute;left:40px;top:120px;width:600px;height:40px;display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.hint{min-width:76px;font:15px Play;letter-spacing:.45px}
+#card{position:absolute;left:700px;top:200px;width:202px;height:184px;display:flex;flex-direction:column;justify-content:center;align-items:center;border:3px solid #d4a155}
+#cardName{width:180px;font:bold 18px/29px Play;text-align:center}
+#cardSub{width:180px;margin-top:4px;font:15px/26px Play;text-align:center}
 </style></head><body>
 <main id="relayout">
  <div id="row" data-layout>
@@ -21,6 +28,14 @@ main{width:1920px;height:1080px;position:relative}
  <div id="column" data-layout>
   <div id="desc" class="desc">Короткое описание</div>
   <div id="after" class="desc">Следующий блок</div>
+ </div>
+ <div id="end" data-layout>
+  <span id="endA" class="hint">ВЫБРАТЬ</span>
+  <span id="endB" class="hint">ЗАКРЫТЬ</span>
+ </div>
+ <div id="card" data-layout>
+  <b id="cardName">ПРОГРЕССИЯ</b>
+  <small id="cardSub">Карта технологий</small>
  </div>
 </main>
 </body></html>

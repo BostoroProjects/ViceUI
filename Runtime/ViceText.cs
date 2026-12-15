@@ -61,8 +61,9 @@ namespace ViceEmporium.ViceUI
         [SerializeField] string source="";
         // Edges that move when the box follows its text: left, right or both; up, down or both.
         [SerializeField] string growX="right",growY="down";
-        int profile;
-        string language="";
+        // Serialized so that rows cloned at run time keep the profile and language of their template.
+        [SerializeField] int profile;
+        [SerializeField] string language="";
 
         public TMP_Text Label=>label;
         public string Source=>source;
@@ -71,6 +72,27 @@ namespace ViceEmporium.ViceUI
         public string TextTransform=>textTransform;
         public string WhiteSpace=>whiteSpace;
         public float Shrink { get=>shrink; set { shrink=Mathf.Clamp(value,.01f,1); Apply(); } }
+
+        // Whether the value needs more room than its box has, as CSS sees it: a line wider than
+        // the box when lines do not wrap, or more lines than the box height holds. Glyphs that
+        // reach a little past a tight line box (TMP's isTextOverflowing) are not overflow, as in
+        // the browser; an ellipsis or a clip is the box's own answer.
+        public bool Overflows
+        {
+            get
+            {
+                var b=CurrentBox;
+                if(!label || b==null || label.overflowMode==TextOverflowModes.Ellipsis) return false;
+                label.ForceMeshUpdate();
+                var r=label.rectTransform.rect;
+                bool wraps=label.textWrappingMode==TextWrappingModes.Normal || label.textWrappingMode==TextWrappingModes.PreserveWhitespace;
+                if(!wraps && PreferredWidth()>r.width+1) return true;
+                int lines=Mathf.Max(1,label.textInfo.lineCount);
+                float room=r.height-b.insets.y-b.insets.w;
+                int fit=Mathf.Max(1,Mathf.FloorToInt((room+1)/Mathf.Max(1e-3f,lineBox)));
+                return lines>fit && !b.fitHeight;
+            }
+        }
 
         // Which edges of a box sized by its text move (from where Chrome grew it).
         public void SetGrowth(string horizontal,string vertical)
