@@ -20,6 +20,12 @@ namespace ViceEmporium.ViceUI.Editor
         [Serializable] class Node
         {
             public string id, text, image, align, family;
+            public ViceBackgroundPaint.Spec background;
+            public Picture picture;
+            public ViceTextShadow.Shadow[] textShadow;
+            public Shape shape;
+            public Filter filter;
+            public Tile over;
             public float alpha,spacing;
             public bool typography;
             public TextStyle typeStyle;
@@ -106,6 +112,13 @@ namespace ViceEmporium.ViceUI.Editor
             public ViceTransform.Pose pose;
             public Color bg,ink;
         }
+        // An <img> drawn by ViceImage: object-fit, object-position, content-box insets (top, right, bottom, left) and the
+        // content box's corner radii.
+        // The shape that clips a box (ViceShape): kind box, polygon, circle, ellipse or inset; leaf when only hits are cut.
+        [Serializable] class Shape { public string kind, extent; public float[] reference; public ViceBackgroundPaint.Len[] radii, inset; public ViceShape.Point[] points; public ViceBackgroundPaint.Len rx, ry; public ViceShape.Point at; public ViceBackgroundPaint.Spec gradient; public bool soft, leaf; }
+        // A CSS filter over live contents: colour matrices (20 numbers each) and a blur in CSS px.
+        [Serializable] class Filter { public float[] matrices; public float blur; public ViceTextShadow.Shadow[] shadows; }
+        [Serializable] class Picture { public string fit; public ViceBackgroundPaint.Len x, y; public float[] inset; public ViceBackgroundPaint.Len[] radii; }
         [Serializable] class Tile { public int x,y,w,h,pad,slice; public int[] border,pads; public bool repeat; public Color backdrop; public string key; }
 #pragma warning restore CS0649
         static RectTransform Rect(string name, Transform parent, Scene scene)
@@ -349,20 +362,46 @@ namespace ViceEmporium.ViceUI.Editor
                 hidden.alpha=0;hidden.interactable=false;hidden.blocksRaycasts=false;
             }
             if (n.flatten && !animated) r.gameObject.AddComponent<ViceFlatten>().alpha=n.alpha;
+            if (n.filter!=null && (n.filter.matrices?.Length>=20 || n.filter.blur>0 || n.filter.shadows?.Length>0))
+            {
+                // filter over live contents: the box is drawn as one layer through the filter.
+                if(!r.TryGetComponent<ViceFlatten>(out var layerFilter)) { layerFilter=r.gameObject.AddComponent<ViceFlatten>(); layerFilter.alpha=n.alpha; }
+                layerFilter.matrices=n.filter.matrices;layerFilter.blur=n.filter.blur;layerFilter.shadows=n.filter.shadows;
+            }
             if (animated) r.gameObject.AddComponent<ViceMotion>().Configure(n.track,opacity);
             if (n.clip) r.gameObject.AddComponent<RectMask2D>();
             if (!string.IsNullOrEmpty(n.control)) { Control(n,r,resolveFont(n.family,n.bold)); return; }
             Graphic graphic=null;
+            // Gradients painted at the runtime size; the baked tile (borders, shadows, outline) is an overlay above them.
+            bool painted=n.background!=null && n.background.layers!=null && n.background.layers.Length>0;
+            // A clipping shape takes the box's graphic slot (stencil and hits): the box's own painting moves to children.
+            bool shaped=n.shape!=null && !string.IsNullOrEmpty(n.shape.kind);
+            // A button keeps its own graphic (its states swap it); only a plain box hands its graphic slot to the shape.
+            bool shapeOwnsGraphic=shaped && !(n.button || n.states!=null && n.states.Length>0);
+            if (painted)
+            {
+                var host=r;
+                if (shapeOwnsGraphic)
+                {
+                    host=Rect("Background",r,r.gameObject.scene);
+                    host.SetAsFirstSibling();
+                    host.anchorMin=Vector2.zero;host.anchorMax=Vector2.one;host.offsetMin=host.offsetMax=Vector2.zero;
+                    host.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+                }
+                var surface=host.gameObject.AddComponent<ViceBackground>();
+                surface.Configure(n.background);
+                if (host==r) graphic=surface; else surface.raycastTarget=false;
+            }
             if (n.tile!=null && n.tile.w>0)
             {
                 var a=n.tile;
                 var layer=r;
-                if (a.pad>0)
+                if (a.pad>0 || painted || shapeOwnsGraphic)
                 {
                     // Paint beyond the box (shadows, outline, glow), per side: top, right, bottom, left.
                     var p=a.pads!=null && a.pads.Length==4 ? a.pads : new[]{a.pad,a.pad,a.pad,a.pad};
                     layer=Rect("Decoration",r,r.gameObject.scene);
-                    layer.SetAsFirstSibling();
+                    layer.SetSiblingIndex(r.Find("Background") ? 1 : 0);
                     layer.anchorMin=Vector2.zero;
                     layer.anchorMax=Vector2.one;
                     layer.offsetMin=new Vector2(-p[3],-p[2]);
@@ -387,11 +426,16 @@ namespace ViceEmporium.ViceUI.Editor
                     raw=sliced;
                 }
                 else raw=layer.gameObject.AddComponent<RawImage>();
-                if(layer!=r && n.clip) raw.maskable=false;
+                // The box's own border and shadow lie outside its overflow clip (CSS clip-path cuts them too).
+                // Only a decoration that reaches outside the padding box (border, shadow, outline) needs this; a plain
+                // background stays maskable, so a clipping box inside another one is cut by both.
+                bool outside=a.pad>0 || n.shape!=null && n.shape.reference!=null && n.shape.reference.Any(v=>v>0);
+                if(layer!=r && (n.clip || shaped) && !(shaped && n.shape.kind!="box") && outside) raw.maskable=false;
                 raw.texture=atlas;
                 raw.uvRect=new Rect((float)a.x/atlas.width,1f-(float)(a.y+a.h)/atlas.height,
                     (float)a.w/atlas.width,(float)a.h/atlas.height);
-                graphic=raw;
+                if (painted) raw.raycastTarget=false;
+                else graphic=raw;
                 if (a.pad>0 && n.button)
                 {
                     raw.raycastTarget=false;
@@ -400,7 +444,29 @@ namespace ViceEmporium.ViceUI.Editor
                     target.raycastTarget=true;
                 }
             }
-            else if (n.button || n.bg.a>0 || n.image.Length>0)
+            bool picture=n.image.Length>0 && n.picture!=null && !string.IsNullOrEmpty(n.picture.fit);
+            if (picture)
+            {
+                var sprite=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/"+n.image);
+                if (!sprite) throw new Exception(n.id+": expected a Sprite at Assets/"+n.image);
+                // Under a baked box (background, border, shadow) or inside a border or padding, the picture is a child
+                // laid over the content box.
+                var host=r;
+                var inset=n.picture.inset!=null && n.picture.inset.Length==4 ? n.picture.inset : new float[4];
+                if (graphic || shapeOwnsGraphic || inset.Any(v=>v!=0))
+                {
+                    host=Rect("Picture",r,r.gameObject.scene);
+                    host.anchorMin=Vector2.zero;host.anchorMax=Vector2.one;
+                    host.offsetMin=new Vector2(inset[3],inset[2]);host.offsetMax=new Vector2(-inset[1],-inset[0]);
+                    host.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+                }
+                var pic=host.gameObject.AddComponent<ViceImage>();
+                pic.Sprite=sprite;
+                pic.fit=n.picture.fit;pic.posX=n.picture.x;pic.posY=n.picture.y;
+                pic.radii=n.picture.radii!=null && n.picture.radii.Length==8 ? n.picture.radii : null;
+                if (host==r) graphic=pic; else pic.raycastTarget=false;
+            }
+            else if (graphic==null && !painted && !shapeOwnsGraphic && (n.button || n.bg.a>0 || n.image.Length>0))
             {
                 var img=r.gameObject.AddComponent<Image>();
                 graphic=img;
@@ -411,6 +477,41 @@ namespace ViceEmporium.ViceUI.Editor
                     if (!img.sprite) throw new Exception("Expected Sprite: "+n.image);
                     img.color=Color.white;
                     img.preserveAspect=true;
+                }
+            }
+            // A button keeps its graphic for its states: its clip-path cuts only its hits (a hidden ViceShape child).
+            bool hitOnly=shaped && !shapeOwnsGraphic;
+            if (shaped)
+            {
+                var shapeHost=r;
+                if (hitOnly)
+                {
+                    shapeHost=Rect("@shape",r,r.gameObject.scene);
+                    shapeHost.anchorMin=Vector2.zero;shapeHost.anchorMax=Vector2.one;shapeHost.offsetMin=shapeHost.offsetMax=Vector2.zero;
+                    shapeHost.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+                }
+                var sh=shapeHost.gameObject.AddComponent<ViceShape>();
+                var d=n.shape;
+                sh.kind=d.kind;sh.reference=d.reference;sh.radii=d.radii!=null&&d.radii.Length==8?d.radii:null;sh.points=d.points;
+                sh.rx=d.rx;sh.ry=d.ry;sh.at=d.at;sh.extent=d.extent??"";sh.inset=d.inset;sh.soft=d.soft;
+                sh.gradient=d.gradient!=null&&d.gradient.layers!=null&&d.gradient.layers.Length>0?d.gradient:null;
+                if (d.leaf || d.soft || hitOnly) sh.color=new Color(1,1,1,0);
+                else r.gameObject.AddComponent<Mask>().showMaskGraphic=false;
+                if (hitOnly)
+                {
+                    sh.raycastTarget=false;
+                    r.gameObject.AddComponent<ViceHitShape>().shape=sh;
+                }
+                if (d.soft && !d.leaf)
+                {
+                    // A soft mask (mask-image): the box is drawn as one layer and faded by the mask.
+                    if(!r.TryGetComponent<ViceFlatten>(out var layerEffect)) { layerEffect=r.gameObject.AddComponent<ViceFlatten>(); layerEffect.alpha=n.alpha; }
+                    layerEffect.mask=sh;
+                }
+                if (!hitOnly)
+                {
+                    if (graphic && graphic!=(Graphic)sh) graphic.raycastTarget=false;
+                    graphic=sh;
                 }
             }
             if (graphic) graphic.raycastTarget=n.button && graphic.transform==r;
@@ -465,6 +566,9 @@ namespace ViceEmporium.ViceUI.Editor
                     label.fontSizeMax = n.size;
                     if(n.typography) ApplyTypography(n,label,r);
                 }
+                // text-shadow: blurred copies of the glyphs behind the label, redrawn with every new text.
+                if(n.textShadow!=null && n.textShadow.Length>0)
+                    t.gameObject.AddComponent<ViceTextShadow>().shadows=n.textShadow;
             }
             Rect UV(Tile t)=>new Rect((float)t.x/atlas.width,1f-(float)(t.y+t.h)/atlas.height,
                 (float)t.w/atlas.width,(float)t.h/atlas.height);
@@ -485,6 +589,28 @@ namespace ViceEmporium.ViceUI.Editor
             }
             var container=scrollContent??Flow(n,r);
             foreach (var child in n.children) Emit(child,container,resolveFont,atlas);
+            if (n.over!=null && n.over.w>0)
+            {
+                // Positioned ::before / ::after: a layer over the children (no input, outside live layouts).
+                var o=n.over;
+                var p=o.pads!=null && o.pads.Length==4 ? o.pads : new[]{o.pad,o.pad,o.pad,o.pad};
+                var over=Rect("Over",r,r.gameObject.scene);
+                over.SetAsLastSibling();
+                over.anchorMin=Vector2.zero;over.anchorMax=Vector2.one;
+                over.offsetMin=new Vector2(-p[3],-p[2]);over.offsetMax=new Vector2(p[1],p[0]);
+                over.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+                RawImage image;
+                if(o.border!=null && o.border.Length==4 && o.border.Any(v=>v>0))
+                {
+                    var sliced=over.gameObject.AddComponent<ViceSlicedImage>();
+                    sliced.border=new Vector4(o.border[3],o.border[2],o.border[1],o.border[0]);
+                    image=sliced;
+                }
+                else image=over.gameObject.AddComponent<RawImage>();
+                image.texture=atlas;
+                image.uvRect=new Rect((float)o.x/atlas.width,1f-(float)(o.y+o.h)/atlas.height,(float)o.w/atlas.width,(float)o.h/atlas.height);
+                image.raycastTarget=false;
+            }
             if(n.container?.bounds?.Length>0) Container(n,r);
             if(n.timeline)
             {
@@ -648,7 +774,7 @@ namespace ViceEmporium.ViceUI.Editor
                 }
                 if(node.profileTiles?.Length>0)
                 {
-                    var layer=node.tile!=null && node.tile.pad>0?child.Find("Decoration"):child;
+                    var layer=node.tile!=null && child.Find("Decoration") is Transform deco?deco:child;
                     binding.art=layer.GetComponent<RawImage>();
                     if(!binding.art) throw new Exception(node.id+": decoration tiles per profile need a RawImage");
                     binding.uvs=node.profileTiles.Select(UV).ToArray();

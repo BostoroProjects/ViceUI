@@ -292,7 +292,8 @@ namespace ViceEmporium.ViceUI
             {
                 int span=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var cell)?
                     Mathf.Clamp(cell.At(profile).span,1,cols):1;
-                if(col+span>cols){ y+=(autoRows?rowHeights[row]:s.rowHeight)+s.gapY; row++;col=0; }
+                // Row heights are measured in the vertical pass; the horizontal pass only counts rows.
+                if(col+span>cols){ if(axis==1) y+=(autoRows?rowHeights[row]:s.rowHeight)+s.gapY; row++;col=0; }
                 if(axis==0) SetChildAlongAxis(rectChildren[i],0,edges[col],edges[col+span]-edges[col]-s.gapX);
                 if(axis==1) SetChildAlongAxis(rectChildren[i],1,y,autoRows?rowHeights[row]:s.rowHeight);
                 col+=span;

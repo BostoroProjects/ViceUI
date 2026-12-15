@@ -33,7 +33,7 @@ namespace ViceEmporium.ViceUI.Editor
                 var obj=parent.Find(n.id);
                 if(n.affine)obj=obj.Find("@axis/"+n.id);
                 if(n.nextTheme) WireAction(obj.GetComponent<Button>(),manager.Next);
-                var surface=n.tile!=null&&n.tile.pad>0?obj.Find("Decoration").GetComponent<Graphic>():obj.GetComponent<Graphic>();
+                var surface=n.tile!=null&&obj.Find("Decoration") is Transform deco?deco.GetComponent<Graphic>():obj.GetComponent<Graphic>();
                 if(!string.IsNullOrEmpty(n.image))surface=null;
                 var text=obj.Find(n.id+"-text")?.GetComponent<TMP_Text>();
                 if((surface||text)&&string.IsNullOrEmpty(n.control))

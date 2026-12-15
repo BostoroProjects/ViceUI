@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · ::before and ::after</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:60px;background:#120d18}
+.row{display:flex;gap:60px;margin-bottom:50px;align-items:flex-start}
+.box{position:relative;width:240px;height:130px;padding:16px;border-radius:12px;background:#24183a}
+#fill::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.18),transparent 60%)}
+#pic::after{content:"";position:absolute;right:12px;bottom:12px;width:48px;height:48px;background:url(Assets/ViceUITests/icon.png) center/contain no-repeat}
+#deco::before{content:"★ ★ ★";position:absolute;left:16px;bottom:10px;color:#ffb000;font-size:22px;letter-spacing:4px}
+#frame::after{content:"";position:absolute;inset:-8px;border:2px solid rgba(88,240,212,.7);border-radius:18px}
+#out::before{content:"NEW";position:absolute;right:-14px;top:-12px;padding:2px 8px;background:#ff2d95;color:#fff;font-size:13px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.6)}
+#cover{position:relative;width:240px;height:130px}
+#cover button{width:240px;height:130px;background:#1b2c66;border:0;border-radius:12px;color:#fff;font:inherit}
+#cover::after{content:"";position:absolute;inset:0;border-radius:12px;background:repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 6px,transparent 6px 12px);pointer-events:none}
+#btn{position:relative;width:240px;height:64px;border:2px solid #ff2d95;border-radius:10px;background:#2c1030;color:#fff;font:inherit}
+#btn::after{content:"";position:absolute;inset:-6px;border-radius:14px;box-shadow:0 0 18px rgba(255,45,149,.0);transition:box-shadow .2s}
+#btn:hover::after{box-shadow:0 0 18px rgba(255,45,149,.9)}
+</style></head><body>
+<main>
+ <div class="row">
+  <div class="box" id="fill"></div>
+  <div class="box" id="pic"></div>
+  <div class="box" id="deco"></div>
+ </div>
+ <div class="row">
+  <div class="box" id="frame"></div>
+  <div class="box" id="out"></div>
+  <div id="cover"><button id="under">Под декором</button></div>
+  <button id="btn">Свечение</button>
+ </div>
+</main></body></html>

@@ -13,6 +13,12 @@ namespace ViceEmporium.ViceUI.Editor
 {
     public static partial class ViceUIPrefabBuilder
     {
+        static ViceImage PictureOf(Transform t)
+        {
+            if(t.TryGetComponent<ViceImage>(out var own)) return own;
+            var child=t.Find("Picture");
+            return child && child.TryGetComponent<ViceImage>(out var inner) ? inner : null;
+        }
         static void BindFields(Transform root,Node data)
         {
             var page=new List<ViceBindings.Field>();
@@ -30,7 +36,8 @@ namespace ViceEmporium.ViceUI.Editor
                     fields.Add(new ViceBindings.Field{
                         key=key,locale=node.loc,upper=node.upper,fallback=node.text,target=slot.gameObject,
                         text=target.Find(node.id+"-text")?.GetComponent<TMP_Text>(),
-                        image=target.GetComponent<Image>()
+                        image=target.GetComponent<Image>(),
+                        picture=PictureOf(target)
                     });
                 }
                 // Bound parts of formatted text: <b data-field="count">12</b> inside a paragraph.

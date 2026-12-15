@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · an offer card: cut corners, SVG, shadow, gradient, live price</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;font-weight:700;src:url(fonts/Play-Bold.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.25 Play;color:#fff}
+main{min-height:100vh;padding:40px;background:#0e0b14;--a:#ff2d95;--b:#7b2cff;--edge:rgba(255,255,255,.35);--glow:rgba(255,230,120,.9);--ink:#fff}
+main[data-theme=light]{--a:#58f0d4;--b:#1b6cff;--edge:rgba(0,0,0,.35);--glow:rgba(255,45,149,.9);--ink:#0e0b14}
+.stage{display:flex;gap:40px}
+.ground{width:380px;height:260px;padding:40px 30px}
+#g1{background:#f3eef8}
+#g2{background:#120d18}
+#g3{background:repeating-linear-gradient(45deg,#ffb000 0 14px,#1b6cff 14px 28px)}
+.offer{filter:drop-shadow(0 10px 12px rgba(0,0,0,.55))}
+.card{display:flex;align-items:center;gap:14px;width:320px;height:120px;padding:16px 18px;border:0;color:var(--ink);font:inherit;text-align:left;
+ clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
+ background:linear-gradient(135deg,var(--a),var(--b));box-shadow:inset 0 0 0 2px var(--edge)}
+.card:hover{background:linear-gradient(135deg,var(--b),var(--a));box-shadow:inset 0 0 0 2px var(--edge),inset 0 0 26px var(--glow)}
+.card svg{flex:none;width:56px;height:56px}
+.text{display:flex;flex-direction:column;gap:6px}
+.name{font-size:17px}
+.price{font-size:26px;font-weight:700}
+</style></head><body>
+<main data-themes="dark light" data-theme="dark">
+ <div class="stage">
+  <div class="ground" id="g1"><div class="offer"><button class="card" id="buy1"><svg viewBox="0 0 24 24"><path d="M5 3h14l-7 9v6h3v2H9v-2h3v-6z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="text"><span class="name" data-loc="offer.name1">Неоновый коктейль</span><span class="price" data-field="price1">1 250 $</span></span></button></div></div>
+  <div class="ground" id="g2"><div class="offer"><button class="card" id="buy2"><svg viewBox="0 0 24 24"><path d="M5 3h14l-7 9v6h3v2H9v-2h3v-6z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="text"><span class="name" data-loc="offer.name2">Неоновый коктейль</span><span class="price" data-field="price2">1 250 $</span></span></button></div></div>
+  <div class="ground" id="g3"><div class="offer"><button class="card" id="buy3"><svg viewBox="0 0 24 24"><path d="M5 3h14l-7 9v6h3v2H9v-2h3v-6z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="text"><span class="name" data-loc="offer.name3">Неоновый коктейль</span><span class="price" data-field="price3">1 250 $</span></span></button></div></div>
+ </div>
+</main></body></html>

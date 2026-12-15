@@ -115,7 +115,8 @@ export function autoBehaviour(){
  })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
  for(const button of main.querySelectorAll('button:not([data-states])')){
   if(button.closest('[data-static]'))continue;
-  if(selectors.some(sel=>{try{return button.matches(sel||'*')}catch{return false}})){
+  // A state rule on the button's ::before or ::after changes the button too (its states are baked with them).
+  if(selectors.some(sel=>{try{return button.matches(sel.replace(/::?(before|after)\s*$/,'')||'*')}catch{return false}})){
    button.setAttribute('data-states','');button.setAttribute('data-vice-states','');result.states.push(button.id);
   }
  }
@@ -229,6 +230,8 @@ export function autoBehaviour(){
  for(const el of main.querySelectorAll('*')){
   if(el.hasAttribute('data-clip')||el.hasAttribute('data-scroll')||el.hasAttribute('data-vice-scroll')||el.closest('[data-static]')||result.unclipped.some(u=>u.id===el.id))continue;
   const s=getComputedStyle(el);
+  // clip-path cuts the contents too: Unity clips them to the box (RectMask2D) and to the shape (ViceShape stencil).
+  if(s.clipPath!=='none'&&el.children.length&&!el.matches('input,select,textarea,button,img')){el.setAttribute('data-clip','');el.setAttribute('data-vice-clip','');result.clips.push(el.id);continue}
   if(s.overflowX==='visible'&&s.overflowY==='visible')continue;
   if(el.matches('input,select,textarea,button,img'))continue;
   const clips=s.overflow==='hidden'||s.overflow==='clip'&&s.overflowClipMargin==='0px'&&['Top','Right','Bottom','Left'].every(k=>!parseFloat(s['border'+k+'Width']));
@@ -248,6 +251,11 @@ export function autoBehaviour(){
 export function autoMarkers(){
  const main=document.querySelector('main');
  if(!main)return;
+ // An inline <svg> is a picture: Chrome paints it and the atlas keeps it (data-static, marked data-vice-svg).
+ for(const svg of main.querySelectorAll('svg')){
+  if(svg.closest('[data-static]')||svg.parentElement.closest('svg')||svg.querySelector('[data-field],[data-loc],[id][data-row]'))continue;
+  svg.setAttribute('data-static','');svg.setAttribute('data-vice-svg','');
+ }
  // display:contents makes no box: its children belong to its parent's layout. The element is taken out of the tree
  // (its children move up, keeping the inherited text styles they had), so every later step sees the boxes Chrome
  // laid out. A child whose box moves by that is marked data-vice-contents (VUI070: a selector depended on the parent).
@@ -372,7 +380,7 @@ export function audit(){
    if(rule.cssRules)scan(rule.cssRules);
   }
  })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-svg vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();

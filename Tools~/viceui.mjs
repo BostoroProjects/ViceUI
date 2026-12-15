@@ -75,7 +75,7 @@ async function borderImages(){
   el.dataset.viceBorderImage=img.naturalWidth+'x'+img.naturalHeight;
  }
 }
-function extract(paint,frozen,chunk,plan){
+function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
  // Every media list in document order: stylesheet media, @import media and @media rules,
  // including rules nested in @supports, @layer and @container blocks.
  function mediaLists(){
@@ -110,6 +110,7 @@ function extract(paint,frozen,chunk,plan){
   sorted.forEach((t,i)=>{[t.x,t.y]=best.positions[i]});
   return best;
  }
+ {const st=document.createElement('style');st.textContent='[data-vice-nopseudo]::before,[data-vice-nopseudo]::after{display:none!important}';document.head.append(st)}
  const screen=document.querySelector('main');
  if(document.documentElement.dataset.viceError)throw Error(document.documentElement.dataset.viceError);
  const fit=screen.dataset.fit||'fixed';
@@ -363,7 +364,10 @@ function extract(paint,frozen,chunk,plan){
   if(own)for(const p of ['::before','::after']){
    const ps=getComputedStyle(el,p);
    if(['none','normal'].includes(ps.content)||ps.display==='none')continue;
-   const pw=px(ps.width),ph=px(ps.height),bl=px(s.borderLeftWidth),bt=px(s.borderTopWidth),br=px(s.borderRightWidth),bb=px(s.borderBottomWidth);
+   // Pseudo-elements do not match *, so they keep box-sizing:content-box unless a rule says otherwise.
+   const extraW=ps.boxSizing==='border-box'?0:px(ps.paddingLeft)+px(ps.paddingRight)+px(ps.borderLeftWidth)+px(ps.borderRightWidth);
+   const extraH=ps.boxSizing==='border-box'?0:px(ps.paddingTop)+px(ps.paddingBottom)+px(ps.borderTopWidth)+px(ps.borderBottomWidth);
+   const pw=px(ps.width)+extraW,ph=px(ps.height)+extraH,bl=px(s.borderLeftWidth),bt=px(s.borderTopWidth),br=px(s.borderRightWidth),bb=px(s.borderBottomWidth);
    let x0=bl+px(s.paddingLeft),y0=bt+px(s.paddingTop);
    if(ps.position==='absolute'&&s.position!=='static'){
     x0=ps.left!=='auto'?bl+px(ps.left)+px(ps.marginLeft):w-br-px(ps.right)-px(ps.marginRight)-pw;
@@ -441,6 +445,202 @@ function extract(paint,frozen,chunk,plan){
   !['::before','::after'].some(p=>!['none','normal'].includes(getComputedStyle(el,p).content))&&
   !['Top','Right','Bottom','Left'].some(k=>['dashed','dotted'].includes(s['border'+k+'Style'])&&parseFloat(s['border'+k+'Width'])>0)&&
   !(['dashed','dotted'].includes(s.outlineStyle)&&parseFloat(s.outlineWidth)>0)&&!el.hasAttribute('data-static');
+ // Live CSS backgrounds: gradient layers that ViceBackground paints in Unity at the box's current size, so their
+ // direction, centre, extent, tiles and positions follow the box as in Chrome. Returns null when a layer is not one
+ // it reproduces (url images, blend modes, attachment fixed, hints next to a repeating end).
+ function backgroundOf(s){
+  if(s.backgroundImage==='none'||s.backgroundBlendMode.split(',').some(v=>v.trim()!=='normal'))return null;
+  const len=v=>{
+   v=v.trim();let m;
+   if((m=/^(-?[\d.e-]+)px$/.exec(v)))return {px:+m[1],pct:0};
+   if((m=/^(-?[\d.e-]+)%$/.exec(v)))return {px:0,pct:+m[1]};
+   if((m=/^calc\((-?[\d.e-]+)% ([+-]) ([\d.e-]+)px\)$/.exec(v)))return {px:(m[2]==='-'?-1:1)*m[3],pct:+m[1]};
+   if((m=/^calc\((-?[\d.e-]+)px \+ (-?[\d.e-]+)%\)$/.exec(v)))return {px:+m[1],pct:+m[2]};
+   if(v==='0')return {px:0,pct:0};
+   return null;
+  };
+  const color=v=>{const m=/^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(v);return m?{r:m[1]/255,g:m[2]/255,b:m[3]/255,a:m[4]===undefined?1:+m[4]}:null};
+  const split=v=>{const out=[];let depth=0,cur='';for(const ch of v){if(ch==='('||ch==='[')depth++;if(ch===')'||ch===']')depth--;if(ch===','&&!depth){out.push(cur.trim());cur=''}else cur+=ch}if(cur.trim())out.push(cur.trim());return out};
+  const words=v=>{const out=[];let depth=0,cur='';for(const ch of v){if(ch==='(')depth++;if(ch===')')depth--;if(ch===' '&&!depth){if(cur)out.push(cur);cur=''}else cur+=ch}if(cur)out.push(cur);return out};
+  const box=v=>({'border-box':0,'padding-box':1,'content-box':2})[v.trim()];
+  const images=split(s.backgroundImage),sizes=split(s.backgroundSize),posX=split(s.backgroundPositionX),posY=split(s.backgroundPositionY),
+   repeats=split(s.backgroundRepeat),origins=split(s.backgroundOrigin),clips=split(s.backgroundClip),attach=split(s.backgroundAttachment);
+  const at=(list,i)=>list[i%list.length];
+  const layers=[];
+  for(const [i,image] of images.entries()){
+   if(image==='none')continue;
+   if(at(attach,i)!=='scroll')return null;
+   const m=/^(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/.exec(image);
+   if(!m)return null;
+   const L={type:m[2],repeating:!!m[1],angle:180,cx:0,cy:0,circle:false,extent:'farthest-corner',rx:{px:0,pct:0},ry:{px:0,pct:0},
+    atX:{px:0,pct:50},atY:{px:0,pct:50},from:0,stops:[]};
+   const args=split(m[3]);
+   let first=args[0];
+   const isStop=v=>/^(rgba?\()/.test(v)||/^(-?[\d.e-]+(px|%|deg)|calc\()/.test(v);
+   if(!/^rgba?\(/.test(first)){
+    args.shift();
+    const w=words(first);
+    if(L.type==='linear'){
+     if(w[0]==='to'){
+      L.cx=w.includes('right')?1:w.includes('left')?-1:0;L.cy=w.includes('bottom')?1:w.includes('top')?-1:0;
+      if(!L.cx)L.angle=L.cy>0?180:0;else if(!L.cy)L.angle=L.cx>0?90:270;else L.angle=null;
+      if(L.angle!==null)L.cx=L.cy=0;else L.angle=0;
+     }else{const a=/^(-?[\d.e-]+)deg$/.exec(w[0]);if(!a)return null;L.angle=+a[1]}
+    }else{
+     let k=w.indexOf('at');
+     const head=k<0?w:w.slice(0,k),tail=k<0?[]:w.slice(k+1);
+     if(L.type==='conic'){
+      if(head[0]==='from'){const a=/^(-?[\d.e-]+)deg$/.exec(head[1]||'');if(!a)return null;L.from=+a[1]}
+      else if(head.length)return null;
+     }else{
+      const extents=['closest-side','closest-corner','farthest-side','farthest-corner'];
+      const lens=head.filter(h=>!['circle','ellipse'].includes(h)&&!extents.includes(h));
+      if(head.includes('circle'))L.circle=true;
+      if(head.find(h=>extents.includes(h)))L.extent=head.find(h=>extents.includes(h));
+      if(lens.length){
+       const a=len(lens[0]),b=lens[1]?len(lens[1]):null;
+       if(!a||lens[1]&&!b||lens.length>2)return null;
+       L.extent='';L.rx=a;L.ry=b||a;if(!b)L.circle=true;
+      }
+      if(L.circle&&L.extent===''&&(L.rx.pct))return null;
+     }
+     if(tail.length){if(tail.length!==2)return null;const x=len(tail[0]),y=len(tail[1]);if(!x||!y)return null;L.atX=x;L.atY=y}
+    }
+   }
+   // Colour stops: a colour with up to two positions, or a lone position (an interpolation hint).
+   for(const a of args){
+    const w=words(a);
+    const c=color(w[0]);
+    if(!c){
+     if(w.length!==1)return null;
+     const p=L.type==='conic'?(/^(-?[\d.e-]+)deg$/.exec(w[0])?{px:0,pct:parseFloat(w[0])/3.6}:len(w[0])):len(w[0]);
+     if(!p||L.type==='conic'&&p.px)return null;
+     L.stops.push({c:{r:0,g:0,b:0,a:0},px:p.px,pct:p.pct,set:true,hint:true});continue;
+    }
+    const ps=w.slice(1).map(v=>L.type==='conic'&&/deg$/.test(v)?{px:0,pct:parseFloat(v)/3.6}:len(v));
+    if(ps.some(p=>!p)||L.type==='conic'&&ps.some(p=>p.px))return null;
+    if(!ps.length)L.stops.push({c,px:0,pct:0,set:false,hint:false});
+    for(const p of ps)L.stops.push({c,px:p.px,pct:p.pct,set:true,hint:false});
+   }
+   if(L.stops.length<1||L.stops[0].hint||L.stops.at(-1).hint)return null;
+   const size=words(at(sizes,i));
+   const axis=v=>v==='auto'?{kind:'auto',len:{px:0,pct:0}}:['cover','contain'].includes(v)?{kind:v,len:{px:0,pct:0}}:(x=>x?{kind:'len',len:x}:null)(len(v));
+   const sx=axis(size[0]),sy=size[1]?axis(size[1]):size[0]==='cover'||size[0]==='contain'?axis(size[0]):axis('auto');
+   if(!sx||!sy)return null;
+   const rep=words(at(repeats,i)),rx=rep[0],ry=rep[1]||(rx==='repeat-x'?'no-repeat':rx==='repeat-y'?'repeat':rx);
+   const px=len(at(posX,i)),py=len(at(posY,i));
+   if(!px||!py)return null;
+   Object.assign(L,{sizeX:sx.kind,sizeY:sy.kind,sw:sx.len,sh:sy.len,posX:px,posY:py,
+    repX:rx==='repeat-x'?'repeat':rx==='repeat-y'?'no-repeat':rx,repY:ry,origin:box(at(origins,i)),clip:box(at(clips,i))});
+   if(L.origin===undefined||L.clip===undefined)return null;
+   layers.push(L);
+  }
+  const radius=k=>{const [a,b=a]=s['border'+k+'Radius'].split(' ');return [len(a),len(b)]};
+  const radii=['TopLeft','TopRight','BottomRight','BottomLeft'].flatMap(radius);
+  if(radii.some(v=>!v))return null;
+  const px=v=>parseFloat(v)||0;
+  if(!layers.length)return null;
+  return {color:color(s.backgroundColor)||{r:0,g:0,b:0,a:0},clip:box(at(clips,images.length-1)),layers,radii,
+   border:['Top','Right','Bottom','Left'].map(k=>s['border'+k+'Style']==='none'?0:px(s['border'+k+'Width'])),
+   padding:['Top','Right','Bottom','Left'].map(k=>px(s['padding'+k]))};
+ }
+ // The shape that clips a box (ViceShape): clip-path, or overflow clipping with rounded corners, and a gradient
+ // mask-image. Null when nothing clips to a shape; {error} for a form Unity does not reproduce.
+ function shapeOf(el,s,exportsChildren){
+  const len=v=>{v=String(v).trim();let m;
+   if((m=/^(-?[\d.e-]+)px$/.exec(v)))return {px:+m[1],pct:0};
+   if((m=/^(-?[\d.e-]+)%$/.exec(v)))return {px:0,pct:+m[1]};
+   if((m=/^calc\((-?[\d.e-]+)% ([+-]) ([\d.e-]+)px\)$/.exec(v)))return {px:(m[2]==='-'?-1:1)*m[3],pct:+m[1]};
+   if(v==='0')return {px:0,pct:0};
+   return null};
+  const px=v=>parseFloat(v)||0;
+  const words=v=>{const out=[];let depth=0,cur='';for(const ch of v){if(ch==='(')depth++;if(ch===')')depth--;if(ch===' '&&!depth){if(cur)out.push(cur);cur=''}else cur+=ch}if(cur)out.push(cur);return out};
+  const four=list=>[list[0],list[1]??list[0],list[2]??list[0],list[3]??list[1]??list[0]];
+  const pos=w=>{const k={left:'0%',center:'50%',right:'100%',top:'0%',bottom:'100%'};const x=len(k[w[0]]||w[0]),y=len(k[w[1]]||w[1]);return x&&y?{x,y}:null};
+  const borders=[px(s.borderTopWidth),px(s.borderRightWidth),px(s.borderBottomWidth),px(s.borderLeftWidth)];
+  const pads=[px(s.paddingTop),px(s.paddingRight),px(s.paddingBottom),px(s.paddingLeft)];
+  let shape=null;
+  if(s.clipPath!=='none'){
+   const m=/^(polygon|circle|ellipse|inset)\((.*)\)(?:\s+(border-box|padding-box|content-box))?$/.exec(s.clipPath);
+   if(!m)return {error:'clip-path '+s.clipPath+' (use polygon, circle, ellipse or inset; url() and path() are not reproduced)'};
+   const reference=m[3]==='padding-box'?borders:m[3]==='content-box'?borders.map((b,i)=>b+pads[i]):[0,0,0,0];
+   shape={kind:m[1],reference};
+   const body=m[2].trim();
+   if(m[1]==='polygon'){
+    const parts=body.split(/,(?![^(]*\))/).map(p=>p.trim()).filter(p=>!/^(nonzero|evenodd)$/.test(p));
+    shape.points=parts.map(p=>{const w=words(p);const x=len(w[0]),y=len(w[1]);return x&&y?{x,y}:null});
+    if(shape.points.some(p=>!p))return {error:'clip-path '+s.clipPath};
+   }else if(m[1]==='inset'){
+    const [box,round]=body.split(/\s+round\s+/);
+    const ins=four(words(box).map(len));
+    if(ins.some(v=>!v))return {error:'clip-path '+s.clipPath};
+    shape.inset=ins;
+    if(round){
+     const [h,v=h]=round.split('/').map(x=>four(words(x.trim()).map(len)));
+     if(h.some(x=>!x)||v.some(x=>!x))return {error:'clip-path '+s.clipPath};
+     shape.radii=[0,1,2,3].flatMap(i=>[h[i],v[i]]);
+    }
+   }else{
+    const w=words(body),k=w.indexOf('at'),head=k<0?w:w.slice(0,k),tail=k<0?['50%','50%']:w.slice(k+1);
+    shape.at=pos(tail);
+    if(!shape.at)return {error:'clip-path '+s.clipPath};
+    if(!head.length||head.every(h=>['closest-side','farthest-side'].includes(h)))shape.extent=head[0]||'closest-side';
+    else{shape.extent='';shape.rx=len(head[0]);shape.ry=len(head[1]||head[0]);if(!shape.rx||!shape.ry)return {error:'clip-path '+s.clipPath}}
+   }
+  }else if(exportsChildren&&(s.overflowX!=='visible'||s.overflowY!=='visible')&&['TopLeft','TopRight','BottomRight','BottomLeft'].some(k=>px(s['border'+k+'Radius'])>0)){
+   // Overflow clips to the padding box with the inner radii (outer radius less the border).
+   const radii=['TopLeft','TopRight','BottomRight','BottomLeft'].flatMap((k,i)=>{const [a,b=a]=s['border'+k+'Radius'].split(' ');
+    const h=[borders[3],borders[1],borders[1],borders[3]][i],v=[borders[0],borders[0],borders[2],borders[2]][i];
+    const lh=len(a),lv=len(b);return lh&&lv?[{px:lh.px-h,pct:lh.pct},{px:lv.px-v,pct:lv.pct}]:[null,null]});
+   if(radii.some(v=>!v))return {error:'border-radius '+s.borderRadius};
+   shape={kind:'box',reference:borders,radii};
+  }
+  if(s.maskImage!=='none'&&exportsChildren){
+   const [mx='0%',my='0%']=s.maskPosition.split(',')[0].trim().split(' ');
+   const spec=backgroundOf({backgroundImage:s.maskImage,backgroundBlendMode:'normal',backgroundSize:s.maskSize,backgroundPositionX:mx,backgroundPositionY:my,
+    backgroundRepeat:s.maskRepeat,backgroundOrigin:s.maskOrigin,backgroundClip:s.maskClip==='no-clip'?'border-box':s.maskClip,backgroundAttachment:'scroll',backgroundColor:'rgba(0, 0, 0, 0)',
+    borderTopLeftRadius:'0px',borderTopRightRadius:'0px',borderBottomRightRadius:'0px',borderBottomLeftRadius:'0px',
+    borderTopStyle:s.borderTopStyle,borderRightStyle:s.borderRightStyle,borderBottomStyle:s.borderBottomStyle,borderLeftStyle:s.borderLeftStyle,
+    borderTopWidth:s.borderTopWidth,borderRightWidth:s.borderRightWidth,borderBottomWidth:s.borderBottomWidth,borderLeftWidth:s.borderLeftWidth,
+    paddingTop:s.paddingTop,paddingRight:s.paddingRight,paddingBottom:s.paddingBottom,paddingLeft:s.paddingLeft});
+   if(!spec)return {error:'mask-image '+s.maskImage+' (gradients only)'};
+   shape=shape||{kind:'box',reference:[0,0,0,0]};
+   shape.gradient=spec;shape.soft=true;
+  }
+  return shape;
+ }
+ // CSS filter functions as colour matrices on straight sRGB (r, g, b, a rows and an offset each), in order; blur(r)
+ // as a Gaussian of sigma r. drop-shadow() and url() over live contents are not reproduced.
+ function filterOf(text){
+  const out=[];let blur=0,shadows=null;
+  const num=v=>{v=v.trim();return v.endsWith('%')?parseFloat(v)/100:v.endsWith('deg')?parseFloat(v):v.endsWith('turn')?parseFloat(v)*360:v.endsWith('rad')?parseFloat(v)*180/Math.PI:parseFloat(v)};
+  const m=(r,g,b,a=[0,0,0,1,0],off=[0,0,0,0])=>[...r.slice(0,4),...g.slice(0,4),...b.slice(0,4),...a.slice(0,4),r[4]||0,g[4]||0,b[4]||0,a[4]||0];
+  for(const f of text.matchAll(/([a-z-]+)\(((?:[^()]|\([^()]*\))*)\)/g)){
+   const [,name,arg]=f;const v=arg===''?NaN:num(arg);
+   if(name==='blur'){if(shadows)return {error:'filter: blur() after drop-shadow() over live contents is not reproduced'};blur+=parseFloat(arg)||0;continue}
+   if(name==='url')return {error:'filter url() over live contents is not reproduced: put it on a static decoration (data-static) or a leaf'};
+   if(name==='drop-shadow'){
+    const c=/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/.exec(arg);
+    const [x=0,y=0,b=0]=pxList(arg);
+    (shadows||(shadows=[])).push({color:c?{r:c[1]/255,g:c[2]/255,b:c[3]/255,a:c[4]===undefined?1:+c[4]}:{r:0,g:0,b:0,a:1},x,y,blur:b});
+    continue;
+   }
+   if(shadows)return {error:'filter: a colour function after drop-shadow() over live contents is not reproduced; put drop-shadow() last'};
+   const k=Number.isNaN(v)?1:v;
+   if(name==='brightness')out.push(m([k,0,0,0,0],[0,k,0,0,0],[0,0,k,0,0]));
+   else if(name==='contrast'){const o=.5-.5*k;out.push(m([k,0,0,0,o],[0,k,0,0,o],[0,0,k,0,o]))}
+   else if(name==='invert'){const a=Math.min(1,k),d=1-2*a;out.push(m([d,0,0,0,a],[0,d,0,0,a],[0,0,d,0,a]))}
+   else if(name==='opacity')out.push(m([1,0,0,0,0],[0,1,0,0,0],[0,0,1,0,0],[0,0,0,Math.min(1,k),0]));
+   else if(name==='saturate')out.push(m([.213+.787*k,.715-.715*k,.072-.072*k,0,0],[.213-.213*k,.715+.285*k,.072-.072*k,0,0],[.213-.213*k,.715-.715*k,.072+.928*k,0,0]));
+   else if(name==='grayscale'){const g=1-Math.min(1,k);out.push(m([.2126+.7874*g,.7152-.7152*g,.0722-.0722*g,0,0],[.2126-.2126*g,.7152+.2848*g,.0722-.0722*g,0,0],[.2126-.2126*g,.7152-.7152*g,.0722+.9278*g,0,0]))}
+   else if(name==='sepia'){const q=1-Math.min(1,k);out.push(m([.393+.607*q,.769-.769*q,.189-.189*q,0,0],[.349-.349*q,.686+.314*q,.168-.168*q,0,0],[.272-.272*q,.534-.534*q,.131+.869*q,0,0]))}
+   else if(name==='hue-rotate'){const a=(Number.isNaN(v)?0:v)*Math.PI/180,c=Math.cos(a),n=Math.sin(a);
+    out.push(m([.213+c*.787-n*.213,.715-c*.715-n*.715,.072-c*.072+n*.928,0,0],[.213-c*.213+n*.143,.715+c*.285+n*.140,.072-c*.072-n*.283,0,0],[.213-c*.213-n*.787,.715-c*.715+n*.715,.072+c*.928+n*.072,0,0]))}
+   else return {error:'filter '+name+'() is not reproduced'};
+  }
+  if(out.length>8)return {error:'more than 8 colour filters in one filter'};
+  return {matrices:out.flat(),blur,shadows:shadows||undefined};
+ }
  function walk(el,parent,scroll=false,clipped=false){
   const r=el.getBoundingClientRect(), s=getComputedStyle(el), id=el.id;
   const fail=m=>{throw Error(id+': '+m)};
@@ -743,8 +943,16 @@ function extract(paint,frozen,chunk,plan){
   if(s.transform!=='none'&&!readMatrix(s).isIdentity)fail('remove !important from transform');
   const flat=el.hasAttribute('data-static');
   const composite=el.hasAttribute('data-composite');
-  const filtered=s.filter!=='none';
-  const bakedImage=el.tagName==='IMG'&&(filtered||flat);
+  // An SVG in <img> is drawn by Chrome into the atlas: Unity imports bitmaps only.
+  const svgImage=el.tagName==='IMG'&&/\.svg(?:[?#].*)?$/i.test(el.currentSrc||el.src);
+  // A filter over live contents (children, text, a bound or replaceable image) is applied in the game: the box is drawn
+  // as one layer (ViceFlatten) through colour matrices and a blur. Static decoration keeps the filter baked.
+  const liveFilter=s.filter!=='none'&&!flat&&!control&&!svgImage&&!el.hasAttribute('data-composite')&&!el.closest('[data-layer]')&&
+   (el.tagName==='IMG'||el.children.length>0||!!el.textContent.trim())?filterOf(s.filter):null;
+  if(liveFilter?.error)fail(liveFilter.error);
+  const filtered=s.filter!=='none'&&!liveFilter;
+  const bakedImage=el.tagName==='IMG'&&(filtered||flat||svgImage);
+  if(svgImage&&(field||loc))fail('an SVG image is baked into the atlas and cannot be replaced by the game: use a PNG or JPG for a bound image');
   if(s.backdropFilter!=='none'||s.mixBlendMode!=='normal')
    fail('put backdrop-filter or mix-blend-mode inside data-layer in a data-composite container');
   if(el.hasAttribute('data-layer'))fail('data-layer must be a direct child of data-composite');
@@ -802,9 +1010,20 @@ function extract(paint,frozen,chunk,plan){
     texts.push({el,node:null,font,spacing:s.letterSpacing,line:s.lineHeight,size:s.fontSize});
    }
   }
-  if(text&&typeStyle.overflow==='strict'&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1))fail('text overflow');
-  if(text&&s.textShadow!='none')fail('text-shadow requires data-static');
-  if(el.tagName==='IMG'&&!el.naturalWidth)fail('missing image');
+  // Only the text counts: a pseudo-element hanging outside the box (a glow, a badge) is decoration.
+  if(text&&typeStyle.overflow==='strict'&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)&&(()=>{
+   const range=document.createRange();range.selectNodeContents(el);const t=range.getBoundingClientRect(),b=el.getBoundingClientRect();
+   return t.width&&(t.left<b.left-1||t.right>b.right+1||t.top<b.top-1||t.bottom>b.bottom+1);
+  })())fail('text overflow');
+  // text-shadow of a live label: colour, offset and blur of each shadow (ViceTextShadow); formatted parts share it.
+  const textShadow=text&&s.textShadow!=='none'?cssList(s.textShadow).map(sh=>{
+   const c=/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/.exec(sh);
+   if(!c)fail('text-shadow colour '+sh+' is not sRGB');
+   const [x=0,y=0,blur=0]=pxList(sh);
+   return {color:{r:c[1]/255,g:c[2]/255,b:c[3]/255,a:c[4]===undefined?1:+c[4]},x,y,blur};
+  }):undefined;
+  if(textShadow&&runs?.length&&[...el.querySelectorAll('*')].some(d=>getComputedStyle(d).textShadow!==s.textShadow))fail('formatted parts with their own text-shadow are not supported: give the label one text-shadow');
+  if(el.tagName==='IMG'&&!el.naturalWidth)fail('image did not load: src="'+el.getAttribute('src')+'" ('+decodeURI(el.currentSrc||el.src)+')');
   const color=str=>{
    if(!/^rgba?\(/.test(str))fail('use sRGB');
    const [r,g,b,a=1]=str.match(/[.\d]+/g).map(Number);
@@ -813,7 +1032,7 @@ function extract(paint,frozen,chunk,plan){
   const pseudo=['::before','::after'].some(p=>!['none','normal'].includes(getComputedStyle(el,p).content));
   const edges=['Top','Left','Right','Bottom'].map(k=>s['border'+k]);
   const fx=el.hasAttribute('data-fx'),clip=el.hasAttribute('data-clip');
-  const clipsToBox=s.overflow==='hidden'||(s.overflow==='clip'&&s.overflowClipMargin==='0px'&&
+  const clipsToBox=s.overflow==='hidden'||s.clipPath!=='none'||(s.overflow==='clip'&&s.overflowClipMargin==='0px'&&
    ['Top','Right','Bottom','Left'].every(side=>parseFloat(s['border'+side+'Width'])===0));
   if(clip&&(!clipsToBox||flat||control||el.hasAttribute('data-bleed')))
    fail('data-clip requires a live container without bleed and either overflow:hidden or borderless overflow:clip with zero clip margin');
@@ -855,7 +1074,7 @@ function extract(paint,frozen,chunk,plan){
    if(w<=2*outset||h<=2*outset)fail('border-image-outset leaves no box');
    return {w,h,border,fill,outset};
   })();
-  const decorated=borderImage||composite||filtered||fx||flat||pseudo||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
+  const decorated=borderImage||composite||filtered||fx||flat||pseudo||bakedImage||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
   // Adaptive screens resize plain boxes (colour, borders, radius) at runtime. Nine-slicing
   // keeps their corners and border widths exact at every size, so it is applied automatically.
   // Cut corners: a clip-path polygon whose points sit at fixed px from the edges (8px 0,
@@ -973,15 +1192,19 @@ function extract(paint,frozen,chunk,plan){
    // borders and shadows keep their shape: a plain box is cut to its corners and two middle pixels; any other painting
    // keeps its full size and is sliced only if a render at a larger size proves it (verifySlices).
    let border=null,plain=false,box=null;
-   if(adaptive&&!slice&&!el.hasAttribute('data-slice')&&!composite&&!fx&&!bakedImage&&el.tagName!=='IMG'&&!control&&!variant.startsWith('frame')){
+   if(adaptive&&!slice&&!el.hasAttribute('data-slice')&&!composite&&!fx&&!(target===el&&el.tagName==='IMG')&&!control&&!variant.startsWith('frame')){
     const ins=own?shared.ins:insetsOf(s);
     const W=Math.ceil(r.width),H=Math.ceil(r.height);
-    if(ins&&Math.abs(r.width-W)<.01&&Math.abs(r.height-H)<.01){
+    if(ins){
      const hx=ins[1]+ins[3]+2<=W,vy=ins[0]+ins[2]+2<=H;
-     if(hx||vy){
-      plain=own?shared.plain:plainPaint(target,s);
-      box=[plain&&hx?ins[3]+2+ins[1]:W,plain&&vy?ins[0]+2+ins[2]:H];
-      border=[vy?pads[0]+ins[0]:0,hx?pads[1]+ins[1]:0,vy?pads[2]+ins[2]:0,hx?pads[3]+ins[3]:0];
+     // A box too short (or narrow) for its corners and shadows is cut in the middle along that axis: the two middle
+     // rows stretch. Not exact (the shadows of both edges meet there), so only the larger render decides.
+     plain=hx&&vy&&(own?shared.plain:plainPaint(target,s));
+     const cut=(a,b,size)=>{const lo=Math.floor((size-2)/2);return [lo,size-2-lo]};
+     const [t0,b0]=vy?[ins[0],ins[2]]:cut(ins[0],ins[2],H),[l0,r0]=hx?[ins[3],ins[1]]:cut(ins[3],ins[1],W);
+     if(H>=4&&W>=4){
+      box=plain?[l0+2+r0,t0+2+b0]:[W,H];
+      border=[pads[0]+t0,pads[1]+r0,pads[2]+b0,pads[3]+l0];
      }
     }
    }
@@ -1024,7 +1247,77 @@ function extract(paint,frozen,chunk,plan){
    }
    shared={pads:[0,1,2,3].map(i=>Math.max(...list.map(x=>x.pads[i]))),ins:list.some(x=>!x.ins)?null:[0,1,2,3].map(i=>Math.max(...list.map(x=>x.ins[i]))),plain:list.every(x=>x.plain)};
   }
-  const tile=decorated&&!control?allocate(el,'normal'):null;
+  // A live background: the box's gradients are painted by ViceBackground at its runtime size; the rest of its painting
+  // (borders, shadows, outline, pseudo-elements) is baked without the background, as an overlay tile.
+  const liveEligible=adaptive&&!flat&&!composite&&!fx&&!control&&el.tagName!=='IMG'&&el.tagName!=='BUTTON'&&!el.hasAttribute('data-states')&&
+   !el.hasAttribute('data-slice')&&!borderImage&&!cutBorder&&s.maskImage==='none'&&s.clipPath==='none'&&s.filter==='none'&&+s.opacity>0;
+  const background=liveEligible&&liveBackgrounds.includes(id)?backgroundOf(s):null;
+  // Positioned pseudo-elements over in-flow children (a sheen, a pattern, a badge): they must stay above them.
+  const overPseudo=adaptive&&pseudo&&!flat&&!composite&&!fx&&!el.hasAttribute('data-states')&&el.tagName!=='BUTTON'&&!background&&!liveFilter&&
+   [...el.children].some(c=>!c.dataset.viceCopy&&getComputedStyle(c).display!=='none')&&
+   ['::before','::after'].some(p=>{const q=getComputedStyle(el,p);return !['none','normal'].includes(q.content)&&['absolute','fixed'].includes(q.position)});
+  let tile=null,overTile=null;
+  if(background){
+   const copy=el.cloneNode(false);
+   copy.dataset.viceCopy='1';
+   copy.style.cssText+=';position:fixed!important;visibility:hidden;pointer-events:none;transform:none!important;background:none!important';
+   copy.style.setProperty('width',r.width+'px','important');copy.style.setProperty('height',r.height+'px','important');
+   copy.style.setProperty('box-sizing','border-box','important');
+   el.parentNode.append(copy);
+   const cs=getComputedStyle(copy);
+   const paintsMore=cs.boxShadow!=='none'||['Top','Right','Bottom','Left'].some(k=>parseFloat(cs['border'+k+'Width'])&&!['none','hidden'].includes(cs['border'+k+'Style']))||
+    cs.outlineStyle!=='none'&&parseFloat(cs.outlineWidth)>0||['::before','::after'].some(p=>!['none','normal'].includes(getComputedStyle(copy,p).content));
+   if(paintsMore)tile=allocate(copy,'overlay');
+   if(!tile||jobs.at(-1)?.el!==copy)copy.remove();
+  }else if(el.tagName==='IMG'&&!bakedImage&&!flat){
+   // A live image: ViceImage draws the picture (object-fit, object-position, rounded corners); its background, border,
+   // shadow and outline are baked without the picture, under it.
+   const paintsBox=s.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||s.backgroundImage!=='none'||s.boxShadow!=='none'||
+    ['Top','Right','Bottom','Left'].some(k=>parseFloat(s['border'+k+'Width'])&&!['none','hidden'].includes(s['border'+k+'Style']))||s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0;
+   if(paintsBox){
+    const copy=el.cloneNode(false);
+    copy.dataset.viceCopy='1';
+    copy.style.cssText+=';position:fixed!important;visibility:hidden;pointer-events:none;transform:none!important;display:block!important;object-fit:none!important;object-position:-100000px -100000px!important';
+    copy.style.setProperty('width',r.width+'px','important');copy.style.setProperty('height',r.height+'px','important');
+    copy.style.setProperty('box-sizing','border-box','important');
+    el.parentNode.append(copy);
+    tile=allocate(copy,'overlay');
+    if(jobs.at(-1)?.el!==copy)copy.remove();
+   }
+  }else if(liveFilter&&decorated&&!control){
+   // The box's own painting without its filter: the layer applies the filter to it and to the contents at once.
+   const copy=el.cloneNode(false);
+   copy.dataset.viceCopy='1';
+   copy.style.cssText+=';position:fixed!important;visibility:hidden;pointer-events:none;transform:none!important;filter:none!important';
+   copy.style.setProperty('width',r.width+'px','important');copy.style.setProperty('height',r.height+'px','important');
+   copy.style.setProperty('box-sizing','border-box','important');
+   el.parentNode.append(copy);
+   tile=allocate(copy,'nofilter');
+   if(jobs.at(-1)?.el!==copy)copy.remove();
+  }else if(overPseudo&&!control){
+   // Positioned ::before and ::after paint above the box's in-flow contents: the box is baked without them and the
+   // pseudo-elements alone as a layer drawn after the children (node.over).
+   const plain=el.cloneNode(false);
+   plain.dataset.viceCopy='1';plain.setAttribute('data-vice-nopseudo','');
+   plain.style.cssText+=';position:fixed!important;visibility:hidden;pointer-events:none;transform:none!important';
+   plain.style.setProperty('width',r.width+'px','important');plain.style.setProperty('height',r.height+'px','important');
+   plain.style.setProperty('box-sizing','border-box','important');
+   el.parentNode.append(plain);
+   const ps=getComputedStyle(plain);
+   const own=ps.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||ps.backgroundImage!=='none'||ps.boxShadow!=='none'||ps.outlineStyle!=='none'&&parseFloat(ps.outlineWidth)>0||
+    ['Top','Right','Bottom','Left'].some(k=>parseFloat(ps['border'+k+'Width'])&&!['none','hidden'].includes(ps['border'+k+'Style']));
+   if(own)tile=allocate(plain,'nopseudo');
+   if(!tile||jobs.at(-1)?.el!==plain)plain.remove();
+   const only=el.cloneNode(false);
+   only.dataset.viceCopy='1';
+   only.style.cssText+=';position:fixed!important;visibility:hidden;pointer-events:none;transform:none!important;background:none!important;border-color:transparent!important;box-shadow:none!important;outline:none!important;filter:none!important';
+   only.style.setProperty('width',r.width+'px','important');only.style.setProperty('height',r.height+'px','important');
+   only.style.setProperty('box-sizing','border-box','important');
+   el.parentNode.append(only);
+   overTile=allocate(only,'over');
+   if(jobs.at(-1)?.el!==only)only.remove();
+  }else tile=decorated&&!control?allocate(el,'normal'):null;
+  if(tile?.verify&&!background&&liveEligible&&backgroundOf(s))tile.verify.live=true;
   let unfiltered;
   if(composite&&toggles.length){
    const copy=el.cloneNode(false);
@@ -1078,12 +1371,37 @@ function extract(paint,frozen,chunk,plan){
    }
   }
   const image=!bakedImage&&!flat&&el.tagName==='IMG'?decodeURIComponent(new URL(el.src).pathname).split('/Assets/')[1]||fail('image outside Assets'):'';
-  if(image&&tile)fail('wrap image or use data-static');
+  const picture=image?(()=>{
+   const len=v=>{let m;v=v.trim();if((m=/^(-?[\d.e-]+)px$/.exec(v)))return {px:+m[1],pct:0};if((m=/^(-?[\d.e-]+)%$/.exec(v)))return {px:0,pct:+m[1]};
+    if((m=/^calc\((-?[\d.e-]+)% ([+-]) ([\d.e-]+)px\)$/.exec(v)))return {px:(m[2]==='-'?-1:1)*m[3],pct:+m[1]};return null};
+   const [px,py]=s.objectPosition.split(/ (?![^(]*\))/).map(len);
+   if(!px||!py)fail('object-position '+s.objectPosition+' is not supported');
+   const px_=v=>parseFloat(v)||0;
+   const inset=[px_(s.borderTopWidth)+px_(s.paddingTop),px_(s.borderRightWidth)+px_(s.paddingRight),px_(s.borderBottomWidth)+px_(s.paddingBottom),px_(s.borderLeftWidth)+px_(s.paddingLeft)];
+   // Replaced content is cut to the content box with the corners' inner radii.
+   const radii=['TopLeft','TopRight','BottomRight','BottomLeft'].flatMap((k,i)=>{const [a,b=a]=s['border'+k+'Radius'].split(' ');
+    const h=[inset[3],inset[1],inset[1],inset[3]][i],v=[inset[0],inset[0],inset[2],inset[2]][i];
+    const lh=len(a),lv=len(b);if(!lh||!lv)fail('border-radius '+s['border'+k+'Radius']+' is not supported on an image');
+    return [{px:lh.px-h,pct:lh.pct},{px:lv.px-v,pct:lv.pct}]});
+   if(radii.some((v,i)=>v.pct&&(inset[0]||inset[1])))fail('a percentage border-radius on an image with a border or padding is not supported');
+   return {fit:s.objectFit,x:px,y:py,inset:inset.some(Boolean)?inset:undefined,radii:radii.some(v=>v.px>0||v.pct>0)?radii:undefined};
+  })():undefined;
   const track=tracks.get(el);
   const affine=transforms.has(el)||states.some(({pose:p})=>p.b||p.c||p.tx||p.ty||p.a<0||p.d<0||
    (p.a!==1&&p.px!==.5)||(p.d!==1&&p.py!==.5))||!!track?.frames.some(f=>f.pose.b||f.pose.c);
   if(affine&&(row||clip||el===screen))fail('transform an inner wrapper instead of main, a repeated root or data-clip');
   if(!affine&&track)for(const f of track.frames)delete f.pose;
+  // A box that clips its contents to a shape (ViceShape: Mask stencil, soft mask, exact hits).
+  const shape=(()=>{
+   if(el.hasAttribute('data-composite'))return undefined;
+   const exports=!(flat||control||typography||text)&&[...el.children].some(c=>!c.dataset.viceCopy&&getComputedStyle(c).display!=='none');
+   // A leaf matters only where it takes clicks (a button, a box that blocks them): clip-path then cuts its hits.
+   if(!exports&&(s.clipPath==='none'||!(el.tagName==='BUTTON'||blockers.has(el))))return undefined;
+   const sh=shapeOf(el,s,exports);
+   if(sh?.error){if(exports)fail(sh.error+': its contents would not be clipped');return undefined}
+   if(sh&&!exports)sh.leaf=true;
+   return sh||undefined;
+  })();
   const children=flat||control||typography||text?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list,clip||!!scroller));
   if(layoutRule?.mode==='grid'&&layoutRule.columns&&children.some(c=>c.itemRule?.span>layoutRule.columns))
    fail('grid-column span exceeds explicit column count');
@@ -1113,7 +1431,7 @@ function extract(paint,frozen,chunk,plan){
   const nextTheme=el.hasAttribute('data-next-theme');
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
-  const node={id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,
+  const node={id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,background:background||undefined,picture,textShadow,shape,filter:liveFilter||undefined,over:overTile||undefined,
    invisible:el.hasAttribute('data-vice-invisible')||undefined,
    // Group opacity over overlapping parts: Unity draws the group into a texture and fades that (ViceFlatten).
    flatten:+s.opacity<1&&+s.opacity>0&&children.length>0&&(()=>{
@@ -1248,6 +1566,8 @@ try{
  browser=await launch(browserPath);
  report.browser=browser.version;
  let paintChunk=null,paintPlan=null,containerCss='';
+ // Boxes whose gradients ViceBackground paints in Unity (chosen by a first build, see the end).
+ const liveIds=JSON.parse(process.env.VICEUI_LIVE_BACKGROUNDS||'[]');
  // Boxes whose size changes at runtime (between or inside profiles, live layout items) and tiles that could not be sliced.
  const resized=new Set(),stretchFails=[];
  // Opens the page at an exact CSS viewport. Layout runs return the serialized DOM.
@@ -1265,7 +1585,7 @@ try{
     a.pause();a.currentTime=a.effect.getTiming().duration*(${name==='Transforms'&&mid} && a instanceof CSSTransition ? 1 : ${mid?.5:0});
    }
   })</script>`:'';
-  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[],generated=[],recognized=null;try{('+autoMarkers.toString()+')();generated=('+autoIds.toString()+')();recognized=('+autoBehaviour.toString()+')();recognized.lists={markers:[...document.querySelectorAll("[data-vice-marker]")].map(m=>({id:m.parentElement.id,text:m.textContent})),unsupported:[...document.querySelectorAll("[data-vice-nomarker]")].map(li=>({id:li.id,style:li.getAttribute("data-vice-nomarker")}))};if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,generated,recognized,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
+  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[],generated=[],recognized=null;try{('+autoMarkers.toString()+')();generated=('+autoIds.toString()+')();recognized=('+autoBehaviour.toString()+')();recognized.lists={markers:[...document.querySelectorAll("[data-vice-marker]")].map(m=>({id:m.parentElement.id,text:m.textContent})),unsupported:[...document.querySelectorAll("[data-vice-nomarker]")].map(li=>({id:li.id,style:li.getAttribute("data-vice-nomarker")}))};if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+','+JSON.stringify(liveIds)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,generated,recognized,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
   const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
   const kickFonts='<script>for(const f of document.fonts)f.load().catch(()=>0)</script>';
   fs.writeFileSync(temp,html.replace('</body>',switchTheme+kickFonts+containerCss+inject+'</body>'));
@@ -1289,7 +1609,7 @@ try{
  // reference viewport so vw, vh and percentages do not change, and paint the atlas in chunks.
  function collectTiles(node,out=[]){
   if(node.profileHidden){for(const c of node.children)collectTiles(c,out);return out}
-  for(const t of [node.tile,node.unfiltered,...(node.states||[]).map(s=>s.tile),...(node.paintFrames||[]),...(node.hoverFrames||[])])
+  for(const t of [node.tile,node.over,node.unfiltered,...(node.states||[]).map(s=>s.tile),...(node.paintFrames||[]),...(node.hoverFrames||[])])
    if(t)out.push(t);
   for(const c of node.children)collectTiles(c,out);
   return out;
@@ -1392,18 +1712,19 @@ try{
     freeze=saved;paintChunk=null;paintPlan=null;
     for(const it of batch){
      const [x,y]=positions[it.key],got=sliceSample(atlas,it.t,it.w,it.h);
-     let worst=0,over=0,strong=0;
+     let worst=0,over=0,strong=0,total=0;
      for(let j=0;j<it.h;j++)for(let i=0;i<it.w;i++){
       const o=((y+j)*sheet.width+x+i)*4,a=sheet.data[o+3],g=(j*it.w+i)*4;
       let d=Math.abs(a-got[g+3]);
       for(let k=0;k<3;k++)d=Math.max(d,Math.abs(sheet.data[o+k]*a/255-got[g+k]));
-      worst=Math.max(worst,d);if(d>24)over++;if(d>96)strong++;
+      worst=Math.max(worst,d);total+=d;if(d>24)over++;if(d>96)strong++;
      }
      if(process.env.VICE_SLICE_DEBUG){const {encode}=await import('./png.mjs');const a=blank(it.w,it.h),b=blank(it.w,it.h);blit(a,sheet,x,y,it.w,it.h,0,0);for(let k=0;k<got.length;k++)b.data[k]=k%4===3?got[k]:Math.round(got[k]*255/Math.max(1,got[k-k%4+3]));const tag=it.t.verify.of[0]+'-'+kind;fs.writeFileSync(process.env.VICE_SLICE_DEBUG+'/'+tag+'-chrome.png',encode(a));fs.writeFileSync(process.env.VICE_SLICE_DEBUG+'/'+tag+'-slice.png',encode(b))}
      // Skia antialiases a large curve a little differently from a small one: a few edge pixels may differ.
-     const share=over/(it.w*it.h),ok=share<=.002&&strong/(it.w*it.h)<=.0005;
+     // A smooth gradient that stretches wrongly differs a little everywhere: the mean difference catches it.
+     const mean=total/(it.w*it.h),share=over/(it.w*it.h),ok=share<=.002&&strong/(it.w*it.h)<=.0005&&mean<=1;
      const prev=verdict.get(it.key);
-     if(!prev||prev.ok&&!ok||!ok===!prev.ok&&worst>prev.worst)verdict.set(it.key,{ok,worst:Math.round(worst),share,size:[it.bw,it.bh],kind});
+     if(!prev||prev.ok&&!ok||!ok===!prev.ok&&worst>prev.worst)verdict.set(it.key,{ok,worst:Math.round(worst),mean:+mean.toFixed(2),share,size:[it.bw,it.bh],kind});
     }
    }
   }
@@ -1415,7 +1736,7 @@ try{
    const what=t.verify.plain?'its corners cut to a nine-slice':'the tile stretched';
    if(!t.verify.plain)for(const x of list)delete x.border;
    if(!t.verify.plain&&t.verify.group)failedGroups.add(t.verify.group);
-   if(!t.verify.plain){stretchFails.push({ids:t.verify.of,box:t.verify.box,v});continue}
+   if(!t.verify.plain){stretchFails.push({ids:t.verify.of,box:t.verify.box,v,live:!!t.verify.live});continue}
    for(const id of t.verify.of)warn('VUI071',id,'size','Decoration is baked at '+t.verify.box.join('x')+'; at '+v.size.join('x')+' '+what+' differs from Chrome ('+
     (v.share*100).toFixed(2)+'% of pixels, up to '+v.worst+'/255). '+(t.verify.plain?'Report this box: a plain box should slice exactly':
     'It stretches as a whole when the box changes size at runtime: corners, patterns and angled or radial gradients distort'));
@@ -1941,6 +2262,14 @@ try{
    }
   }
   (function live(n,parent){if(n.itemRule&&parent?.layoutRule||n.layoutRule||n.text)resized.add(n.id);for(const c of n.children||[])live(c,n)})(layout,null);
+  // Gradients of boxes that change size and cannot be sliced are painted live: build once more with them marked.
+  const live=stretchFails.filter(f=>f.live&&f.ids.some(id=>resized.has(id))).flatMap(f=>f.ids).filter(id=>!liveIds.includes(id));
+  if(live.length&&!process.env.VICEUI_LIVE_BACKGROUNDS){
+   await browser.close();
+   const {spawnSync}=await import('node:child_process');
+   const child=spawnSync(process.execPath,process.argv.slice(1),{stdio:'inherit',env:{...process.env,VICEUI_LIVE_BACKGROUNDS:JSON.stringify(live)}});
+   process.exit(child.status??1);
+  }
   for(const f of stretchFails)if(f.ids.some(id=>resized.has(id)))for(const id of f.ids)
    warn('VUI071',id,'size','Decoration is baked at '+f.box.join('x')+' and this box changes size at runtime; at '+f.v.size.join('x')+' the stretched tile differs from Chrome ('+
     (f.v.share*100).toFixed(2)+'% of pixels, up to '+f.v.worst+'/255): corners, patterns and angled or radial gradients distort');

@@ -17,6 +17,7 @@ namespace ViceEmporium.ViceUI
             public GameObject target;
             public TMP_Text text;
             public Image image;
+            public ViceImage picture;
             // Keep only the last conversion, even for recycled list rows.
             [NonSerialized] string original,uppercase;
             public void SetUpper(string value)
@@ -81,7 +82,13 @@ namespace ViceEmporium.ViceUI
         }
 
         public void Text(string key,string value) => this[key].Show(value);
-        public void Sprite(string key,Sprite value) => this[key].image.sprite=value;
+        // A bound image: an <img> keeps its object-fit, object-position and corners (ViceImage).
+        public void Sprite(string key,Sprite value)
+        {
+            var field=this[key];
+            if(field.picture) field.picture.Sprite=value;
+            else field.image.sprite=value;
+        }
         public void Show(string key,bool visible)
         {
             var target=this[key].target;
