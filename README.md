@@ -57,10 +57,38 @@ The runtime evaluates `width`, `height`, `aspect-ratio`, `orientation` (and thei
 
 `node "<package>/Tools~/matrix.mjs" <screen-directory> <Screen|--all> [--size WxH] [--out dir]` lays a screen out in Chrome at the standard window matrix (4:3, 16:10, 16:9, 4K, ultrawide, odd sizes, and 900×1200 for adaptive screens), checks `innerWidth`, `innerHeight`, `devicePixelRatio`, the chosen profile and `@media` results, and writes `matrix.json`, `matrix.html` and frames. `ViceUIMatrix.Run` lays the imported prefab out at the same sizes in Unity, through the real canvas and through `ViceResponsive.Simulate`, and reports every element more than 1 px away from Chrome.
 
-JSON format 2 adds `fit`, `reference`, `minScale`, `maxScale`, `safeArea`, `viewports`, `signatures`, `media` and per-profile node values. The importer still reads format 1; a newer format stops with a message to update the package.
+JSON format 2 adds `fit`, `reference`, `minScale`, `maxScale`, `safeArea`, `viewports`, `signatures`, `media` and per-profile node values. Format 3 adds the font chain, the full typography and Chrome's line boxes of every text node, inline runs and language fonts (see *Fonts and text*). The importer still reads formats 1 and 2 with their 0.4 text (automatic sizing); a newer format stops with a message to update the package.
+
+## Fonts and text
+
+From JSON format 3 every text node is drawn as Chrome draws it, with no automatic sizing:
+
+- **Fonts.** The compiler resolves `font-family`, the numeric `font-weight` and `font-style` with the CSS font matching rules against the page's `@font-face` rules and exports the chain of faces, including which face draws which characters. The importer finds each face's TTF or OTF file by its project path or, failing that, by its file name anywhere under `Assets`, and uses a dynamic TMP font asset built from it (an existing one with the same source file is reused). A chain of several fonts gets its own asset, `ViceUI <first> + <second>…`, whose fallbacks are the other faces in CSS order. A face Chrome synthesizes (bold or italic it lacks) is synthesized by TMP; a real bold or italic face is never emboldened again.
+- **Project settings.** **Tools → Vice UI → Font settings** creates `ViceUIFontSettings`: the folder for generated font assets, their sampling size, padding, atlas size and render mode, and explicit entries (family, weight, italic → TMP font asset or font file) for families without a usable `@font-face`. A font resolver passed to `ViceUIPrefabBuilder.Build` is still used for format 1 and 2 files and for families Chrome drew with a system font.
+- **Languages.** `<main data-langs="en de">` makes the compiler read the fonts under each language, so rules such as `:root:lang(ru){--font:Play}` work. `ViceBindings.Localize(translate, language)` or `ViceText.SetLanguage(root, language)` switches them at runtime.
+- **Line box.** Font size, `line-height`, `letter-spacing`, `word-spacing`, padding and border become TMP settings that put the first baseline where Blink puts it (rounded ascent and descent, half the leading rounded down), also in flex or grid containers that centre or end-align the text. Labels whose glyphs come from fallback fonts or formatted parts are generated once more so the baseline stays there.
+- **Breaking and overflow.** `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`), no-break spaces, `word-break: break-all`, `overflow-wrap`, `text-overflow: ellipsis`, `-webkit-line-clamp`, `text-align` and `text-decoration` (underline, line-through) are kept.
+- **Values bound later.** `ViceText` applies CSS white-space processing and `text-transform` (with `ß` → `SS`, ligatures and final sigma) to values set through `ViceBindings`, and escapes them so a value is never read as TMP markup. A longer value lays its flex container out again, as in the browser.
+- **Shrinking is opt-in.** `data-shrink="0.8"` on a text element lets TMP reduce its size down to 80 % when a value does not fit. Without it the size never changes.
+- **Inline formatting.** A block whose children are only `span`, `strong`, `b`, `em`, `i`, `u`, `s`, `small`, `sub`, `sup`, `br` (and similar phrasing elements) without ids becomes one label with styled runs: font, size, colour, letter-spacing, decoration and the `sub`/`sup` offset. `data-field` or `data-loc` on such an element binds that part only.
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| VUI040 | error | An `@font-face` file is missing or Chrome cannot load it |
+| VUI041 | warning | A family has no `@font-face`: Chrome used a system font, Unity uses the settings entry, the project resolver or TMP's default font |
+| VUI042 | error | WOFF, WOFF2 or a collection: Unity imports TTF and OTF |
+| VUI043 | error | No font of the chain has a character of the text |
+| VUI044 | warning | Bold or italic is synthesized because the face is missing |
+| VUI045 | warning | The font file is outside a Unity project |
+| VUI046 | warning | A text property is not exported (`text-indent`, `font-variant-caps`, `font-feature-settings`, `font-stretch`, unsupported `white-space` values) |
+| VUI047 | warning | A word is longer than its line: Chrome lets it overflow, TMP breaks it |
+| VUI050–VUI054 | importer | Font file not in the project, system family substituted, synthesized face, missing glyph, new chain asset (`ViceUIFonts.Issues` after a build) |
+
+Known differences that remain: TMP does not join `fi`/`fl` ligatures, it breaks a word longer than the line (VUI047), it synthesizes bold and italic in its own way (VUI044), and a line that holds `sub` or `sup` or glyphs from a fallback font with other metrics can sit up to a few pixels from Chrome's line box.
 
 ## Changes for 0.4.13
 
 - The compiler tests more atlas widths and exports the smallest layout it finds. Atlas tiles retain their original dimensions and two pixels of padding on each side. Rebuild a screen from HTML to update the JSON and PNG together.
 - A live container with `data-clip` can use `overflow: clip` on both axes when all borders and `overflow-clip-margin` are zero. Unity clips its children using RectMask2D.
+- Preview 3: exact text and fonts (JSON format 3, see *Fonts and text*), `ViceText`, content-sized flex items and auto-height containers in fixed screens, font diagnostics VUI040–VUI047, `Tools~/tests/text.test.mjs`.
 - Preview 2: independent window width and height, `@media` profiles, the adaptive mode, the window matrix and JSON format 2 (see *Window size, area and scale*). The compiler drives Chrome over the DevTools protocol with an exact viewport instead of `--dump-dom`, which reported a viewport 200 px shorter than requested.

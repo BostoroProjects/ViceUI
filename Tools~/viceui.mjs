@@ -1,6 +1,7 @@
 import {audit} from './diagnostics.mjs';
 import {launch,findBrowser,pngSize} from './chrome.mjs';
 import {parseMedia,constants,evaluate,flatten,regions,signature} from './media.mjs';
+import {pageText,resolveFonts} from './text.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -16,8 +17,9 @@ const browserPath=findBrowser();
 if(!browserPath) throw Error('Set VICEUI_BROWSER to a Chrome or Edge executable');
 if(mode==='build')fs.mkdirSync(out,{recursive:true});
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'viceui-'));
-// JSON format: 1 = 0.4.x (widths only); 2 = viewports, media conditions and adaptive fit.
-const FORMAT=2, VERSION='0.4.13-preview.2';
+// JSON format: 1 = 0.4.x (widths only); 2 = viewports, media conditions and adaptive fit;
+// 3 = exact text: font chains, typography for every text node and the browser's line boxes.
+const FORMAT=3, VERSION='0.4.13-preview.3';
 
 // Skyline packing shared by the page (fixed screens) and Node (adaptive screens).
 // Keeps the previous candidate widths and also tries narrower, more closely spaced layouts.
@@ -208,9 +210,82 @@ function extract(paint,frozen,chunk,plan){
   const id=el.id;
   if(!/^[-\w]+$/.test(id)||ids.has(id))throw Error(id+': missing/duplicate id');
   ids.add(id);
-  const leaf=el.hasAttribute('data-static')||el.tagName==='SELECT'||el.tagName==='INPUT'||el.hasAttribute('data-type');
+  const leaf=el.hasAttribute('data-static')||el.tagName==='SELECT'||el.tagName==='INPUT'||el.hasAttribute('data-type')||viceText.rich(el);
   const layered=el.hasAttribute('data-composite');
   return {id,profileHidden:true,children:leaf?[]:[...el.children].filter(c=>!c.dataset.viceCopy&&!(layered&&c.hasAttribute('data-layer'))).map(stub)};
+ }
+ const texts=[],textIssues=[];
+ // Typography of a text node. data-type keeps the strict 0.4 checks; other text follows the
+ // browser and reports what Unity cannot reproduce.
+ // Where a flex or grid container puts its anonymous text item: vertical position of the
+ // line box and, for a single line, the horizontal one.
+ function place(s,align){
+  const v=x=>['center','safe center','unsafe center'].includes(x)?'center':['flex-end','end','last baseline','self-end'].includes(x)?'bottom':'top';
+  const h=x=>['center','safe center','unsafe center','space-around','space-evenly'].includes(x)?'center':['flex-end','end','right','self-end'].includes(x)?'right':null;
+  if(s.display==='flex'||s.display==='inline-flex'){
+   const row=!s.flexDirection.startsWith('column'),rev=s.flexDirection.endsWith('reverse');
+   if(row)return {valign:v(s.alignItems),align:h(s.justifyContent)||(rev&&s.justifyContent==='normal'?'right':align)};
+   return {valign:rev&&['normal','flex-start'].includes(s.justifyContent)?'bottom':v(s.justifyContent),align:h(s.alignItems)||align};
+  }
+  if(s.display==='grid'||s.display==='inline-grid')
+   return {valign:v(s.alignItems==='normal'?s.alignContent:s.alignItems),align:h(s.justifyItems)||h(s.justifyContent)||align};
+  return {valign:s.display==='table-cell'&&s.verticalAlign==='middle'?'center':'top',align};
+ }
+ function typeOf(el,s,r,strict,fail){
+  const note=(code,property,message)=>textIssues.push({code,id:el.id,property,message});
+  const px=v=>parseFloat(v)||0;
+  let space=s.whiteSpace;
+  if(!['normal','nowrap','pre','pre-wrap','pre-line','break-spaces'].includes(space)){
+   if(strict)fail('unsupported white-space');
+   note('VUI046','white-space',space+' is read as normal');space='normal';
+  }
+  if(space==='break-spaces'){
+   if(strict)fail('unsupported white-space');
+   note('VUI046','white-space','break-spaces is read as pre-wrap');space='pre-wrap';
+  }
+  let align=s.textAlign==='start'||s.textAlign==='-webkit-auto'?'left':s.textAlign==='end'?'right':s.textAlign;
+  if(!['left','right','center'].includes(align)||s.direction!=='ltr'){
+   if(strict)fail('use left, center or right alignment in LTR text');
+   align=align==='justify'?'left':align==='-webkit-center'?'center':'left';
+  }
+  let transform=s.textTransform;
+  if(!['none','uppercase','lowercase','capitalize'].includes(transform)){
+   if(strict)fail('use uppercase, lowercase or none');
+   note('VUI046','text-transform',transform+' is not exported');transform='none';
+  }
+  const hidden=['hidden','clip'].includes(s.overflowX);
+  // Chrome may report another display for a clamped -webkit-box; the orient decides.
+  const box=s.webkitBoxOrient==='vertical'&&(s.display.includes('-webkit-box')||s.display==='flow-root'||s.display==='block');
+  const lines=box?parseInt(s.webkitLineClamp)||0:0;
+  if(strict&&parseInt(s.webkitLineClamp)&&!box)fail('line clamp needs vertical -webkit-box, wrapping and explicit line-height');
+  const ellipsis=lines>0||s.textOverflow==='ellipsis'&&hidden&&(space==='nowrap'||space==='pre');
+  if(strict&&(lines>0||s.textOverflow==='ellipsis')&&!hidden)fail('ellipsis requires overflow:hidden');
+  if(strict&&s.textOverflow==='ellipsis'&&!lines&&s.whiteSpace!=='nowrap')fail('use nowrap for ellipsis or -webkit-line-clamp for multiple lines');
+  if(lines&&(s.lineHeight==='normal'||space==='nowrap')){
+   if(strict)fail('line clamp needs vertical -webkit-box, wrapping and explicit line-height');
+   note('VUI046','line-clamp','line clamp needs wrapping and an explicit line-height');
+  }
+  const inset=side=>px(s['padding'+side])+px(s['border'+side+'Width']);
+  const style={space,word:px(s.wordSpacing),line:px(s.lineHeight),lines,align,
+   left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom'),
+   decoration:s.textDecorationLine,
+   italic:s.fontStyle!=='normal',transform,
+   wordBreak:s.wordBreak,overflowWrap:s.overflowWrap,hyphens:s.hyphens,indent:px(s.textIndent),
+   ...place(s,align),
+   overflow:ellipsis?'ellipsis':hidden?'clip':'strict'};
+  // Explicit permission to shrink the font when a value does not fit (Unity only; CSS has no
+  // such rule). Without it text keeps its CSS size.
+  if(el.dataset.shrink!==undefined){
+   const v=Number(el.dataset.shrink);
+   if(!(v>0&&v<1))fail('data-shrink expects the smallest allowed size as a ratio between 0 and 1, for example 0.8');
+   style.shrink=v;
+  }
+  if(style.indent)note('VUI046','text-indent','text-indent is not exported');
+  if(s.fontVariantCaps!=='normal')note('VUI046','font-variant-caps',s.fontVariantCaps+' is not exported');
+  if(s.fontFeatureSettings!=='normal')note('VUI046','font-feature-settings','font-feature-settings is not exported');
+  if(s.fontStretch!=='100%'&&s.fontStretch!=='normal')note('VUI046','font-stretch','font-stretch is not exported');
+  if(lines&&r.height+.51<lines*style.line+style.top+style.bottom)fail('not enough height for clamped lines');
+  return style;
  }
  function walk(el,parent,scroll=false){
   const r=el.getBoundingClientRect(), s=getComputedStyle(el), id=el.id;
@@ -327,7 +402,8 @@ function extract(paint,frozen,chunk,plan){
    }
   }
   // A live container with height:auto takes the height of its content, as in the browser.
-  if(adaptive&&layoutRule)layoutRule.autoHeight=!owner&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
+  // In fixed screens too, so a container grows when its text gets longer at runtime.
+  if(layoutRule)layoutRule.autoHeight=!owner&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
   const list=el.hasAttribute('data-scroll');
   const {list:repeat='',row='',field='',loc=''}=el.dataset;
   if(repeat&&((!flow&&!live)||!el.querySelector(':scope > [data-row]')))fail('data-list requires data-layout or data-flow and at least one example row');
@@ -335,27 +411,8 @@ function extract(paint,frozen,chunk,plan){
   const drag=el.hasAttribute('data-drag');
   if(drag&&(!row||el.tagName!=='BUTTON'))fail('data-drag requires a repeated button');
   const typography=el.hasAttribute('data-type');
-  let typeStyle;
-  if(typography){
-   if(control||el.tagName==='IMG'||el.hasAttribute('data-static')||live||flow||[...el.children].some(child=>child.tagName!=='BR'))
-    fail('data-type accepts plain text and br only');
-   if(!['normal','nowrap','pre','pre-wrap','pre-line'].includes(s.whiteSpace))fail('unsupported white-space');
-   if(!['left','right','center','start','end'].includes(s.textAlign)||s.direction!=='ltr')fail('use left, center or right alignment in LTR text');
-   if(!['none','uppercase','lowercase'].includes(s.textTransform))fail('use uppercase, lowercase or none');
-   const lines=parseInt(s.webkitLineClamp)||0;
-   const hidden=['hidden','clip'].includes(s.overflowX);
-   const ellipsis=lines>0||s.textOverflow==='ellipsis';
-   if(ellipsis&&!hidden)fail('ellipsis requires overflow:hidden');
-   if(ellipsis&&!lines&&s.whiteSpace!=='nowrap')fail('use nowrap for ellipsis or -webkit-line-clamp for multiple lines');
-   if(lines&&(s.webkitBoxOrient!=='vertical'||s.lineHeight==='normal'||s.whiteSpace==='nowrap'))
-    fail('line clamp needs vertical -webkit-box, wrapping and explicit line-height');
-   const inset=side=>px(s['padding'+side])+px(s['border'+side+'Width']);
-   typeStyle={space:s.whiteSpace,word:px(s.wordSpacing),line:px(s.lineHeight),lines,
-    left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom'),
-    decoration:s.textDecorationLine,italic:s.fontStyle==='italic',transform:s.textTransform,
-    overflow:ellipsis?'ellipsis':hidden?'clip':'strict'};
-   if(lines&&r.height+.51<lines*typeStyle.line+typeStyle.top+typeStyle.bottom)fail('not enough height for clamped lines');
-  }
+  if(typography&&(control||el.tagName==='IMG'||el.hasAttribute('data-static')||live||flow||[...el.children].some(child=>child.tagName!=='BR')))
+   fail('data-type accepts plain text and br only');
   const caption=()=>el.closest('[data-hidden]')?el.textContent.trim():el.innerText.trim();
   if(loc&&!caption())fail('provide fallback text for data-loc');
   if(list&&flow!=='column')fail('data-scroll requires data-flow with flex-direction:column');
@@ -387,20 +444,41 @@ function extract(paint,frozen,chunk,plan){
    }
   }
   if(flat&&el.querySelector('button,input,select,textarea'))fail('interactive descendant in static decoration');
-  if(!typography&&!flat&&!control&&el.children.length&&Array.from(el.childNodes).some(n=>n.nodeType===3&&n.textContent.trim()))fail('wrap text in a span');
-  let text=control||flat||el.children.length||el.tagName==='IMG'?'':caption();
-  if(typography){
+  if(!typography&&!flat&&!control&&el.children.length&&![...el.children].every(c=>c.tagName==='BR')&&!viceText.rich(el)&&Array.from(el.childNodes).some(n=>n.nodeType===3&&n.textContent.trim()))fail('wrap text in a span');
+  // Text as the DOM holds it, after CSS white-space processing and before text-transform,
+  // which Unity applies to this text and to every value bound later.
+  const inline=!control&&!flat&&!typography&&el.tagName!=='IMG'&&viceText.rich(el);
+  const leaf=!control&&!flat&&el.tagName!=='IMG'&&([...el.children].every(child=>child.tagName==='BR')||inline);
+  let text='',runs;
+  if(inline){
+   const r=viceText.runs(el);
+   text=r.text;
+   runs=r.runs.length?r.runs:undefined;
+  }else if(leaf){
+   const space=s.whiteSpace,keep=space.startsWith('pre')&&space!=='pre-line'||space==='break-spaces';
    const parts=[''];
    for(const child of el.childNodes){
     if(child.nodeName==='BR')parts.push('');
     else if(child.nodeType===3)parts[parts.length-1]+=child.textContent;
    }
-   text=parts.map(v=>s.whiteSpace.startsWith('pre')&&s.whiteSpace!=='pre-line'?v:
-    s.whiteSpace==='pre-line'?v.split('\n').map(line=>line.replace(/[ \t]+/g,' ').trim()).join('\n'):
+   text=parts.map(v=>keep?v:space==='pre-line'?v.split('\n').map(line=>line.replace(/[ \t]+/g,' ').trim()).join('\n'):
     v.replace(/[ \t\r\n]+/g,' ').trim()).join('\n');
-   if(!text)fail('provide nonempty fallback text');
+   if(typography&&!text)fail('provide nonempty fallback text');
   }
-  if(text&&(!typography||typeStyle.overflow==='strict')&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1))fail('text overflow');
+  let typeStyle,font,textLayout;
+  if(text){
+   typeStyle=typeOf(el,s,r,typography,fail);
+   font=viceText.fontOf(s);
+   if(!paint){
+    textLayout=viceText.measure(el,r);
+    const wraps=!['nowrap','pre'].includes(typeStyle.space);
+    if(wraps&&typeStyle.overflowWrap==='normal'&&typeStyle.wordBreak!=='break-all'&&
+       textLayout.lines.some(l=>l.x+l.w>r.width-typeStyle.right+.5))
+     textIssues.push({code:'VUI047',id:el.id,property:'overflow-wrap',message:'A word is longer than the line. Chrome lets it overflow; Unity breaks it as overflow-wrap:anywhere would. Widen the box or set overflow-wrap:anywhere'});
+    texts.push({el,node:null,font,spacing:s.letterSpacing,line:s.lineHeight,size:s.fontSize});
+   }
+  }
+  if(text&&typeStyle.overflow==='strict'&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1))fail('text overflow');
   if(text&&s.textShadow!='none')fail('text-shadow requires data-static');
   if(el.tagName==='IMG'&&!el.naturalWidth)fail('missing image');
   const color=str=>{
@@ -650,7 +728,7 @@ function extract(paint,frozen,chunk,plan){
    (p.a!==1&&p.px!==.5)||(p.d!==1&&p.py!==.5))||!!track?.frames.some(f=>f.pose.b||f.pose.c);
   if(affine&&(row||clip||el===screen))fail('transform an inner wrapper instead of main, a repeated root or data-clip');
   if(!affine&&track)for(const f of track.frames)delete f.pose;
-  const children=flat||control||typography?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list));
+  const children=flat||control||typography||text?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list));
   if(layoutRule?.mode==='grid'&&layoutRule.columns&&children.some(c=>c.itemRule?.span>layoutRule.columns))
    fail('grid-column span exceeds explicit column count');
   if(children.some(c=>c.z)){
@@ -664,18 +742,39 @@ function extract(paint,frozen,chunk,plan){
   const nextTheme=el.hasAttribute('data-next-theme');
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
-  return {id,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
+  return {id,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
    gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:!!el.disabled,
    value:el.value||'',checked:!!el.checked,placeholder:el.placeholder||'',min:+el.min||0,max:el.max?+el.max:100,step:el.step==='any'?0:+el.step||1,
    options:el.options?Array.from(el.options,o=>o.text):[],index:el.selectedIndex||0,
    x:r.left-parent.left,y:r.top-parent.top,w:r.width,h:r.height,bg:color(s.backgroundColor),ink:color(s.color),size:parseFloat(s.fontSize),
-   family:s.fontFamily.split(',')[0].replace(/["']/g,''),spacing:parseFloat(s.letterSpacing)||0,wrap:s.whiteSpace!='nowrap'&&(!typography||s.whiteSpace!=='pre'),bold:+s.fontWeight>=600,align:typography&&s.textAlign==='end'?'right':s.textAlign,
+   family:font?font.families[0]:s.fontFamily.split(',')[0].replace(/["']/g,''),spacing:parseFloat(s.letterSpacing)||0,wrap:s.whiteSpace!='nowrap'&&s.whiteSpace!=='pre',bold:+s.fontWeight>=600,align:typeStyle?typeStyle.align:s.textAlign,
    children};
  }
  if(adaptive&&(Math.abs(bounds.left)>.5||Math.abs(bounds.top)>.5||Math.abs(bounds.width-innerWidth)>.5||Math.abs(bounds.height-innerHeight)>.5))
   throw Error(screen.id+': in data-fit="adaptive" main must fill the viewport, for example width:100vw;height:100vh');
  const layout=walk(screen,bounds);
+ // Fonts per language: rules such as :lang(ru) may pick other faces. Only the font chain,
+ // letter-spacing and line-height are recorded; the text itself comes from localization.
+ const langs=(screen.dataset.langs||'').split(/\s+/).filter(Boolean);
+ if(langs.length&&!paint){
+  const byId=new Map();
+  (function index(n){byId.set(n.id,n);for(const c of n.children||[])index(c)})(layout);
+  const html=document.documentElement,own=html.lang;
+  for(const lang of langs){
+   html.lang=lang;
+   for(const t of texts){
+    const cs=getComputedStyle(t.el),f=viceText.fontOf(cs);
+    const node=byId.get(t.el.id);
+    const v={lang,font:f,spacing:parseFloat(cs.letterSpacing)||0,line:parseFloat(cs.lineHeight)||0,size:parseFloat(cs.fontSize)};
+    (node.langs||(node.langs=[])).push(v);
+   }
+  }
+  html.lang=own;
+  for(const n of byId.values())if(n.langs&&n.langs.every(v=>JSON.stringify(v.font)===JSON.stringify(n.font)&&v.spacing===n.spacing&&v.size===n.size&&(v.line||0)===(n.typeStyle?.line||0)))delete n.langs;
+ }
+ layout.languages=langs;
+ layout.textIssues=textIssues;
  layout.widths=adaptive?[]:[1920,...(screen.dataset.widths||'').split(/\s+/).filter(Boolean).map(Number)];
  if(layout.widths.some(w=>!Number.isInteger(w)||w<640||w>4096)||layout.widths.length>6)throw Error('Invalid data-widths');
  layout.themes=themes;
@@ -753,12 +852,16 @@ try{
     a.pause();a.currentTime=a.effect.getTiming().duration*(${name==='Transforms'&&mid} && a instanceof CSSTransition ? 1 : ${mid?.5:0});
    }
   })</script>`:'';
-  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{await document.fonts.ready;let issues=[];try{if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
+  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{const viceText=('+pageText.toString()+')();const fontErrors=await viceText.load();let issues=[];try{if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');layout.fontErrors=fontErrors;if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
   const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
-  fs.writeFileSync(temp,html.replace('</body>',switchTheme+inject+'</body>'));
+  const kickFonts='<script>for(const f of document.fonts)f.load().catch(()=>0)</script>';
+  fs.writeFileSync(temp,html.replace('</body>',switchTheme+kickFonts+inject+'</body>'));
   const page=await browser.open(pathToFileURL(temp).href,{width:w,height:h});
   try{
    if(!shot)return await page.evaluate('document.documentElement.outerHTML');
+   // Every declared face starts loading with the page (see kickFonts) inside the virtual time
+   // budget; a frame is never taken while one is still loading.
+   if(await page.evaluate('document.fonts.status',false)!=='loaded')throw Error('Fonts are still loading after the virtual time budget');
    // Without rendered frames a running animation has no start time yet. Place it where it
    // would be had it started at navigation, as --virtual-time-budget did, and hold it there.
    await page.evaluate('for(const a of document.getAnimations()){if(a.playState==="running")a.currentTime=Math.max(a.currentTime||0,performance.now());const t=a.currentTime;a.pause();a.currentTime=t}',false);
@@ -838,6 +941,14 @@ try{
   }
   if(issues.some(i=>i.severity==='error'))throw Error('DOM validation failed');
   if(error)throw Error(error);
+  for(const f of layout.fontErrors||[])
+   if(!report.issues.some(i=>i.code==='VUI040'&&i.property===f.family+' '+f.weight+' '+f.style))
+    report.issues.push({...current,code:'VUI040',severity:'error',id:null,property:f.family+' '+f.weight+' '+f.style,message:'@font-face failed to load: '+(f.src?decodeURIComponent(new URL(f.src).pathname):'no usable src')});
+  if(layout.fontErrors?.length)throw Error('@font-face failed to load: '+layout.fontErrors.map(f=>f.family+' '+f.weight+' '+f.style).join(', '));
+  delete layout.fontErrors;
+  for(const t of layout.textIssues||[])
+   if(!report.issues.some(i=>i.code===t.code&&i.id===t.id&&i.property===t.property))warn(t.code,t.id,t.property,t.message);
+  delete layout.textIssues;
   const v=layout.meta.viewport;
   if(v.width!==width||v.height!==height)throw Error('Chrome laid out '+v.width+'x'+v.height+' instead of '+width+'x'+height);
   report.profiles.push({...current,...extra,inner:[v.width,v.height],tiles:layout.tiles,atlas:[layout.atlasWidth,layout.atlasHeight]});
@@ -1024,6 +1135,11 @@ try{
    // Styles that @media may change without changing the structure.
    const pick=f=>nodes.map(n=>f(n.profileHidden?base:n));
    const sizes=pick(n=>n.size),inks=pick(n=>n.ink),bgs=pick(n=>n.bg),alphas=pick(n=>n.alpha);
+   if(base.textLayout){
+    const t=pick(n=>n.textLayout),ts=pick(n=>n.typeStyle),sp=pick(n=>n.spacing);
+    if(t.some(v=>!same(v,t[0])))base.textLayouts=t;
+    if(ts.some(v=>!same(v,ts[0]))||sp.some(v=>v!==sp[0])){base.typeStyles=ts;base.spacings=sp}
+   }
    if(sizes.some(v=>v!==sizes[0]))base.sizes=sizes;
    if(inks.some(v=>!same(v,inks[0])))base.inks=inks;
    if(bgs.some(v=>!same(v,bgs[0]))){
@@ -1059,6 +1175,43 @@ try{
   return base;
  }
  layout=bind([layout,...alternatives],true);
+ // Font files: which file each face is, whether Unity can import it and which face draws each
+ // character. Problems name the text node and the characters.
+ (function fonts(n){
+  if(n.font){
+   const issue=(code,severity,property,message)=>{
+    const msg=message+(n.text?' — "'+n.text.slice(0,40)+(n.text.length>40?'…':'')+'"':'');
+    if(report.issues.some(i=>i.code===code&&i.property===property&&(severity==='error'?i.id===n.id:true)))return;
+    if(severity==='error'){report.issues.push({code,severity,id:n.id,property,message:msg,line:sourceLine(n.id)});if(!json)console.error(source+' '+code+' '+n.id+' '+property+' '+msg)}
+    else warn(code,n.id,property,msg);
+   };
+   const variants=[n,...(n.langs||[]),...(n.runs||[]).map(r=>Object.assign(r,{part:n.text.slice(r.start,r.end)}))];
+   for(const v of variants){
+    const r=resolveFonts(v.font,v.part??n.text,issue);
+    delete v.part;
+    v.font.faces=r.faces;
+    if(r.glyphs.length)v.font.glyphs=r.glyphs;
+    if(r.system.length){
+     v.font.system=r.system;
+     for(const s of r.system)issue('VUI041','warning',s.family,
+      '"'+s.family+'" has no @font-face rule; Chrome draws '+JSON.stringify(s.chars)+' with a system font that Unity does not have, so Unity uses the font registered for "'+s.family+'" in ViceUI settings, the project resolver or TMP\'s default font. Declare it with @font-face to match');
+    }
+    if(r.missing){
+     v.font.missing=r.missing;
+     issue('VUI043','error',[...r.missing].map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' '),
+      'No font in "'+v.font.families.join(', ')+'" has '+JSON.stringify(r.missing)+(v.lang?' ('+v.lang+')':'')+'; Chrome falls back to a system font and Unity draws a missing glyph');
+    }
+    for(const [i,f] of r.faces.entries()){
+     if(!r.used.has(i))continue;
+     if(f.synthBold)issue('VUI044','warning',f.family+' bold','"'+f.family+'" has no face for weight '+v.font.weight+'; Chrome and Unity synthesize bold differently. Add the bold face');
+     if(f.synthItalic)issue('VUI044','warning',f.family+' italic','"'+f.family+'" has no italic face; Chrome and Unity slant it differently. Add the italic face');
+    }
+   }
+  }
+  for(const c of n.children||[])fonts(c);
+ })(layout);
+ const fontErrors=report.issues.filter(i=>/^VUI04[0-3]$/.test(i.code)&&i.severity==='error');
+ if(fontErrors.length)throw Error(fontErrors.length+' font error'+(fontErrors.length>1?'s':'')+': '+fontErrors.map(i=>i.code+' '+(i.id||'')).join(', '));
  const media=meta.media.map((m,i)=>({text:m.text,nodes:flatten(trees[i])}));
  Object.assign(layout,{format:FORMAT,version:VERSION,fit:meta.fit,legacy,
   reference:{w:reference[0],h:reference[1]},minScale,maxScale,safeArea:meta.safeArea,

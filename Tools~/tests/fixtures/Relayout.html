@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · relayout after a text change</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#120a18;color:#f3e6ff;font:18px/24px Play}
+main{width:1920px;height:1080px;position:relative}
+#row{position:absolute;left:40px;top:40px;width:1100px;display:flex;gap:12px;align-items:center}
+.chip{padding:6px 12px;border:1px solid #ff3fa8;font:18px/24px Play;white-space:nowrap}
+#chipB{font-weight:bold;letter-spacing:1px}
+#column{position:absolute;left:40px;top:200px;width:360px;display:flex;flex-direction:column;gap:8px}
+.desc{font:16px/22px Play;padding:4px 8px;border-left:2px solid #e9b25c}
+</style></head><body>
+<main id="relayout">
+ <div id="row" data-layout>
+  <span id="chipA" class="chip">Коротко</span>
+  <span id="chipB" class="chip">Сосед</span>
+  <span id="chipC" class="chip">Третий</span>
+ </div>
+ <div id="column" data-layout>
+  <div id="desc" class="desc">Короткое описание</div>
+  <div id="after" class="desc">Следующий блок</div>
+ </div>
+</main>
+</body></html>

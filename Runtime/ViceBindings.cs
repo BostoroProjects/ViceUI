@@ -11,6 +11,8 @@ namespace ViceEmporium.ViceUI
         [Serializable] public class Field
         {
             public string key,locale,fallback;
+            // Key of a formatted part of the label (a run of ViceText), or empty for the whole label.
+            public string part;
             public bool upper;
             public GameObject target;
             public TMP_Text text;
@@ -24,7 +26,19 @@ namespace ViceEmporium.ViceUI
                     original=value;
                     uppercase=value?.ToUpperInvariant();
                 }
-                text.text=uppercase ?? "";
+                Show(uppercase);
+            }
+            public void Show(string value)
+            {
+                if(!string.IsNullOrEmpty(part) && text && text.TryGetComponent<ViceText>(out var exact) && exact.SetPart(part,value)) return;
+                Show(text,value);
+            }
+            // Values go through ViceText when the label has one, so CSS white-space,
+            // text-transform and escaping apply to them as to the compiled text.
+            public static void Show(TMP_Text label,string value)
+            {
+                if(label.TryGetComponent<ViceText>(out var exact)) exact.Set(value);
+                else label.text=value ?? "";
             }
         }
         [SerializeField] Field[] fields;
@@ -66,7 +80,7 @@ namespace ViceEmporium.ViceUI
             }
         }
 
-        public void Text(string key,string value) => this[key].text.text=value ?? "";
+        public void Text(string key,string value) => this[key].Show(value);
         public void Sprite(string key,Sprite value) => this[key].image.sprite=value;
         public void Show(string key,bool visible)
         {
@@ -84,8 +98,15 @@ namespace ViceEmporium.ViceUI
                 var value=translate?.Invoke(field.locale);
                 if(string.IsNullOrEmpty(value) || value==field.locale) value=field.fallback;
                 if(field.upper) field.SetUpper(value);
-                else field.text.text=value;
+                else field.Show(value);
             }
+        }
+
+        // Also selects the fonts that CSS gives this language, for example through :lang().
+        public void Localize(Func<string,string> translate,string language)
+        {
+            ViceText.SetLanguage(gameObject,language);
+            Localize(translate);
         }
     }
 }

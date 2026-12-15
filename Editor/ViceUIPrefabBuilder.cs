@@ -23,6 +23,15 @@ namespace ViceEmporium.ViceUI.Editor
             public float alpha,spacing;
             public bool typography;
             public TextStyle typeStyle;
+            // Format 3: font chain, the browser's line boxes and per-language and per-profile values.
+            public ViceUIFonts.Spec font;
+            public TextLayout textLayout;
+            public TextLayout[] textLayouts;
+            public LangType[] langs;
+            public TextRun[] runs;
+            public TextStyle[] typeStyles;
+            public float[] spacings;
+            public string[] languages;
             public bool wrap;
             public int tiles,atlasWidth,atlasHeight;
             public Tile tile;
@@ -69,7 +78,8 @@ namespace ViceEmporium.ViceUI.Editor
             public Tile[] profileTiles;
         }
         [Serializable] class Size { public float w,h; }
-        public const int Format=2;
+        public const int Format=3;
+        static int buildFormat;
         [Serializable] class State
         {
             public Tile tile;
@@ -183,7 +193,11 @@ namespace ViceEmporium.ViceUI.Editor
                 Stretch(r);
                 r.gameObject.AddComponent<ViceTransform>().Configure(axis,n.pose);
             }
-            if(n.layouts?.Length>0) r.gameObject.AddComponent<ViceLayout>().Configure(n.layouts);
+            if(n.layouts?.Length>0)
+            {
+                r.gameObject.AddComponent<ViceLayout>().Configure(n.layouts);
+                if(n.layouts[0].autoHeight) r.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
+            }
             bool interactive=n.states!=null && n.states.Length>=5;
             bool animated=n.track?.frames!=null && n.track.frames.Length>1;
             if (!n.affine && (interactive || animated))
@@ -277,21 +291,26 @@ namespace ViceEmporium.ViceUI.Editor
                 t.anchorMax = Vector2.one;
                 t.offsetMin = t.offsetMax = Vector2.zero;
                 var label = t.gameObject.AddComponent<TextMeshProUGUI>();
-                label.font = resolveFont(n.family,n.bold);
-                label.characterSpacing = n.spacing*100f/n.size;
-                label.text = n.text;
-                label.fontSize = n.size;
                 label.color = n.ink;
-                label.richText = false;
                 label.raycastTarget = false;
-                label.fontStyle = FontStyles.Normal;
-                label.textWrappingMode = n.wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
-                label.alignment = n.align == "center" ? TextAlignmentOptions.Center :
-                    n.align == "right" ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
-                label.enableAutoSizing = true;
-                label.fontSizeMin = n.size*(string.IsNullOrEmpty(n.loc) && string.IsNullOrEmpty(n.field) ? .72f : .55f);
-                label.fontSizeMax = n.size;
-                if(n.typography) ApplyTypography(n,label,r);
+                if(IsExact(n)) ApplyExactText(n,label,r,resolveFont);
+                else
+                {
+                    // Formats 1 and 2: 0.4 behaviour, including automatic sizing.
+                    label.font = resolveFont(n.family,n.bold);
+                    label.characterSpacing = n.spacing*100f/n.size;
+                    label.text = n.text;
+                    label.fontSize = n.size;
+                    label.richText = false;
+                    label.fontStyle = FontStyles.Normal;
+                    label.textWrappingMode = n.wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+                    label.alignment = n.align == "center" ? TextAlignmentOptions.Center :
+                        n.align == "right" ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
+                    label.enableAutoSizing = true;
+                    label.fontSizeMin = n.size*(string.IsNullOrEmpty(n.loc) && string.IsNullOrEmpty(n.field) ? .72f : .55f);
+                    label.fontSizeMax = n.size;
+                    if(n.typography) ApplyTypography(n,label,r);
+                }
             }
             Rect UV(Tile t)=>new Rect((float)t.x/atlas.width,1f-(float)(t.y+t.h)/atlas.height,
                 (float)t.w/atlas.width,(float)t.h/atlas.height);
@@ -361,6 +380,8 @@ namespace ViceEmporium.ViceUI.Editor
             var data = JsonUtility.FromJson<Node>(File.ReadAllText(Path.Combine(inputDirectory,name+".json")));
             if (data.format>Format)
                 throw new Exception($"{name}.json uses Vice UI format {data.format}; this importer reads formats 1–{Format}. Update the ViceUI package.");
+            buildFormat=data.format;
+            ViceUIFonts.Begin();
             bool adaptive = data.fit=="adaptive";
             if (!string.IsNullOrEmpty(data.fit) && !adaptive && data.fit!="fixed")
                 throw new Exception($"{name}.json: unknown fit \"{data.fit}\"");
@@ -444,7 +465,7 @@ namespace ViceEmporium.ViceUI.Editor
                     used=true;
                 }
                 var text=child.Find(node.id+"-text")?.GetComponent<TMP_Text>();
-                if(text && node.sizes?.Length>0)
+                if(text && (node.sizes?.Length>0 || text.GetComponent<ViceText>() && (node.typeStyles?.Length>0 || node.spacings?.Length>0)))
                 {
                     binding.text=text;
                     binding.sizes=node.sizes;

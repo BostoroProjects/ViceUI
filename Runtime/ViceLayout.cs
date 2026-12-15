@@ -77,7 +77,9 @@ namespace ViceEmporium.ViceUI
                 for(int i=0;i<rectChildren.Count;i++)
                 {
                     var a=Item(i).y;
-                    float length=a.percent?0:a.auto&&rectChildren[i].TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:a.size;
+                    var text=a.auto && !a.percent?TextOf(rectChildren[i]):null;
+                    float length=a.percent?0:a.auto&&rectChildren[i].TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
+                        text?text.PreferredHeight(rectChildren[i].rect.width):a.size;
                     length=Mathf.Clamp(length,a.min,a.max)+a.before+a.after;
                     sum+=length;
                     max=Mathf.Max(max,length);
@@ -132,6 +134,18 @@ namespace ViceEmporium.ViceUI
 
         static float Length(ViceLayoutItem.Axis a,float space)=>Mathf.Clamp(a.percent?a.size*space:a.size,a.min,a.max);
 
+        // Text items with width or height auto follow their current text, as in CSS.
+        static ViceText TextOf(RectTransform child)
+        {
+            var label=child.Find(child.name+"-text");
+            return label && label.TryGetComponent<ViceText>(out var text)?text:null;
+        }
+        float Width(int i,ViceLayoutItem.Axis a,float space)
+        {
+            if(a.auto && !a.percent) { var text=TextOf(rectChildren[i]); if(text) return Mathf.Clamp(text.PreferredWidth(),a.min,a.max); }
+            return Length(a,space);
+        }
+
         void WrapHorizontal(Style s,float space)
         {
             if(rows.Length<rectChildren.Count) rows=new Row[rectChildren.Count];
@@ -145,7 +159,7 @@ namespace ViceEmporium.ViceUI
                 {
                     var item=Item(end);
                     var a=item.x;
-                    float width=Length(a,space);
+                    float width=Width(end,a,space);
                     float extra=width+a.before+a.after+(end==first?0:s.gapX);
                     if(end>first && used+extra>space+.001f) break;
                     used+=extra;
@@ -163,6 +177,7 @@ namespace ViceEmporium.ViceUI
         {
             if(a.auto && rectChildren[i].TryGetComponent<ViceLayout>(out var sub) &&
                 (sub.Rule.mode=="grid"||sub.Rule.wrap))return Mathf.Clamp(sub.preferredHeight,a.min,a.max);
+            if(a.auto && !a.percent) { var text=TextOf(rectChildren[i]); if(text) return Mathf.Clamp(text.PreferredHeight(rectChildren[i].rect.width),a.min,a.max); }
             return Length(a,space);
         }
 
@@ -231,7 +246,7 @@ namespace ViceEmporium.ViceUI
                 var item=child.GetComponent<ViceLayoutItem>().styles[profile];
                 var a=x?item.x:item.y;
                 var align=item.align=="auto"?s.align:item.align;
-                float length=x?Length(a,space):CrossHeight(i,a,space);
+                float length=x?Width(i,a,space):CrossHeight(i,a,space);
                 float room=space-a.before-a.after;
                 if(!main && a.auto && (align=="stretch" || align=="normal")) length=room;
                 length=Mathf.Clamp(length,a.min,a.max);

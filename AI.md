@@ -16,6 +16,7 @@ node "Tools~/doctor.mjs" "Samples~/Basic" --all --strict
 node "Tools~/viceui.mjs" "Samples~/Basic/Basic.html" "output/ViceUI"
 node "Tools~/matrix.mjs" "Samples~/Adaptive" Adaptive --out "output/ViceUI/matrix"
 node "Tools~/tests/media.test.mjs"
+node "Tools~/tests/text.test.mjs"
 ```
 
 For a package installed through Package Manager, run the scripts from the resolved package directory and pass paths to your project's HTML files or screen directory. See the README for the sample import path. Make package source changes in a Git working copy.
@@ -28,6 +29,7 @@ For a package installed through Package Manager, run the scripts from the resolv
 | Prefab generation | Import newly compiled output. If the format changed, also import saved data from the previous version. |
 | Runtime layout | Test the same prefab in a wide and a narrow container. Check positions and sizes, then restore the original width. |
 | Window size, `@media`, `data-fit` | Run `Tools~/matrix.mjs` on the screen, then `ViceUIMatrix.Run` on the imported prefab with that `matrix.json`. Check thresholds at −1, 0 and +1 px, a live resize (1920×1080 → narrow → ultrawide → back) and the 0.4 `data-widths` choice. |
+| Fonts or text | Run `Tools~/tests/text.test.mjs`, then import `Fonts.json` and compare `ViceUIPrefabBuilder.MeasureTexts` (lines, first baseline, line widths) with the JSON line boxes. Check `ViceUIFonts.Issues` after the build and set a long and a short value through `ViceText`. |
 | List binding or input | Bind new data or perform the interaction in a scene with an EventSystem, then check the resulting state. |
 
 If cards stop wrapping, start with a minimal HTML screen at the working and failing widths. Compare the browser layout, the JSON values, the prefab's initial layout, and how it changes when narrowed in Unity. Fix the layer where the actual behavior first diverges from the expected behavior.

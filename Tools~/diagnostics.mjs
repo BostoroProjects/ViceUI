@@ -9,7 +9,7 @@ export function audit(){
   issue(main,'VUI001','error','main','Provide exactly one main element');
   return issues;
  }
- const known='bleed clip composite dir drag field fit flow fx hidden layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll slice src states static theme themes timeline toggle toggle-filters type upper widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
@@ -37,7 +37,11 @@ export function audit(){
    if(css.writingMode!=='horizontal-tb')warn('VUI025','writing-mode','Use horizontal text or bake decorative lettering with data-static');
    if(css.textAlign==='justify')warn('VUI026','text-align','Use left, center or right for native text');
   }
-  if(el.hasAttribute('data-type'))return;
+  if(el.hasAttribute('data-type')||el.children.length&&[...el.children].every(c=>c.tagName==='BR'))return;
+  // Inline formatting (span, strong, em, br…) is one text block; its parts need no ids.
+  const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA'];
+  const all=[...el.querySelectorAll('*')];
+  if(all.length&&all.every(c=>INLINE.includes(c.tagName)&&!c.id&&getComputedStyle(c).display.startsWith('inline'))&&all.some(c=>c.tagName!=='BR')&&!/flex|grid/.test(css.display)&&el.textContent.trim())return;
   for(const child of el.children){
    if(el.hasAttribute('data-composite')&&child.hasAttribute('data-layer'))continue;
    visit(child);

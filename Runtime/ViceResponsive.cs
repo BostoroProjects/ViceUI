@@ -298,7 +298,9 @@ namespace ViceEmporium.ViceUI
                 if(item.layout) item.layout.Apply(index);
                 if(item.text)
                 {
-                    if(item.sizes!=null && index<item.sizes.Length)
+                    // Exact text keeps size, spacing and the line box per profile itself.
+                    if(item.text.TryGetComponent<ViceText>(out var exact)) exact.SetProfile(index);
+                    else if(item.sizes!=null && index<item.sizes.Length)
                     {
                         float size=item.sizes[index];
                         item.text.fontSizeMax=size;

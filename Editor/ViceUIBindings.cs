@@ -33,6 +33,17 @@ namespace ViceEmporium.ViceUI.Editor
                         image=target.GetComponent<Image>()
                     });
                 }
+                // Bound parts of formatted text: <b data-field="count">12</b> inside a paragraph.
+                foreach(var run in node.runs??Array.Empty<TextRun>())
+                {
+                    if(string.IsNullOrEmpty(run.field) && string.IsNullOrEmpty(run.loc)) continue;
+                    var key=string.IsNullOrEmpty(run.field)?run.loc:run.field;
+                    if(fields.Any(f=>f.key==key))throw new Exception("Duplicate binding "+key);
+                    fields.Add(new ViceBindings.Field{
+                        key=key,locale=run.loc,part=key,fallback=node.text.Substring(run.start,run.end-run.start),target=slot.gameObject,
+                        text=target.Find(node.id+"-text")?.GetComponent<TMP_Text>()
+                    });
+                }
                 var rows=new List<ViceBindings>();
                 var container=node.list?target.Find("Viewport/Content"):target;
                 foreach(var child in node.children)

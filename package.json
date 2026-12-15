@@ -1,6 +1,6 @@
 {
   "name": "com.bostoroprojects.viceui",
-  "version": "0.4.13-preview.2",
+  "version": "0.4.13-preview.3",
   "displayName": "ViceUI",
   "description": "Compile HTML and CSS into native Unity uGUI prefabs.",
   "unity": "6000.6",
