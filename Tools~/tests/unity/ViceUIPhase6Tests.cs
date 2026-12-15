@@ -67,8 +67,11 @@ static class ViceUIPhase6Tests
         {
             var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
             RectTransform Find(string id) => root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id);
+            // The adaptive root takes the reference window first, as the game does when the screen opens.
+            var responsive = root.GetComponent<ViceResponsive>();
             string Compare(string json)
             {
+                if (responsive) responsive.Simulate(new Vector2(1920, 1080));
                 foreach (var id in new[] { "box", "main" }) LayoutRebuilder.ForceRebuildLayoutImmediate(Find(id));
                 Canvas.ForceUpdateCanvases();
                 var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
