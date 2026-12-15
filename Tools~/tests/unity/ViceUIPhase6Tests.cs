@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -426,6 +426,63 @@ static class ViceUIPhase6Tests
                 views["grid"].Reveal(Find("g18"));
                 return Pos() + "; " + Tree(root, "Input/Scrolls-g18.json");
             });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Table.html: a live table in a scroll view, its header cells sticky (they stay inside the table), its body a
+    // data list. Scrolled, with a longer name, with fewer and with more rows the boxes equal Chrome's (Table-*.json).
+    static void Table()
+    {
+        GameObject prefab = null;
+        Try("build Table.html: live table, sticky header cells, list body", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Table", "Input", Generated, Legacy);
+            var stickies = prefab.GetComponentsInChildren<ViceSticky>(true);
+            var order = string.Join(",", prefab.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "prices").Cast<Transform>().Select(t => t.name));
+            var info = $"sticky {string.Join(",", stickies.Select(x => x.name + "→" + x.limit))}; table children {order}; list {prefab.GetComponentInChildren<ViceList>(true)?.Id}";
+            if (stickies.Length != 2 || stickies.Any(x => x.limit != "prices") || !order.EndsWith("prices.thead") || prefab.GetComponentInChildren<ViceList>(true)?.Id != "rows") throw new Exception(info);
+            return info;
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            if (responsive) responsive.Simulate(new Vector2(1920, 1080));
+            var scroll = root.GetComponentInChildren<ViceScroll>(true);
+            var stickies = root.GetComponentsInChildren<ViceSticky>(true);
+            var list = root.GetComponentInChildren<ViceList>(true);
+            var items = new List<(string name, string price)> { ("Куртка", "120"), ("Шляпа", "45"), ("Перчатки", "30"), ("Ботинки", "210"), ("Шарф", "25"), ("Очки", "80") };
+            void Bind(IReadOnlyList<(string name, string price)> rows) => list.Bind(rows, r => r.name, (b, r) => { b.Text("name", r.name); b.Text("price", r.price); });
+            string At(float offset, string json)
+            {
+                foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
+                Canvas.ForceUpdateCanvases();
+                float max = Mathf.Max(0, scroll.content.rect.height - scroll.viewport.rect.height);
+                scroll.content.anchoredPosition = new Vector2(0, Mathf.Min(offset, max));
+                return $"content {scroll.content.rect.height:0.##}, scrolled {scroll.content.anchoredPosition.y:0.##}: " + Tree(root, "Input/" + json, () => { foreach (var s in stickies) s.Apply(); });
+            }
+            Try("as built (Table-0.json)", () => At(0, "Table-0.json"));
+            Try("scrolled 60 px: the header row stays at the top (Table-60.json)", () => At(60, "Table-60.json"));
+            Try("scrolled to the end (Table-end.json)", () => At(1000, "Table-end.json"));
+            Try("a longer name wraps and moves the rows below (Table-long.json)", () =>
+            {
+                var rows = items.ToList();
+                rows[0] = ("Очень длинное название товара, которое не помещается в одну строку таблицы", "120");
+                Bind(rows);
+                return At(0, "Table-long.json");
+            });
+            Try("three rows: the table gets shorter, nothing to scroll (Table-3.json)", () => { Bind(items.Take(3).ToList()); return At(0, "Table-3.json"); });
+            Try("seven rows, scrolled to the end (Table-7.json)", () =>
+            {
+                var rows = items.ToList(); rows.Add(("Ремень", "60"));
+                Bind(rows);
+                return At(1000, "Table-7.json");
+            });
+            Try("back to six rows (Table-0.json)", () => { Bind(items); return At(0, "Table-0.json"); });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

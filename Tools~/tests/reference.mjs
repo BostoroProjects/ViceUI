@@ -1,8 +1,9 @@
 // Chrome's layout of a page at a CSS viewport, as a tree of boxes relative to their parent box, with the ids the
 // compiler gives (generated ids included): the reference a Unity test compares a prefab with after a resize.
-//   node "Tools~/tests/reference.mjs" <page.html> <WxH> <out.json> [id=scrollTop | focus=id]...
+//   node "Tools~/tests/reference.mjs" <page.html> <WxH> <out.json> [id=scrollTop | focus=id | set=id:text | remove=id | clone=id:newId]...
 // Scroll containers (overflow auto or scroll) also record their scroll area (sw, sh); id=N scrolls one first,
-// focus=id focuses an element (Chrome scrolls it into view).
+// focus=id focuses an element (Chrome scrolls it into view); set, remove and clone change the page first, in order
+// (a clone gets the new id, its descendants none).
 import fs from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {launch} from '../chrome.mjs';
@@ -14,7 +15,16 @@ const browser=await launch();
 try{
  const page=await browser.open(pathToFileURL(file).href,{width:w,height:h});
  await page.evaluate('('+autoMarkers+')();('+autoIds+')();('+autoBehaviour+')();for(const a of document.getAnimations()){const t=a.effect.getComputedTiming();if(isFinite(t.endTime)){a.pause();a.currentTime=t.endTime}}'+
-  JSON.stringify(scrolls.map(v=>v.split('=')))+'.forEach(([id,top])=>{if(id==="focus")document.getElementById(top).focus();else document.getElementById(id).scrollTop=+top});0');
+  '('+function(ops){
+   for(const [k,v] of ops){
+    const [id,arg]=v.split(/:(.*)/s);
+    if(k==='focus')document.getElementById(v).focus();
+    else if(k==='set')document.getElementById(id).textContent=arg;
+    else if(k==='remove')document.getElementById(v).remove();
+    else if(k==='clone'){const c=document.getElementById(id).cloneNode(true);c.id=arg;for(const d of c.querySelectorAll('[id]'))d.removeAttribute('id');document.getElementById(id).parentElement.append(c)}
+    else document.getElementById(k).scrollTop=+v;
+   }
+  }+')('+JSON.stringify(scrolls.map(v=>{const i=v.indexOf('=');return [v.slice(0,i),v.slice(i+1)]}))+');0');
  const tree=await page.evaluate(`(()=>{
   const main=document.querySelector('main');
   function box(el,parent){

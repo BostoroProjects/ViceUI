@@ -83,7 +83,7 @@ export function autoIds(){
 // Explicit attributes win, and screens written with them get nothing added. A container left static is returned
 // with the reason, so the report can say why its items will not move in Unity.
 export function autoBehaviour(){
- const result={states:[],layouts:[],blocks:[],static:[],clips:[],scrolls:[],unclipped:[]};
+ const result={states:[],layouts:[],blocks:[],tables:[],static:[],clips:[],scrolls:[],unclipped:[]};
  const main=document.querySelector('main');
  if(!main||document.querySelectorAll('main').length!==1)return result;
  if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
@@ -130,6 +130,24 @@ export function autoBehaviour(){
   // Out-of-flow children need their containing block as parent: a positioned block, or main for position:fixed.
   if(kids.some(c=>{const p=getComputedStyle(c).position;return p==='absolute'||p==='fixed'&&el!==main})&&s.position==='static')continue;
   el.setAttribute('data-layout','');el.setAttribute('data-vice-block','');result.blocks.push(el.id);
+ }
+ // Tables: the table, its row groups and its rows are live (data-vice-table). Rows stack with the spacing Chrome
+ // measured, cells keep Chrome's column widths and stretch to the tallest cell of their row, so a longer text, an
+ // added or a hidden row moves what follows. Columns are not measured again (table-layout:fixed in effect).
+ for(const table of main.querySelectorAll('table')){
+  if(table.closest('[data-static]')||table.hasAttribute('data-layout')||table.parentElement.closest('table'))continue;
+  const rows=[...table.rows];
+  let why='';
+  if(table.caption)why='table has a caption';
+  else if(rows.some(r=>[...r.cells].some(c=>c.rowSpan>1)))why='a cell spans rows (rowspan)';
+  else if(getComputedStyle(table).display!=='table')why='table is display:'+getComputedStyle(table).display;
+  else if(rows.some(r=>getComputedStyle(r).display!=='table-row'||[...r.cells].some(c=>getComputedStyle(c).display!=='table-cell')))why='rows or cells are not displayed as table rows and cells';
+  else if(rows.some(r=>r.parentElement===table))why='rows outside a row group';
+  else if(table.querySelector('table'))why='a table inside a cell';
+  if(why){result.static.push({id:table.id,why});continue}
+  for(const el of [table,...table.tBodies,table.tHead,table.tFoot,...rows].filter(Boolean)){el.setAttribute('data-layout','');el.setAttribute('data-vice-table','')}
+  result.tables.push(table.id);
+  if(getComputedStyle(table).tableLayout!=='fixed'&&table.querySelector('[data-field],[data-loc],[data-list],[data-langs]'))(result.autoTables||=[]).push(table.id);
  }
  const ok=(v,list)=>list.includes(v.replace(/^flow-/,'flex-'));
  for(const el of main.querySelectorAll('*')){
@@ -288,7 +306,7 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();

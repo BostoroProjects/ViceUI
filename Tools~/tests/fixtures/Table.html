@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · live table with a sticky header row</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:40px;background:#151018}
+h1{margin:0 0 20px;font-size:36px;font-weight:normal}
+/* The table scrolls under its header row: th is sticky inside the scroll view and stays inside the table. */
+.wrap{width:640px;height:200px;overflow-y:auto;background:#221a2b}
+table{width:100%;table-layout:fixed;border-spacing:2px}
+th,td{padding:6px 10px;text-align:left;background:#2c2236}
+th{position:sticky;top:0;background:#372344;font-weight:bold}
+th.price{width:120px}
+td.total{background:#3a3046}
+</style></head><body>
+<main>
+ <h1 id="title">Прайс</h1>
+ <div class="wrap" id="wrap">
+  <table id="prices">
+   <thead><tr id="hr"><th id="h1">Товар</th><th id="h2" class="price">Цена</th></tr></thead>
+   <tbody id="rows" data-list="rows"><tr data-row="r1" id="r1"><td id="n1" data-field="name">Куртка</td><td id="p1" data-field="price">120</td></tr><tr data-row="r2" id="r2"><td id="n2" data-field="name">Шляпа</td><td id="p2" data-field="price">45</td></tr><tr data-row="r3" id="r3"><td id="n3" data-field="name">Перчатки</td><td id="p3" data-field="price">30</td></tr><tr data-row="r4" id="r4"><td id="n4" data-field="name">Ботинки</td><td id="p4" data-field="price">210</td></tr><tr data-row="r5" id="r5"><td id="n5" data-field="name">Шарф</td><td id="p5" data-field="price">25</td></tr><tr data-row="r6" id="r6"><td id="n6" data-field="name">Очки</td><td id="p6" data-field="price">80</td></tr></tbody>
+   <tfoot><tr id="fr"><td id="total" class="total" colspan="2">Итого: 510</td></tr></tfoot>
+  </table>
+ </div>
+</main>
+</body></html>

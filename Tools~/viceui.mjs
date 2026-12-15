@@ -367,7 +367,8 @@ function extract(paint,frozen,chunk,plan){
   if(live){
    if(flow||control||el.hasAttribute('data-static')||el.hasAttribute('data-bleed')||!el.children.length)
     fail('data-layout requires a container without flow, control, static or bleed');
-   const grid=s.display==='grid',block=el.hasAttribute('data-vice-block');
+   const table=el.hasAttribute('data-vice-table');
+   const grid=s.display==='grid',block=el.hasAttribute('data-vice-block')||table;
    const reverse=!grid&&!block&&s.flexDirection.endsWith('-reverse');
    if(!grid&&!block&&(s.display!=='flex'||!['row','column','row-reverse','column-reverse'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&s.flexWrap==='wrap'))))
     fail('data-layout supports grid, flex row with optional wrap, nowrap column and nowrap row-reverse or column-reverse');
@@ -375,6 +376,17 @@ function extract(paint,frozen,chunk,plan){
       !['normal','start','end','flex-start','flex-end','center','stretch'].includes(flowless(s.alignItems)))
     fail('unsupported alignment: justify-content '+s.justifyContent+', align-items '+s.alignItems);
    const inset=side=>px(s['padding'+side])+px(s['border'+side+'Width']);
+   if(table){
+    // A table (column of row groups), a row group (column of rows) or a row (cells side by side): the spacing is
+    // what Chrome measured (border-spacing, borders and paddings of the table), so the separate and the collapsed
+    // border models come out alike.
+    const kids=[...el.children].filter(c=>!['none','table-column','table-column-group'].includes(getComputedStyle(c).display)).map(c=>c.getBoundingClientRect());
+    const row=s.display==='table-row';
+    const first=kids[0],last=kids[kids.length-1];
+    const gap=kids.length>1?(row?kids[1].left-kids[0].right:kids[1].top-kids[0].bottom):0;
+    layoutRule={wrap:false,content:'normal',mode:row?'row':'column',align:'stretch',justify:'flex-start',table:true,
+     gapX:row?gap:0,gapY:row?0:gap,left:first.left-r.left,right:r.right-(row?last.right:first.right),top:first.top-r.top,bottom:r.bottom-(row?first.bottom:last.bottom)};
+   }else
    layoutRule=block?{wrap:false,content:'normal',mode:'column',align:'stretch',justify:'flex-start',block:true,collapse:true,
     gapX:0,gapY:0,left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')}:
     {wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection.replace('-reverse',''),reverse:reverse||undefined,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
@@ -441,7 +453,13 @@ function extract(paint,frozen,chunk,plan){
    if(tracks.has(el)||!['static','relative','sticky'].includes(s.position))
     fail('data-layout children require normal flow or absolute positioning, without animation');
    const p=getComputedStyle(el.parentElement);
-   if(p.display==='grid'){
+   if(el.parentElement.hasAttribute('data-vice-table')){
+    // Inside a table: row groups and rows stretch across and are as tall as their content; a cell keeps the width
+    // of its column (or columns, colspan) and stretches to the tallest cell of its row.
+    const cell=s.display==='table-cell';
+    const length=(size,auto)=>({size,percent:false,auto,min:0,max:1e7,before:0,after:0,autoBefore:false,autoAfter:false,offset:0});
+    itemRule={align:'auto',x:length(r.width,!cell),y:length(r.height,true),grow:0,shrink:0};
+   }else if(p.display==='grid'){
     const span=s.gridColumn.match(/^span (\d+)(?: \/ auto)?$/);
     if((s.gridColumn!=='auto'&&!span)||s.gridRow!=='auto'||[s.marginLeft,s.marginRight,s.marginTop,s.marginBottom].some(px))
      fail('use grid-column:span N, automatic rows and zero margins');
@@ -510,12 +528,16 @@ function extract(paint,frozen,chunk,plan){
   const scroller=live?el.getAttribute('data-vice-scroll')||'':'';
   if(layoutRule)layoutRule.autoHeight=!owner&&el!==screen&&!scroller&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
   // position:sticky with a top offset inside a scroll view: laid out in flow, held at the top while the view scrolls.
-  const sticky=s.position==='sticky'&&el.parentElement.closest('[data-vice-scroll]')&&s.top!=='auto'?{on:true,top:px(s.top)}:undefined;
+  // It stays inside its containing block: the parent, or the table for a cell, a row or a row group (Chrome keeps a
+  // sticky header cell inside the table, above its bottom spacing).
+  const stickyLimit=/^table-(cell|row|row-group|header-group|footer-group)$/.test(s.display)?el.closest('table'):el.parentElement;
+  const sticky=s.position==='sticky'&&el.parentElement.closest('[data-vice-scroll]')&&s.top!=='auto'?{on:true,top:px(s.top),limit:stickyLimit.id}:undefined;
   if(layoutRule?.autoHeight&&px(s.minHeight))layoutRule.minHeight=px(s.minHeight);
   const list=el.hasAttribute('data-scroll');
   const {list:repeat='',row='',field='',loc=''}=el.dataset;
   if(repeat&&((!flow&&!live)||!el.querySelector(':scope > [data-row]')))fail('data-list requires data-layout or data-flow and at least one example row');
   if(row&&!el.parentElement.hasAttribute('data-list'))fail('row outside data-list');
+  if(el.hasAttribute('data-row')&&!row)fail('data-row needs a value: the row key, for example data-row="item"');
   const drag=el.hasAttribute('data-drag');
   if(drag&&(!row||el.tagName!=='BUTTON'))fail('data-drag requires a repeated button');
   const typography=el.hasAttribute('data-type');
@@ -881,7 +903,8 @@ function extract(paint,frozen,chunk,plan){
   paintBounds.set(node,box);
   // The part of the subtree that paints in a higher layer: the whole box when it is positioned itself, otherwise
   // its positioned descendants outside nested stacking contexts.
-  let raised=ownPaint>0?box:null;
+  // A sticky box may be anywhere in its containing block while the view scrolls.
+  let raised=ownPaint>0?(sticky?(()=>{const q=stickyLimit.getBoundingClientRect();return [Math.min(box[0],q.left),Math.min(box[1],q.top),Math.max(box[2],q.right),Math.max(box[3],q.bottom)]})():box):null;
   if(!raised&&!context)for(const c of children){const q=raisedBounds.get(c);if(q)raised=raised?[Math.min(raised[0],q[0]),Math.min(raised[1],q[1]),Math.max(raised[2],q[2]),Math.max(raised[3],q[3])]:q}
   if(raised)raisedBounds.set(node,raised);
   return node;
@@ -1084,6 +1107,7 @@ try{
   if(recognized&&!report.recognized){
    report.recognized=recognized;
    for(const r of recognized.static)warn('VUI061',r.id,'layout','Stays where Chrome put it: its items are not laid out again in Unity ('+r.why+'). Text or size changes at runtime will not move them');
+   for(const id of recognized.autoTables||[])warn('VUI067',id,'table-layout','Column widths stay as Chrome measured them for the exported texts; with table-layout:auto Chrome would widen a column for a longer text or another language, Unity wraps it inside the old width. Give the table table-layout:fixed (and column widths) for an exact match');
    for(const u of recognized.unclipped||[])warn('VUI064',u.id,'overflow','Content beyond this box is drawn in Unity: '+u.why);
    for(const u of recognized.lists?.unsupported||[])warn('VUI062',u.id,'list-style-type',u.style==='bound'?
     'The item is bound to game data (data-field or data-loc), so its outside marker is not added; Unity shows no marker. Put the bound text in a span inside the item':

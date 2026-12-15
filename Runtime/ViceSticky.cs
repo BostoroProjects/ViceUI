@@ -11,6 +11,8 @@ namespace ViceEmporium.ViceUI
     public sealed class ViceSticky : MonoBehaviour
     {
         public float top;
+        // The name of the containing block (an ancestor) the box never leaves; empty: the parent.
+        public string limit;
         // How far the box is drawn below its place in the layout now, in its parent's units.
         public float Shift=>-applied.y;
         ScrollRect scroll;
@@ -46,8 +48,11 @@ namespace ViceEmporium.ViceUI
             var view=scroll.viewport;
             // In the viewport's space, through the local transforms (no world space: it is empty until a canvas draws).
             float boxTop=InView(rect,rect.rect.yMax,view,out _),boxBottom=InView(rect,rect.rect.yMin,view,out _);
-            float bottom=InView(parent,parent.rect.yMin,view,out float scale);
-            if(parent.TryGetComponent<ViceLayout>(out var layout)) bottom+=layout.PaddingBottom*scale;
+            var block=parent;
+            if(!string.IsNullOrEmpty(limit)) for(var t=parent;t && t!=view;t=t.parent as RectTransform) if(t.name==limit){block=t;break;}
+            float bottom=InView(block,block.rect.yMin,view,out float blockScale);
+            if(block.TryGetComponent<ViceLayout>(out var layout)) bottom+=layout.PaddingBottom*blockScale;
+            InView(parent,0,view,out float scale);
             // y grows upwards: below the view's top edge by `top`, but not lower than the containing block allows.
             float shift=Mathf.Max(0,boxTop-(view.rect.yMax-top));
             shift=Mathf.Min(shift,Mathf.Max(0,boxBottom-bottom));

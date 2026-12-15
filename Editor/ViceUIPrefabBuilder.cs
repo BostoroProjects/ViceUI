@@ -183,7 +183,7 @@ namespace ViceEmporium.ViceUI.Editor
         }
 
         // JsonUtility fills every class field, so a node without position:sticky gets one too: `on` tells them apart.
-        [Serializable] public class Sticky { public bool on; public float top; }
+        [Serializable] public class Sticky { public bool on; public float top; public string limit; }
 
         // The node's children live in Viewport/Content for scroll lists (data-scroll) and scroll views (scroll).
         static Transform Inner(Node n,Transform t)=>n.list||!string.IsNullOrEmpty(n.scroll)?t.Find("Viewport/Content"):t;
@@ -246,7 +246,7 @@ namespace ViceEmporium.ViceUI.Editor
                 (scrollContent??r).gameObject.AddComponent<ViceLayout>().Configure(n.layouts);
                 if(!scrollContent && n.layouts[0].autoHeight) r.gameObject.AddComponent<ContentSizeFitter>().verticalFit=ContentSizeFitter.FitMode.PreferredSize;
             }
-            if(n.sticky!=null && n.sticky.on) layoutSlot.gameObject.AddComponent<ViceSticky>().top=n.sticky.top;
+            if(n.sticky!=null && n.sticky.on) { var st=layoutSlot.gameObject.AddComponent<ViceSticky>(); st.top=n.sticky.top; st.limit=n.sticky.limit; }
             bool interactive=n.states!=null && n.states.Length>=5;
             bool animated=n.track?.frames!=null && n.track.frames.Length>1;
             if (!n.affine && (interactive || animated))
