@@ -212,11 +212,13 @@ namespace ViceEmporium.ViceUI
                     canvas.scaleFactor=m.scale;
                     if(root)
                     {
-                        var size=window;
+                        // Placed from the canvas centre in canvas units, not by stretched anchors: the canvas
+                        // rectangle is updated when the canvas next renders, which in Edit Mode may be after
+                        // this call when the scale factor stays the same.
                         root.localScale=Vector3.one;
-                        root.anchorMin=new Vector2(area.xMin/size.x,area.yMin/size.y);
-                        root.anchorMax=new Vector2(area.xMax/size.x,area.yMax/size.y);
-                        root.offsetMin=root.offsetMax=Vector2.zero;
+                        root.anchorMin=root.anchorMax=root.pivot=new Vector2(.5f,.5f);
+                        root.sizeDelta=m.viewport;
+                        root.anchoredPosition=(area.center-window*.5f)/m.scale;
                     }
                 }
                 else if(root)
