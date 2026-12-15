@@ -21,7 +21,7 @@ namespace ViceEmporium.ViceUI
         // Gaussian blur (sigma in CSS px).
         public float[] matrices;
         public float blur;
-        // filter: drop-shadow() as the last step: the layer's coverage blurred (sigma = blur / 2), tinted and offset under it.
+        // filter: drop-shadow() as the last step: the layer's coverage blurred (sigma = blur, as Chrome draws drop-shadow; box- and text-shadow use blur / 2), tinted and offset under it.
         public ViceTextShadow.Shadow[] shadows;
         RawImage[] shadowImages=new RawImage[0];
         RenderTexture[] shadowTextures=new RenderTexture[0];
@@ -96,7 +96,7 @@ namespace ViceEmporium.ViceUI
             foreach(var g in GetComponentsInChildren<Graphic>(false)) if(g.enabled && g.gameObject.activeInHierarchy) graphics.Add(g);
             Rect bounds=rect.rect;
             float spread=blur*3;
-            if(shadows!=null) foreach(var sh in shadows) spread=Mathf.Max(spread,blur*3+Mathf.Abs(sh.x)+Mathf.Abs(sh.y)+1.5f*sh.blur);
+            if(shadows!=null) foreach(var sh in shadows) spread=Mathf.Max(spread,blur*3+Mathf.Abs(sh.x)+Mathf.Abs(sh.y)+3*sh.blur);
             var local=new List<Matrix4x4>();
             foreach(var g in graphics)
             {
@@ -133,7 +133,8 @@ namespace ViceEmporium.ViceUI
                 var tint=g.canvasRenderer.GetColor();
                 float inherited=1;
                 for(var t=g.transform;t && t!=transform;t=t.parent) if(t.TryGetComponent<CanvasGroup>(out var cg)) inherited*=cg.alpha;
-                tint.a*=inherited;
+                // The canvas clamps the colour (a Selectable's tint times its colour multiplier can pass 1).
+                tint=new Color(Mathf.Clamp01(tint.r),Mathf.Clamp01(tint.g),Mathf.Clamp01(tint.b),Mathf.Clamp01(tint.a)*inherited);
                 if(tint.a<=0 || g is ViceShape) continue;
                 Mesh mesh=meshes[i];
                 Material material=g.materialForRendering;
@@ -237,7 +238,7 @@ namespace ViceEmporium.ViceUI
                     t=shadowTextures[i]=new RenderTexture(texture.width,texture.height,0,RenderTextureFormat.ARGB32){hideFlags=HideFlags.DontSave};
                     t.Create();
                 }
-                blurring.SetFloat("_Sigma",shadows[i].blur/2*ppu);
+                blurring.SetFloat("_Sigma",shadows[i].blur*ppu);
                 blurring.SetFloat("_Mask",0);blurring.SetVector("_Direction",new Vector2(1,0));Graphics.Blit(texture,temp,blurring,0);
                 blurring.SetFloat("_Mask",1);blurring.SetVector("_Direction",new Vector2(0,1));Graphics.Blit(temp,t,blurring,0);
                 var im=shadowImages[i];

@@ -397,10 +397,11 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
     }
    })(s.overflow!=='visible'||s.clipPath!=='none'?document.createElement('i'):el);
   }
-  // Filters apply in order to everything above: blur(r) has sigma r, drop-shadow(x y b) sigma b / 2.
+  // Filters apply in order to everything above: blur(r) has sigma r, and so has drop-shadow(x y r) in Chrome
+  // (box-shadow and text-shadow use r / 2).
   for(const m of s.filter==='none'?[]:s.filter.matchAll(/(drop-shadow|blur)\(((?:[^()]|\([^()]*\))*)\)/g)){
    if(m[1]==='blur'){const e=3*(pxList(m[2])[0]||0);for(let i=0;i<4;i++)ink[i]+=e}
-   else{const [x=0,y=0,b=0]=pxList(m[2]),e=1.5*b;grow(ink[0]+e-y,ink[1]+e+x,ink[2]+e+y,ink[3]+e-x)}
+   else{const [x=0,y=0,b=0]=pxList(m[2]),e=3*b;grow(ink[0]+e-y,ink[1]+e+x,ink[2]+e+y,ink[3]+e-x)}
   }
   return ink;
  }
@@ -1498,10 +1499,16 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   html.lang=own;
   for(const n of byId.values())if(n.langs&&n.langs.every(v=>JSON.stringify(v.font)===JSON.stringify(n.font)&&v.spacing===n.spacing&&v.size===n.size&&(v.line||0)===(n.typeStyle?.line||0)))delete n.langs;
  }
- // Tiles whose box sits under an ancestor that would cut or move its painting (see the paint loop).
+ // Tiles whose box sits under an ancestor that would cut or move its painting (see the paint loop). Such a tile is
+ // painted in a later pass, one per level of painted boxes above it, so a painted ancestor keeps its own clip-path
+ // while its painted descendants are drawn with it lifted.
+ const jobEls=new Set(jobs.map(j=>j.el));
  for(const {el,tile:t} of jobs)for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement){
   const as=getComputedStyle(a);
-  if(as.clipPath!=='none'||as.maskImage!=='none'||as.filter!=='none'||+as.opacity<1||as.transform!=='none'||as.perspective!=='none'||/paint|layout|strict|content/.test(as.contain)||as.backdropFilter!=='none'){t.deep=true;break}
+  if(as.clipPath!=='none'||as.maskImage!=='none'||as.filter!=='none'||+as.opacity<1||as.transform!=='none'||as.perspective!=='none'||/paint|layout|strict|content/.test(as.contain)||as.backdropFilter!=='none'){
+   let level=1;for(let b=el.parentElement;b&&b!==document.body;b=b.parentElement)if(jobEls.has(b))level++;
+   t.deep=Math.max(t.deep||0,level);break;
+  }
  }
  layout.languages=langs;
  layout.textIssues=textIssues;
@@ -1524,13 +1531,13 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   document.head.append(style);
   // Jobs under an ancestor that clips, masks, filters, fades or transforms its descendants (clip-path, mask, filter,
   // opacity, transform, contain) are painted in a second pass with those ancestors made plain; the first pass leaves them.
-  const deep=plan?.pass===1;
-  if(deep)for(const {el,tile:t} of jobs)if(plan.owned.includes(t.key)&&t.deep)for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement)a.setAttribute('data-vice-unclip','');
+  const deep=plan?.pass||0;
+  if(deep)for(const {el,tile:t} of jobs)if(plan.owned.includes(t.key)&&(t.deep||0)===deep)for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement)a.setAttribute('data-vice-unclip','');
   if(deep){const st=document.createElement('style');st.textContent='[data-vice-unclip]{clip-path:none!important;mask:none!important;-webkit-mask:none!important;filter:none!important;opacity:1!important;transform:none!important;contain:none!important;perspective:none!important;backdrop-filter:none!important}';document.head.append(st)}
   for(let {el,tile:t,r,flat} of jobs){
    if(plan){
     if(!plan.owned.includes(t.key))continue;
-    if(!!t.deep!==deep)continue;
+    if((t.deep||0)!==deep)continue;
     [t.x,t.y]=plan.positions[t.key];
    }
    el.setAttribute('data-paint','');
@@ -1631,7 +1638,7 @@ try{
  // uses it; that profile paints it with its own @media results and viewport.
  function planAtlas(layouts){
   const byKey=new Map(),all=layouts.map(l=>collectTiles(l));
-  all.forEach((list,p)=>{for(const t of list)if(!byKey.has(t.key))byKey.set(t.key,{w:t.w,h:t.h,key:t.key,owner:p,deep:!!t.deep})});
+  all.forEach((list,p)=>{for(const t of list)if(!byKey.has(t.key))byKey.set(t.key,{w:t.w,h:t.h,key:t.key,owner:p,deep:t.deep||0})});
   const sorted=[...byKey.values()].sort((a,b)=>b.h-a.h||b.w-a.w);
   const huge=sorted.filter(t=>t.w+4>2048||t.h+4>2048);
   if(huge.length)throw Error('decoration larger than the 2048 atlas: '+huge.map(t=>t.key.split(':')[0]+' '+t.w+'x'+t.h+' (profile '+t.owner+')').join(', ')+'. Nine-slice it with border-image, make it a plain gradient, or split it');
@@ -1657,8 +1664,8 @@ try{
    if(!owned.length)continue;
    const [vw,vh]=viewports[p];
    freeze=freezes[p];
-   for(const pass of [0,1]){
-   const mine=owned.filter(t=>!!t.deep===(pass===1));
+   for(const pass of [...new Set(owned.map(t=>t.deep||0))].sort((a,b)=>a-b)){
+   const mine=owned.filter(t=>(t.deep||0)===pass);
    if(!mine.length)continue;
    paintPlan={positions:plan.positions,owned:mine.map(t=>t.key),pass};
    for(let y=0;y<atlas.height;y+=vh)for(let x=0;x<atlas.width;x+=vw){
@@ -1716,8 +1723,8 @@ try{
     const sheet=blank(packed.w,packed.h),positions={};
     batch.forEach((it,i)=>{positions[it.key]=packed.positions[i]});
     const saved=freeze;
-    for(const [p,pass] of [...new Set(batch.map(i=>i.owner+':'+(i.t.deep?1:0)))].map(k=>k.split(':').map(Number))){
-     const mine=batch.filter(i=>i.owner===p&&(i.t.deep?1:0)===pass),[vw,vh]=viewports[p];
+    for(const [p,pass] of [...new Set(batch.map(i=>i.owner+':'+(i.t.deep||0)))].map(k=>k.split(':').map(Number))){
+     const mine=batch.filter(i=>i.owner===p&&(i.t.deep||0)===pass),[vw,vh]=viewports[p];
      freeze=freezes[p];
      paintPlan={positions,owned:mine.map(i=>i.key),sizes:Object.fromEntries(mine.map(i=>[i.key,[i.bw,i.bh]])),pass};
      for(let y=0;y<sheet.height;y+=vh)for(let x=0;x<sheet.width;x+=vw){
