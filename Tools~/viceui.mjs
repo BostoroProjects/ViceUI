@@ -341,14 +341,16 @@ function extract(paint,frozen,chunk,plan){
   if(live){
    if(flow||control||el.hasAttribute('data-static')||el.hasAttribute('data-bleed')||!el.children.length)
     fail('data-layout requires a container without flow, control, static or bleed');
-   const grid=s.display==='grid';
-   if(!grid&&(s.display!=='flex'||!['row','column'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&s.flexWrap==='wrap'))))
+   const grid=s.display==='grid',block=el.hasAttribute('data-vice-block');
+   if(!grid&&!block&&(s.display!=='flex'||!['row','column'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&s.flexWrap==='wrap'))))
     fail('data-layout supports grid, flex row with optional wrap or nowrap column');
-   if(!['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly'].includes(flowless(s.justifyContent))||
+   if(!block&&!['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly'].includes(flowless(s.justifyContent))||
       !['normal','start','end','flex-start','flex-end','center','stretch'].includes(flowless(s.alignItems)))
     fail('unsupported alignment: justify-content '+s.justifyContent+', align-items '+s.alignItems);
    const inset=side=>px(s['padding'+side])+px(s['border'+side+'Width']);
-   layoutRule={wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
+   layoutRule=block?{wrap:false,content:'normal',mode:'column',align:'stretch',justify:'flex-start',block:true,collapse:true,
+    gapX:0,gapY:0,left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')}:
+    {wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
     gapX:px(s.columnGap),gapY:px(s.rowGap),left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')};
    if(grid){
     const spec=typed('grid-template-columns');
@@ -422,13 +424,34 @@ function extract(paint,frozen,chunk,plan){
       autoBefore,autoAfter,offset:s.position==='relative'?px(s[lo.toLowerCase()]):0};
     }
     if(!['auto','normal','stretch','center','start','end','flex-start','flex-end'].includes(flowless(s.alignSelf)))fail('unsupported align-self');
+    const block=el.parentElement.hasAttribute('data-vice-block');
+    if(block){
+     // Block flow as a column whose neighbouring margins collapse at runtime (layoutRule.collapse): items keep their
+     // own margin-top and margin-bottom, the first takes the space Chrome measured from the parent's content edge
+     // (a margin that collapsed through the parent is outside it), the last the space down to that edge when the
+     // parent's height is auto. Boxes keep their height and do not shrink; widths stretch unless the CSS gives one.
+     const ps=getComputedStyle(el.parentElement),pr=el.parentElement.getBoundingClientRect();
+     const flowing=c=>!c.dataset.viceCopy&&!['absolute','fixed'].includes(getComputedStyle(c).position)&&!['SCRIPT','TEMPLATE','STYLE','LINK','META','NOSCRIPT'].includes(c.tagName);
+     let prev=el.previousElementSibling;while(prev&&!flowing(prev))prev=prev.previousElementSibling;
+     let next=el.nextElementSibling;while(next&&!flowing(next))next=next.nextElementSibling;
+     const top=pr.top+px(ps.borderTopWidth)+px(ps.paddingTop),bottom=pr.bottom-px(ps.borderBottomWidth)-px(ps.paddingBottom);
+     const y=axis('height','Top','Bottom',r.height,true),x=axis('width','Left','Right',r.width,false);
+     const rel=s.position==='relative'?px(s.top):0;
+     y.before=prev?px(s.marginTop):(r.top-rel)-top;
+     // Down to the content edge: the margin itself, 0 when it collapsed through the parent, never the room that a
+     // min-height adds below the content.
+     y.after=next||el.parentElement.computedStyleMap().get('height')?.toString()!=='auto'?px(s.marginBottom):Math.max(0,Math.min(px(s.marginBottom),bottom-(r.bottom-rel)));
+     y.autoBefore=y.autoAfter=false;
+     itemRule={align:'auto',x,y,grow:0,shrink:0,block:true};
+    }else
     itemRule={align:flowless(s.alignSelf),x:axis('width','Left','Right',r.width,p.flexDirection==='row'),
      y:axis('height','Top','Bottom',r.height,p.flexDirection==='column'),grow:+s.flexGrow,shrink:+s.flexShrink};
    }
   }
   // A live container with height:auto takes the height of its content, as in the browser.
   // In fixed screens too, so a container grows when its text gets longer at runtime.
-  if(layoutRule)layoutRule.autoHeight=!owner&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
+  if(layoutRule)layoutRule.autoHeight=!owner&&el!==screen&&typed('height')==='auto'&&!(pin&&pin.ay!==pin.by);
+  if(layoutRule?.autoHeight&&px(s.minHeight))layoutRule.minHeight=px(s.minHeight);
   const list=el.hasAttribute('data-scroll');
   const {list:repeat='',row='',field='',loc=''}=el.dataset;
   if(repeat&&((!flow&&!live)||!el.querySelector(':scope > [data-row]')))fail('data-list requires data-layout or data-flow and at least one example row');
@@ -1102,6 +1125,20 @@ try{
       warn('VUI031',a.id,'geometry','Changes inside one @media profile ('+viewports[i].join('x')+' → '+p.join('x')+') but has no runtime rule: '+
        off.map(k=>k+' '+(+expect[k].toFixed(2))+' → '+(+got[k].toFixed(2))).join(', ')+
        '. Position it with insets (left/right/top/bottom) or give its parent data-layout',{profile:viewports[i]});
+     }
+    }
+    // A live container lays its items out with fixed paddings, gaps and margins per profile. When those follow the
+    // window (vw, %, clamp()), its items would drift as well: say so instead of trusting the live layout.
+    if(a.layoutRule&&b.layoutRule&&!a.profileHidden&&!b.profileHidden&&drift<20){
+     const keys=['left','right','top','bottom','gapX','gapY','track','rowHeight','minHeight'];
+     const moved=keys.filter(k=>Math.abs((a.layoutRule[k]||0)-(b.layoutRule[k]||0))>.5);
+     const items=(a.children||[]).map((c,k)=>[c,b.children?.[k]]).filter(([c,d])=>c.itemRule&&d?.itemRule&&!c.itemRule.block&&
+      ['x','y'].some(ax=>['before','after','size'].some(f=>!c.itemRule[ax]?.auto||f!=='size'?Math.abs((c.itemRule[ax]?.[f]||0)-(d.itemRule[ax]?.[f]||0))>.5:false)));
+     if(moved.length||items.length){
+      drift++;
+      warn('VUI065',a.id,'layout','Its spacing changes inside one @media profile ('+viewports[i].join('x')+' → '+p.join('x')+'): '+
+       [...moved.map(k=>k+' '+(+(a.layoutRule[k]||0).toFixed(2))+' → '+(+(b.layoutRule[k]||0).toFixed(2))),...items.map(([c])=>c.id+' margins or size')].join(', ')+
+       '. Unity keeps the values of the profile; values that follow the window (vw, %, clamp()) are not carried yet. Use px, or an @media rule per size',{profile:viewports[i]});
      }
     }
     const liveKids=!!(a.layoutRule||a.flow);

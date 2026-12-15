@@ -25,3 +25,7 @@ Node checks of the comparison tools (no Unity): `node "Tools~/tests/compare.test
 ## Phase 5 · plain HTML
 
 `ViceUIPhase5Tests.cs` builds `Plain.json` (Tools~/tests/fixtures/Plain.html, the shop example of the task with `data-field="price"` and no other ids than the two buttons) and `PlainTwo.json` (the same page with a second card added in HTML only and a breakpoint a game window can reach), both compiled by Chrome into `Input/`. It checks the generated object names, the recognised live header and button states, the price changed from C# through `ViceBindings.Text("price", …)`, hover and press of the buy button (`button:hover` colour and `translateY(-2px)`), the second card's own price key and the switch of the `@media (max-width:1600px)` profile at 1000×1080 and back at 1920×1080. `run output/ViceUI/phase1-unity/project ViceUIPhase5Tests.Run` — `Output/phase5-results.json`.
+
+## Phase 6 · block flow
+
+`ViceUIPhase6Tests.cs` builds `Block.json` (Tools~/tests/fixtures/Block.html: a heading, a paragraph, a section with two boxes and a footer in normal block flow with collapsing margins) and compares every box with Chrome (±1 px) as built, after a longer paragraph is set at runtime (`BlockLong.json`), with the section hidden (`BlockHidden.json`: the footer's and the paragraph's margins collapse) and after both are put back. `run output/ViceUI/phase1-unity/project ViceUIPhase6Tests.Run` — `Output/phase6-results.json`.

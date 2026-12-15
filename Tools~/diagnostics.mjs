@@ -83,7 +83,7 @@ export function autoIds(){
 // Explicit attributes win, and screens written with them get nothing added. A container left static is returned
 // with the reason, so the report can say why its items will not move in Unity.
 export function autoBehaviour(){
- const result={states:[],layouts:[],static:[],clips:[],scrolls:[],unclipped:[]};
+ const result={states:[],layouts:[],blocks:[],static:[],clips:[],scrolls:[],unclipped:[]};
  const main=document.querySelector('main');
  if(!main||document.querySelectorAll('main').length!==1)return result;
  if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
@@ -102,6 +102,30 @@ export function autoBehaviour(){
   if(selectors.some(sel=>{try{return button.matches(sel||'*')}catch{return false}})){
    button.setAttribute('data-states','');button.setAttribute('data-vice-states','');result.states.push(button.id);
   }
+ }
+ // Block flow: a block whose children are boxes stacked one under another (block, flex, grid, list items, loose text
+ // already wrapped by autoIds) is laid out again as a column, with the spaces Chrome measured between them, so a
+ // longer text or a hidden section moves what follows. Floats, inline content and tables keep their place.
+ const BLOCKS=['block','flow-root','flex','grid','list-item','table'];
+ for(const el of [main,...main.querySelectorAll('*')]){
+  if(el.hasAttribute('data-layout')||el.hasAttribute('data-flow')||el.closest('[data-static]')||el.matches('button,input,select,textarea,table,thead,tbody,tfoot,tr,td,th,img'))continue;
+  const s=getComputedStyle(el);
+  if(!['block','flow-root','list-item'].includes(s.display)||el.hasAttribute('data-bleed'))continue;
+  const kids=[...el.children].filter(c=>!['SCRIPT','TEMPLATE','STYLE','LINK','META','NOSCRIPT'].includes(c.tagName));
+  if(!kids.length||[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;
+  let why='';
+  const flowKids=kids.filter(c=>!['absolute','fixed'].includes(getComputedStyle(c).position));
+  if(!flowKids.length)continue;
+  for(const c of flowKids){
+   const cs=getComputedStyle(c);
+   if(cs.float!=='none'){why=c.localName+' floats';break}
+   if(!BLOCKS.includes(cs.display)&&!c.hasAttribute('data-vice-text')){why=c.localName+' is display:'+cs.display;break}
+   if(cs.position!=='static'&&cs.position!=='relative'){why=c.localName+' is position:'+cs.position;break}
+   if(c.getAnimations().length){why=c.localName+' is animated';break}
+  }
+  if(why){if(flowKids.length>1)result.static.push({id:el.id,why});continue}
+  if(kids.some(c=>['absolute','fixed'].includes(getComputedStyle(c).position))&&s.position==='static')continue;
+  el.setAttribute('data-layout','');el.setAttribute('data-vice-block','');result.blocks.push(el.id);
  }
  const ok=(v,list)=>list.includes(v.replace(/^flow-/,'flex-'));
  for(const el of main.querySelectorAll('*')){
@@ -257,7 +281,7 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-clip vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();

@@ -15,6 +15,11 @@ namespace ViceEmporium.ViceUI
             public bool fraction,fit,wrap,ordered;
             // height:auto in CSS: a ContentSizeFitter on the container reads the preferred height.
             public bool autoHeight;
+            // min-height of an auto-height container (a block with min-height), 0 when none.
+            public float minHeight;
+            // Block flow: vertical margins of neighbouring items collapse as in CSS (the larger positive one, the
+            // smaller negative one, their sum when the signs differ) instead of adding up.
+            public bool collapse;
             public string content;
             // Positive values are pixels, negative values are fr weights.
             public float[] tracks;
@@ -88,20 +93,23 @@ namespace ViceEmporium.ViceUI
             else if(rectChildren.Count>0)
             {
                 // Flex without wrapping: a column stacks its items, a row takes the tallest item.
-                float sum=0,max=0;
+                float sum=0,max=0,prevAfter=0;
+                bool collapse=s.collapse && s.mode=="column";
                 for(int i=0;i<rectChildren.Count;i++)
                 {
                     var a=Item(i).y;
                     var text=a.auto && !a.percent?TextOf(rectChildren[i]):null;
                     float length=a.percent?0:a.auto&&rectChildren[i].TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
                         text?text.PreferredHeight(rectChildren[i].rect.width):a.size;
-                    length=Mathf.Clamp(length,a.min,a.max)+a.before+a.after;
+                    float lead=collapse && i>0?Collapse(prevAfter,a.before)-prevAfter:a.before;
+                    length=Mathf.Clamp(length,a.min,a.max)+lead+a.after;
+                    prevAfter=a.after;
                     sum+=length;
                     max=Mathf.Max(max,length);
                 }
                 preferred=s.top+s.bottom+(s.mode=="column"?sum+(rectChildren.Count-1)*s.gapY:max);
             }
-            SetLayoutInputForAxis(0,-1,preferred,0,1);
+            SetLayoutInputForAxis(0,-1,Mathf.Max(preferred,s.minHeight),0,1);
         }
         public override void SetLayoutHorizontal()=>Arrange(0);
         public override void SetLayoutVertical()=>Arrange(1);
@@ -302,14 +310,21 @@ namespace ViceEmporium.ViceUI
             float share=autos>0 && free>0?free/autos:0;
             if(autos>0) free=Mathf.Min(free,0);
             Spread(justify,count,free,ref start,ref gap);
+            bool collapse=axis==1 && Rule.collapse;
+            float prevAfter=0;
             for(int i=0;i<count;i++)
             {
                 var c=cells[i];
+                // Collapsing margins: the space between two items is Collapse(after, before), not their sum.
+                if(collapse && i>0) start+=Collapse(prevAfter,c.axis.before)-prevAfter-c.axis.before;
                 start+=c.axis.before+(c.axis.autoBefore?share:0);
                 SetChildAlongAxis(rectChildren[first+i],axis,start+c.axis.offset,c.size);
                 start+=c.size+c.axis.after+(c.axis.autoAfter?share:0)+gap;
+                prevAfter=c.axis.after;
             }
         }
+
+        static float Collapse(float a,float b)=>a>=0&&b>=0?Mathf.Max(a,b):a<0&&b<0?Mathf.Min(a,b):a+b;
 
         static float Alignment(string value)=>value=="center"?.5f:value=="flex-end"||value=="end"?1:0;
 
