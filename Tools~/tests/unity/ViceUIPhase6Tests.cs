@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -294,6 +294,67 @@ static class ViceUIPhase6Tests
             Try("scrolled 150 px: rows under the header, header at the top (Scroll-150.json)", () => At(150, "Input/Scroll-150.json"));
             Try("scrolled to the end (245 px): (Scroll-400.json)", () => At(400, "Input/Scroll-400.json"));
             Try("back to the top: equals Chrome (Scroll-0.json)", () => At(0, "Input/Scroll-0.json"));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Layers.html: a menu out of the header over the cards, overlapping cards by z-index (equal z in document order),
+    // a stacking context that keeps z-index 100 under a sibling with 2, a glass that lets clicks through, a label and a
+    // dialog that take them, a button with pointer-events:none. At each probe the graphic drawn last and the control a
+    // raycast reaches must be the ones Chrome paints and hits (Layers-hits.json from Tools~/tests/hits.mjs).
+    [Serializable] class Probe { public float x, y; public string hit, paint; }
+    [Serializable] class Probes { public Probe[] probes; }
+    static void Layers()
+    {
+        GameObject prefab = null;
+        Try("build Layers.html: z-index, stacking contexts and click areas", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Layers", "Input", Generated, Legacy);
+            var order = string.Join(",", prefab.transform.Find("main").Cast<Transform>().Select(t => t.name));
+            if (!order.EndsWith("cards,bar,dialog")) throw new Exception("main children " + order);
+            return "main: " + order;
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            if (responsive) responsive.Simulate(new Vector2(1920, 1080));
+            foreach (var l in root.GetComponentsInChildren<ViceLayout>(true).Reverse()) LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)l.transform);
+            Canvas.ForceUpdateCanvases();
+            var main = (RectTransform)root.transform.Find("main");
+            var ids = new HashSet<string>(System.Text.RegularExpressions.Regex.Matches(File.ReadAllText("Input/Layers.json"), @"""id"":\s*""([^""]+)""").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value));
+            // A graphic's rectangle in page pixels of main (y down), through the local transforms.
+            Rect Page(RectTransform t)
+            {
+                Vector2 a = new Vector2(t.rect.xMin, t.rect.yMin), b = new Vector2(t.rect.xMax, t.rect.yMax);
+                for (var u = t; u != main; u = (RectTransform)u.parent)
+                {
+                    a = (Vector2)u.localPosition + Vector2.Scale(a, u.localScale);
+                    b = (Vector2)u.localPosition + Vector2.Scale(b, u.localScale);
+                }
+                return Rect.MinMaxRect(a.x - main.rect.xMin, main.rect.yMax - b.y, b.x - main.rect.xMin, main.rect.yMax - a.y);
+            }
+            string Id(Transform t) { while (t && !ids.Contains(t.name)) t = t.parent; return t ? t.name : "?"; }
+            float Alpha(Graphic g) { float a = g.color.a; for (var t = g.transform; t; t = t.parent) if (t.TryGetComponent<CanvasGroup>(out var c)) a *= c.alpha; return a; }
+            var graphics = main.GetComponentsInChildren<Graphic>(false).Where(g => g.enabled && g.gameObject.activeInHierarchy).ToArray();
+            var data = JsonUtility.FromJson<Probes>(File.ReadAllText("Input/Layers-hits.json"));
+            Try($"{data.probes.Length} probes: painted on top and clicked as in Chrome (Layers-hits.json)", () =>
+            {
+                var bad = new List<string>();
+                foreach (var p in data.probes)
+                {
+                    var at = new Vector2(p.x, p.y);
+                    var paint = graphics.LastOrDefault(g => !(g is TMP_Text) && Alpha(g) > .01f && Page(g.rectTransform).Contains(at));
+                    var ray = graphics.LastOrDefault(g => g.raycastTarget && Page(g.rectTransform).Contains(at));
+                    var control = ray ? ray.GetComponentInParent<Selectable>() : null;
+                    string painted = paint ? Id(paint.transform) : "", hit = control && control.interactable ? control.name : "";
+                    if (painted != p.paint || hit != p.hit) bad.Add($"({p.x},{p.y}) paint {painted}/{p.paint} hit {hit}/{p.hit} (ray {(ray ? ray.name : "-")})");
+                }
+                if (bad.Count > 0) throw new Exception(string.Join("; ", bad));
+                return string.Join(", ", data.probes.Select(p => p.paint + (p.hit != "" ? "→" + p.hit : "")));
+            });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

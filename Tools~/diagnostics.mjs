@@ -127,7 +127,8 @@ export function autoBehaviour(){
    if(c.getAnimations().length){why=c.localName+' is animated';break}
   }
   if(why){if(flowKids.length>1)result.static.push({id:el.id,why});continue}
-  if(kids.some(c=>['absolute','fixed'].includes(getComputedStyle(c).position))&&s.position==='static')continue;
+  // Out-of-flow children need their containing block as parent: a positioned block, or main for position:fixed.
+  if(kids.some(c=>{const p=getComputedStyle(c).position;return p==='absolute'||p==='fixed'&&el!==main})&&s.position==='static')continue;
   el.setAttribute('data-layout','');el.setAttribute('data-vice-block','');result.blocks.push(el.id);
  }
  const ok=(v,list)=>list.includes(v.replace(/^flow-/,'flex-'));
@@ -307,6 +308,19 @@ export function audit(){
   const css=getComputedStyle(el);
   if(css.display==='none'&&!adaptive)error('VUI020','display','Use data-hidden on a measurable node instead of display:none');
   if(css.visibility!=='visible'&&!el.closest('[data-hidden]'))warn('VUI021','visibility','Unity does not inherit CSS visibility. Use data-hidden');
+  // Group opacity: Chrome draws the box with its descendants into one layer and fades the layer; Unity fades every
+  // graphic on its own (CanvasGroup), so where two of them overlap the lower one shows through.
+  if(+css.opacity<1&&css.opacity!=='0'){
+   const draws=[el,...el.querySelectorAll('*')].filter(d=>{const c=getComputedStyle(d),r=d.getBoundingClientRect();
+    return r.width&&r.height&&c.visibility==='visible'&&(c.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||c.backgroundImage!=='none'||d.matches('img,svg')||[...d.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))});
+   const boxes=draws.map(d=>d.getBoundingClientRect());
+   let pair=null;
+   for(let i=0;i<draws.length&&!pair;i++)for(let j=i+1;j<draws.length&&!pair;j++){
+    const p=boxes[i],q=boxes[j];
+    if(p.left<q.right-.5&&q.left<p.right-.5&&p.top<q.bottom-.5&&q.top<p.bottom-.5)pair=[draws[i],draws[j]];
+   }
+   if(pair)warn('VUI066','opacity','opacity '+css.opacity+' fades the group as one layer in Chrome; Unity fades each part, so '+(pair[1].id||pair[1].localName)+' shows '+(pair[0]===el?'this box':pair[0].id||pair[0].localName)+' through it. Put the opacity on the parts that do not overlap, or make the overlapping colours opaque');
+  }
   // Sticky is carried inside a scroll view (data-vice-scroll) for a top offset; elsewhere only its place is.
   const stickyOk=css.position==='sticky'&&el.parentElement?.closest('[data-vice-scroll]')&&css.top!=='auto'&&css.bottom==='auto';
   if(css.position==='sticky'&&!stickyOk||(css.position==='fixed'&&!(adaptive&&el.parentElement===main)))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');

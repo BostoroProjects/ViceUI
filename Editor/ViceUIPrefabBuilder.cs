@@ -67,6 +67,9 @@ namespace ViceEmporium.ViceUI.Editor
             public string scroll;
             public float[] scrollSize;
             public Sticky sticky;
+            // Chrome hits this box over a control (a label, a dialog) or it is an overlay above the page: it takes the
+            // clicks in Unity too. inert: a control with pointer-events:none lets them through.
+            public bool block,inert;
             // Format 2 (0.4.13-preview.2): window fit, profiles from @media and per-profile values.
             public int format;
             public string fit;
@@ -316,6 +319,17 @@ namespace ViceEmporium.ViceUI.Editor
                 }
             }
             if (graphic) graphic.raycastTarget=n.button && graphic.transform==r;
+            if (n.block)
+            {
+                if (graphic && graphic.transform==r) graphic.raycastTarget=true;
+                else if (!r.GetComponent<Graphic>())
+                {
+                    var hit=r.gameObject.AddComponent<Image>();
+                    hit.color=Color.clear;
+                    hit.canvasRenderer.cullTransparentMesh=true;
+                }
+            }
+            if (n.inert) foreach (var g in r.GetComponents<Graphic>()) g.raycastTarget=false;
             if (n.button)
             {
                 Button btn=interactive ? r.gameObject.AddComponent<ViceButton>() : r.gameObject.AddComponent<Button>();

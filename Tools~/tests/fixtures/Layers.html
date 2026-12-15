@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · layers, stacking contexts and click areas</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:40px;background:#151018}
+/* A menu drops out of the header over the cards below it: z-index 5 in the root stacking context. */
+.bar{position:relative;display:flex;gap:20px;align-items:center;height:60px;padding:0 20px;background:#2a1f33}
+.menu{position:absolute;left:200px;top:50px;width:240px;height:180px;z-index:5;background:#4b2e5c}
+/* Overlapping cards: z-index 3, 1, 1 (equal: document order) and auto (positioned, painted after the static ones). */
+.cards{display:flex;margin-top:40px}
+.card{position:relative;width:200px;height:140px;margin-right:-60px;background:#3a3046;border:2px solid #776}
+.c1{z-index:3;background:#5a3a3a}.c2{z-index:1;background:#3a5a3a}.c3{z-index:1;background:#3a3a5a}
+/* A stacking context (z-index 1) keeps its child's z-index 100 below a sibling with z-index 2. */
+.pair{position:relative;height:160px;margin-top:40px}
+.ctx{position:absolute;left:0;top:0;width:300px;height:120px;z-index:1;background:#33402a}
+.inner{position:absolute;left:200px;top:40px;width:200px;height:100px;z-index:100;background:#6a6a2a}
+.peer{position:absolute;left:260px;top:20px;width:200px;height:120px;z-index:2;background:#2a5a6a}
+/* A glass over the button lets the clicks through; the label over the second button does not. */
+.buttons{position:relative;display:flex;gap:40px;margin-top:20px}
+button{width:200px;height:60px;font:inherit;color:#eee;background:#444;border:0}
+button:hover{background:#666}
+.glass{position:absolute;left:0;top:0;width:260px;height:60px;pointer-events:none;background:rgba(255,255,255,.15)}
+.label{position:absolute;left:240px;top:10px;width:120px;height:40px;background:#803030}
+.ghost{visibility:hidden;width:200px;height:40px;margin-top:20px;background:#f00}
+/* The dialog covers the page: its backdrop takes the clicks of everything under it. */
+.dialog{position:fixed;left:900px;top:300px;width:600px;height:400px;z-index:50;padding:40px;background:#1d2a3a}
+</style></head><body>
+<main>
+ <header class="bar" id="bar"><span id="title">Магазин</span><div class="menu" id="menu"></div></header>
+ <section class="cards" id="cards">
+  <div class="card c1" id="c1"></div><div class="card c2" id="c2"></div><div class="card c3" id="c3"></div><div class="card" id="c4"></div>
+ </section>
+ <div class="pair" id="pair"><div class="ctx" id="ctx"><div class="inner" id="inner"></div></div><div class="peer" id="peer"></div></div>
+ <div class="buttons" id="buttons">
+  <button id="buy">Купить</button><button id="sell">Продать</button><button id="mute" style="pointer-events:none">Тихо</button>
+  <div class="glass" id="glass"></div><div class="label" id="label"></div>
+ </div>
+ <div class="ghost" id="ghost" data-hidden></div>
+ <button id="under" style="margin-top:20px;margin-left:1000px">Под окном</button>
+ <div class="dialog" id="dialog"><button id="ok">OK</button></div>
+</main>
+</body></html>

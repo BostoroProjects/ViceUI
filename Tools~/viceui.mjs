@@ -309,6 +309,29 @@ function extract(paint,frozen,chunk,plan){
   if(lines&&r.height+.51<lines*style.line+style.top+style.bottom)fail('not enough height for clamped lines');
   return style;
  }
+ const paintKeys=new Map(),paintBounds=new Map(),raisedBounds=new Map();
+ // Click areas: in Chrome a box that covers a button takes its clicks; in Unity only graphics marked as raycast
+ // targets do. Each control is probed on a grid of points: whatever Chrome hits there instead of the control (a label,
+ // a dialog, a backdrop) becomes a raycast target in Unity (block). Overlays that are not over a control yet but sit
+ // above the page (position absolute or fixed with a positive z-index: menus, dialogs) block too.
+ const blockers=new Set();
+ for(const c of screen.querySelectorAll('button,input,select,textarea')){
+  const q=c.getBoundingClientRect();
+  const cs=getComputedStyle(c);
+  if(!q.width||!q.height||cs.pointerEvents==='none'||cs.visibility!=='visible')continue;
+  for(let i=1;i<6;i++)for(let j=1;j<4;j++){
+   const x=q.left+q.width*i/6,y=q.top+q.height*j/4;
+   if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;
+   let hit=document.elementFromPoint(x,y);
+   if(!hit||hit===c||c.contains(hit)||hit.contains(c))continue;
+   while(hit&&hit!==screen&&!hit.id)hit=hit.parentElement;
+   if(hit&&hit!==screen&&screen.contains(hit))blockers.add(hit);
+  }
+ }
+ for(const el of screen.querySelectorAll('*')){
+  const cs=getComputedStyle(el);
+  if(['absolute','fixed'].includes(cs.position)&&Number(cs.zIndex)>0&&cs.pointerEvents!=='none'&&!el.closest('button'))blockers.add(el);
+ }
  function walk(el,parent,scroll=false,clipped=false){
   const r=el.getBoundingClientRect(), s=getComputedStyle(el), id=el.id;
   const fail=m=>{throw Error(id+': '+m)};
@@ -316,7 +339,9 @@ function extract(paint,frozen,chunk,plan){
   if(!(el.hasAttribute('data-vice-auto')?/^[-\w]+(\.[-\w]+)*$/:/^[-\w]+$/).test(id)||ids.has(id)) fail('missing/duplicate id');
   ids.add(id);
   // A child of a clipping container (data-clip) may reach beyond it: Unity's mask cuts it as overflow does.
-  if(!r.width||!r.height||!clipped&&(r.left<parent.left-.51||r.top<parent.top-.51||r.right>parent.right+.51||(!scroll&&r.bottom>parent.bottom+.51)))fail('outside parent or empty');
+  // An absolutely positioned box (a menu, a tooltip) may hang outside its parent: uGUI draws it there unmasked.
+  const hangs=['absolute','fixed'].includes(s.position);
+  if(!r.width||!r.height||!clipped&&!hangs&&(r.left<parent.left-.51||r.top<parent.top-.51||r.right>parent.right+.51||(!scroll&&r.bottom>parent.bottom+.51)))fail('outside parent or empty');
   const control=el.tagName==='SELECT'?'select':el.tagName==='INPUT'?el.type:'';
   if(control&&!['select','text','range','checkbox'].includes(control))fail('unsupported control');
   if(control==='range'&&el.step&&!['1','any'].includes(el.step))fail('range step must be 1 or any');
@@ -373,6 +398,15 @@ function extract(paint,frozen,chunk,plan){
   let pin;
   // A sticky box paints above the boxes that scroll under it (positioned, z-index auto: after the in-flow ones).
   const z=(s.position!=='static'||owner)?Number(s.zIndex)||(s.position==='sticky'&&s.zIndex==='auto'?.5:0):0;
+  // CSS painting order inside a stacking context: in-flow boxes, then positioned ones (z-index auto or 0) in tree
+  // order, then positive z-index. A box that is not a stacking context lets the layers of its descendants compete
+  // with its siblings (a menu with z-index 5 inside a header covers the section after the header), so its key is
+  // the highest key in its subtree; a stacking context keeps its descendants inside (paintKey below).
+  const flexItem=/flex|grid/.test(getComputedStyle(el.parentElement).display);
+  const positioned=s.position!=='static'||flexItem&&s.zIndex!=='auto';
+  const ownPaint=positioned?(Number(s.zIndex)||0)+.5:0;
+  const context=el===screen||positioned&&s.zIndex!=='auto'||['fixed','sticky'].includes(s.position)||+s.opacity<1||
+   s.transform!=='none'||s.filter!=='none'||s.isolation==='isolate'||s.mixBlendMode!=='normal';
   const placed=adaptive&&el!==screen&&['absolute','fixed'].includes(s.position);
   if(placed&&!owner&&tracks.has(el))fail('an absolutely positioned element with keyframes needs a static wrapper in data-fit="adaptive"');
   if(placed&&s.position==='fixed'&&el.parentElement!==screen)fail('position:fixed is exported only for direct children of main');
@@ -813,19 +847,26 @@ function extract(paint,frozen,chunk,plan){
    layoutRule.ordered=true;
    children.forEach((c,i)=>{if(c.itemRule)c.itemRule.order=(c.itemRule.cssOrder||0)*100000+i});
   }
-  if(children.some(c=>c.z)){
+  // Siblings change places only where it shows: the raised part of a box (its positioned layers) over a later box. Otherwise the
+  // order stays as before (z-index, then document order), so a box positioned in one profile only keeps its place.
+  const keys=new Map(children.map(c=>[c,paintKeys.get(c)??0]));
+  const overlap=(a,b)=>{const p=raisedBounds.get(a),q=paintBounds.get(b);return p&&q&&p[0]<q[2]&&q[0]<p[2]&&p[1]<q[3]&&q[1]<p[3]};
+  const shows=children.some((a,i)=>children.some((b,j)=>j>i&&keys.get(a)>keys.get(b)&&overlap(a,b)));
+  const sorted=[...children].sort(shows?(a,b)=>keys.get(a)-keys.get(b):(a,b)=>a.z-b.z);
+  if(sorted.some((c,i)=>c!==children[i])){
    if(flow||repeat)fail('use z-index inside an individual row instead of sorting a list');
    if(live&&!cssOrder){
     layoutRule.ordered=true;
     children.forEach((c,i)=>{if(c.itemRule)c.itemRule.order=i});
    }
-   children.sort((a,b)=>a.z-b.z);
+   children.splice(0,children.length,...sorted);
   }
   for(const c of children)if(c.itemRule)delete c.itemRule.cssOrder;
   const nextTheme=el.hasAttribute('data-next-theme');
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
-  return {id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,
+  const node={id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,
+   block:blockers.has(el)&&!['BUTTON','INPUT','SELECT','TEXTAREA'].includes(el.tagName)||undefined,inert:s.pointerEvents==='none'&&['BUTTON','INPUT','SELECT','TEXTAREA'].includes(el.tagName)||undefined,
    scrollSize:scroller?[el.scrollWidth,el.scrollHeight]:undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
    gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:!!el.disabled,
@@ -834,6 +875,16 @@ function extract(paint,frozen,chunk,plan){
    x:r.left-parent.left,y:r.top-parent.top,w:r.width,h:r.height,bg:color(s.backgroundColor),ink:color(s.color),size:parseFloat(s.fontSize),
    family:font?font.families[0]:s.fontFamily.split(',')[0].replace(/["']/g,''),spacing:parseFloat(s.letterSpacing)||0,wrap:s.whiteSpace!='nowrap'&&s.whiteSpace!=='pre',bold:+s.fontWeight>=600,align:typeStyle?typeStyle.align:s.textAlign,
    children};
+  paintKeys.set(node,context?ownPaint:Math.max(ownPaint,...children.map(c=>paintKeys.get(c)??0)));
+  const box=[r.left,r.top,r.right,r.bottom];
+  for(const c of children){const q=paintBounds.get(c);if(q)box.splice(0,4,Math.min(box[0],q[0]),Math.min(box[1],q[1]),Math.max(box[2],q[2]),Math.max(box[3],q[3]))}
+  paintBounds.set(node,box);
+  // The part of the subtree that paints in a higher layer: the whole box when it is positioned itself, otherwise
+  // its positioned descendants outside nested stacking contexts.
+  let raised=ownPaint>0?box:null;
+  if(!raised&&!context)for(const c of children){const q=raisedBounds.get(c);if(q)raised=raised?[Math.min(raised[0],q[0]),Math.min(raised[1],q[1]),Math.max(raised[2],q[2]),Math.max(raised[3],q[3])]:q}
+  if(raised)raisedBounds.set(node,raised);
+  return node;
  }
  if(adaptive&&(Math.abs(bounds.left)>.5||Math.abs(bounds.top)>.5||Math.abs(bounds.width-innerWidth)>.5||Math.abs(bounds.height-innerHeight)>.5)){
   // Say what keeps main from the window edges: only main is exported, so a body margin or a short main would
