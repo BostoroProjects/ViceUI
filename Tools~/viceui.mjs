@@ -482,6 +482,22 @@ function extract(paint,frozen,chunk,plan){
     return tile;
    }
    const slice=el.hasAttribute('data-slice')?Number(el.dataset.slice||0):autoSlice;
+   // An axis-aligned linear gradient with nothing else drawn looks the same stretched to any
+   // size, so one tile serves every size and profile.
+   const stretch=!slice&&!flat&&!pseudo&&!composite&&!fx&&!pad&&s.filter==='none'&&s.boxShadow==='none'&&
+    s.borderRadius==='0px'&&s.clipPath==='none'&&s.maskImage==='none'&&!edges.some(e=>parseFloat(e))&&
+    /^linear-gradient\((?:(?:0|90|180|270)deg|to (?:left|right|top|bottom)), [^()]*(?:\([^()]*\)[^()]*)*\)$/.test(s.backgroundImage)&&
+    !/linear-gradient\(.*linear-gradient\(/.test(s.backgroundImage)&&['auto','auto auto'].includes(s.backgroundSize)&&s.backgroundRepeat==='repeat';
+   if(stretch&&adaptive){
+    const key=id+':stretch:'+variant;
+    let tile=tiles.get(key);
+    if(!tile){
+     tile={w:Math.ceil(r.width),h:Math.ceil(r.height),pad:0,backdrop:null,slice:0,stretch:true,key};
+     tiles.set(key,tile);
+     jobs.push({el:target,tile,r,flat:false});
+    }
+    return tile;
+   }
    if(!Number.isInteger(slice)||slice<0||slice&&(flat||pseudo||pad||s.backgroundImage!='none'||s.boxShadow!='none'||s.maskImage!='none'||s.clipPath!='none'||2*slice+2>Math.min(r.width,r.height)))
     fail('data-slice needs a plain rounded background and sufficient space');
    const w=slice?2*slice+2:Math.ceil(r.width)+2*pad,h=slice?w:Math.ceil(r.height)+2*pad;
@@ -696,8 +712,14 @@ try{
   const byKey=new Map(),all=layouts.map(l=>collectTiles(l));
   all.forEach((list,p)=>{for(const t of list)if(!byKey.has(t.key))byKey.set(t.key,{w:t.w,h:t.h,key:t.key,owner:p})});
   const sorted=[...byKey.values()].sort((a,b)=>b.h-a.h||b.w-a.w);
+  const huge=sorted.filter(t=>t.w+4>2048||t.h+4>2048);
+  if(huge.length)throw Error('decoration larger than the 2048 atlas: '+huge.map(t=>t.key.split(':')[0]+' '+t.w+'x'+t.h+' (profile '+t.owner+')').join(', ')+'. Nine-slice it with border-image, make it a plain gradient, or split it');
   const best=sorted.length?packTiles(sorted):{w:0,h:0,positions:[]};
-  if(!best)throw Error('atlas exceeds 2048, reduce data-fx samples or decoration sizes');
+  if(!best){
+   const area=sorted.reduce((a,t)=>a+t.w*t.h,0);
+   const top=sorted.slice().sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,8).map(t=>t.key.split(':')[0]+' '+t.w+'x'+t.h+' (profile '+t.owner+')');
+   throw Error('atlas exceeds 2048 ('+sorted.length+' tiles, '+Math.round(area/2048/2048*100)+'% of 2048x2048). Largest: '+top.join(', ')+'. Reduce data-fx samples or decoration sizes, or nine-slice large frames');
+  }
   const positions={};
   sorted.forEach((t,i)=>{positions[t.key]=best.positions[i]});
   for(const list of all)for(const t of list)[t.x,t.y]=positions[t.key];
@@ -832,7 +854,7 @@ try{
       y:a.pin.y+a.pin.ay*parent.h,h:a.pin.h+(a.pin.by-a.pin.ay)*parent.h}:{x:a.x,y:a.y,w:a.w,h:a.h};
      if(a.layoutRule?.autoHeight){delete expect.h;if(a.pin&&a.pin.ay===1)delete expect.y}
      const off=Object.keys(expect).filter(k=>Math.abs(expect[k]-got[k])>.5);
-     if(a.tile&&!a.tile.slice&&!a.tile.border&&(Math.abs(a.w-b.w)>.5||Math.abs(a.h-b.h)>.5))
+     if(a.tile&&!a.tile.slice&&!a.tile.border&&!a.tile.stretch&&(Math.abs(a.w-b.w)>.5||Math.abs(a.h-b.h)>.5))
       warn('VUI032',a.id,'size','Painted decoration is stretched inside one @media profile ('+Math.round(a.w)+'x'+Math.round(a.h)+' → '+Math.round(b.w)+'x'+Math.round(b.h)+'). Keep its size or make it a plain box that can be nine-sliced');
      if(off.length){
       drift++;

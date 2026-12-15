@@ -165,10 +165,11 @@ namespace ViceEmporium.ViceUI
             }
             else
             {
-                // Nested canvas: the parent rectangle is the area, measured in window pixels.
+                // Nested canvas: the parent rectangle is the area, in window pixels of the root canvas.
+                // Transforms of the ancestors (an opening animation scaling the window) are left out,
+                // as in CSS: they scale the drawn result and never lay the screen out again.
                 var rect=(RectTransform)transform;
-                var top=canvas.rootCanvas;
-                pixelsPerUnit=top.scaleFactor*Mathf.Abs(rect.lossyScale.x/Mathf.Max(1e-6f,top.transform.lossyScale.x));
+                pixelsPerUnit=canvas.rootCanvas.scaleFactor;
                 area=new Rect(Vector2.zero,rect.rect.size*pixelsPerUnit);
             }
             if(area.width<1 || area.height<1) return false;
