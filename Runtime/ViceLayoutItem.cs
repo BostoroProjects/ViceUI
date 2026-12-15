@@ -24,6 +24,9 @@ namespace ViceEmporium.ViceUI
             // An inline-level box alone on its line in block flow (a button under a paragraph): its margins do not
             // collapse with the neighbours', the line box keeps them apart.
             public bool line;
+            // A placed grid item (grid-template-areas, lines, spans across rows, dense or column flow): column, column
+            // span, row, row span, 0-based, as Chrome resolved them.
+            public int[] area;
         }
         public Style[] styles;
     }

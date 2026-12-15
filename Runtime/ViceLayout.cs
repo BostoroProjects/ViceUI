@@ -30,6 +30,10 @@ namespace ViceEmporium.ViceUI
             public string content;
             // Positive values are pixels, negative values are fr weights.
             public float[] tracks;
+            // A placed grid: items carry their cell (ViceLayoutItem area) and rows are sized as tracks: positive values
+            // are pixels, negative values fr weights, 0 auto (the tallest item of the row that spans only it).
+            public bool placed;
+            public float[] rowTracks;
         }
         [SerializeField] Style[] styles;
         int profile;
@@ -183,7 +187,8 @@ namespace ViceEmporium.ViceUI
         {
             var s=Rule;
             float preferred=0;
-            if(s.mode=="grid")
+            if(s.mode=="grid" && s.placed) preferred=s.top+s.bottom+PlacedRows(s,true);
+            else if(s.mode=="grid")
             {
                 if(s.rowHeight<=0) preferred=s.top+s.bottom+MeasureGridRows(s,Columns(s));
                 else
@@ -260,6 +265,125 @@ namespace ViceEmporium.ViceUI
                 col+=span;
             }
             return col>0?row+1:0;
+        }
+
+        // A placed grid: columns from the tracks (pixels and fr shares of the free width), rows from rowTracks; each item
+        // covers its cell (column, span, row, span) and stretches over it.
+        float[] rowEdges=System.Array.Empty<float>();
+        int[] Area(int i)
+        {
+            var a=rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile].area:null;
+            return a!=null && a.Length==4?a:new[]{0,1,0,1};
+        }
+        // The height an item asks of its rows: its own height when the CSS gives one, else its content (a nested
+        // layout, a text), else the height Chrome gave it (content that is not laid out again).
+        float ItemHeight(int i)
+        {
+            var child=rectChildren[i];
+            var y=child.TryGetComponent<ViceLayoutItem>(out var item)?item.styles[profile].y:default;
+            if(item && !y.auto && y.size>0) return Mathf.Clamp(y.size,y.min,y.max);
+            float h=child.TryGetComponent<ViceLayout>(out var sub)?sub.preferredHeight:
+                TextOf(child) is ViceText text?text.PreferredHeight(child.rect.width):item?y.size:child.rect.height;
+            return item?Mathf.Clamp(h,y.min,y.max):h;
+        }
+        // An item with a size of its own keeps it at the start of its cell; one without stretches over the cell.
+        void PlaceInCell(int i,int axis,float start,float length)
+        {
+            if(rectChildren[i].TryGetComponent<ViceLayoutItem>(out var item))
+            {
+                var a=axis==0?item.styles[profile].x:item.styles[profile].y;
+                if(!a.auto && a.size>0 && a.max>0) length=Mathf.Clamp(a.size,a.min,a.max);
+                else if(a.max>0) length=Mathf.Clamp(length,a.min,a.max);
+            }
+            SetChildAlongAxis(rectChildren[i],axis,start,length);
+        }
+        // Row sizes (into rowEdges); returns their sum with the gaps. content: fr rows take their content height (the
+        // container's height follows them) instead of a share of the container's height.
+        float PlacedRows(Style s,bool content)
+        {
+            int count=s.rowTracks?.Length??0;
+            for(int i=0;i<rectChildren.Count;i++){ var a=Area(i); count=Mathf.Max(count,a[2]+a[3]); }
+            if(rowHeights.Length<count) rowHeights=new float[count];
+            float Track(int r)=>s.rowTracks!=null && r<s.rowTracks.Length?s.rowTracks[r]:s.rowHeight>0?s.rowHeight:0;
+            float weight=0,fixedSum=0;
+            for(int r=0;r<count;r++){ float t=Track(r); rowHeights[r]=t>0?t:0; if(t<0) weight-=t; }
+            // Content of items that span one row sizes auto rows (and fr rows as their minimum).
+            for(int i=0;i<rectChildren.Count;i++)
+            {
+                var a=Area(i);
+                if(a[3]!=1 || Track(a[2])>0) continue;
+                rowHeights[a[2]]=Mathf.Max(rowHeights[a[2]],ItemHeight(i));
+            }
+            // An item spanning rows that is taller than them grows the auto and fr rows it covers evenly.
+            for(int i=0;i<rectChildren.Count;i++)
+            {
+                var a=Area(i);
+                if(a[3]<2) continue;
+                float sum=(a[3]-1)*s.gapY;int flexible=0;
+                for(int r=a[2];r<a[2]+a[3];r++){ sum+=rowHeights[r]; if(Track(r)<=0) flexible++; }
+                float need=ItemHeight(i);
+                if(flexible>0 && need>sum)
+                    for(int r=a[2];r<a[2]+a[3];r++) if(Track(r)<=0) rowHeights[r]+=(need-sum)/flexible;
+            }
+            if(weight>0 && !content && !s.autoHeight)
+            {
+                for(int r=0;r<count;r++) if(Track(r)>=0) fixedSum+=rowHeights[r];
+                float free=rectTransform.rect.height-s.top-s.bottom-Mathf.Max(0,count-1)*s.gapY-fixedSum;
+                float unit=Mathf.Max(0,free/weight);
+                for(int r=0;r<count;r++) if(Track(r)<0) rowHeights[r]=Mathf.Max(rowHeights[r],-Track(r)*unit);
+            }
+            float total=Mathf.Max(0,count-1)*s.gapY;
+            for(int r=0;r<count;r++) total+=rowHeights[r];
+            // align-content:normal stretches auto rows to fill a container that is taller than its tracks (a card
+            // stretched by the row of the grid around it), when no fr row takes the space.
+            if(!content && !s.autoHeight && weight<=0)
+            {
+                int autos=0;
+                for(int r=0;r<count;r++) if(Track(r)==0) autos++;
+                float free=rectTransform.rect.height-s.top-s.bottom-total;
+                if(autos>0 && free>.01f)
+                {
+                    for(int r=0;r<count;r++) if(Track(r)==0) rowHeights[r]+=free/autos;
+                    total+=free;
+                }
+            }
+            return total;
+        }
+        void Placed(Style s,int axis)
+        {
+            if(axis==0)
+            {
+                int cols=s.tracks?.Length??0;
+                for(int i=0;i<rectChildren.Count;i++){ var a=Area(i); cols=Mathf.Max(cols,a[0]+a[1]); }
+                if(edges.Length<cols+1) edges=new float[cols+1];
+                float available=rectTransform.rect.width-s.left-s.right-Mathf.Max(0,cols-1)*s.gapX,weight=0;
+                for(int c=0;c<cols;c++){ float t=s.tracks!=null && c<s.tracks.Length?s.tracks[c]:0; if(t<0) weight-=t; else available-=t; }
+                float unit=weight>0?Mathf.Max(0,available/weight):0;
+                edges[0]=s.left;
+                for(int c=0;c<cols;c++)
+                {
+                    float t=s.tracks!=null && c<s.tracks.Length?s.tracks[c]:0;
+                    edges[c+1]=edges[c]+(t<0?-t*unit:t)+s.gapX;
+                }
+                for(int i=0;i<rectChildren.Count;i++)
+                {
+                    var a=Area(i);
+                    PlaceInCell(i,0,edges[a[0]],edges[a[0]+a[1]]-edges[a[0]]-s.gapX);
+                }
+                return;
+            }
+            PlacedRows(s,false);
+            int rows=0;
+            for(int i=0;i<rectChildren.Count;i++){ var a=Area(i); rows=Mathf.Max(rows,a[2]+a[3]); }
+            rows=Mathf.Max(rows,s.rowTracks?.Length??0);
+            if(rowEdges.Length<rows+1) rowEdges=new float[rows+1];
+            rowEdges[0]=s.top;
+            for(int r=0;r<rows;r++) rowEdges[r+1]=rowEdges[r]+rowHeights[r]+s.gapY;
+            for(int i=0;i<rectChildren.Count;i++)
+            {
+                var a=Area(i);
+                PlaceInCell(i,1,rowEdges[a[2]],rowEdges[a[2]+a[3]]-rowEdges[a[2]]-s.gapY);
+            }
         }
 
         // grid-auto-rows:auto: each row is as tall as its tallest item (a nested live container's content, a text's
@@ -391,6 +515,7 @@ namespace ViceEmporium.ViceUI
             float space=Mathf.Max(0,rectTransform.rect.size[axis]-start-(x?s.right:s.bottom));
             float gap=x?s.gapX:s.gapY;
             int count=rectChildren.Count;
+            if(s.mode=="grid" && s.placed){ Placed(s,axis);return; }
             if(s.mode=="grid"){ Grid(s,axis);return; }
             if(cells.Length<count) cells=new Cell[count];
             if(s.wrap)

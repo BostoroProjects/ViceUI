@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); }
+        try { Block(); Fluid(); Flow(); Scroll(); Layers(); Scrolls(); Table(); Grid(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -483,6 +483,50 @@ static class ViceUIPhase6Tests
                 return At(1000, "Table-7.json");
             });
             Try("back to six rows (Table-0.json)", () => { Bind(items); return At(0, "Table-0.json"); });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Grid.html: a page grid with areas (header and footer across, sidebar and body between, the body row 1fr), a
+    // catalog of auto-filled columns whose cards are grids with areas of their own. A wider window, a longer heading,
+    // a longer card name and a removed card give Chrome's boxes (Grid-*.json).
+    static void Grid()
+    {
+        GameObject prefab = null;
+        Try("build Grid.html: placed grids with areas, fr rows, nested grids", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Grid", "Input", Generated, Legacy);
+            return AssetDatabase.GetAssetPath(prefab);
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            responsive.Simulate(new Vector2(1920, 1080));
+            var list = root.GetComponentInChildren<ViceList>(true);
+            var title = root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == "title");
+            var items = new List<(string name, string price)> { ("Куртка", "120 ¢"), ("Шляпа", "45 ¢"), ("Перчатки", "30 ¢"), ("Ботинки", "210 ¢"), ("Шарф", "25 ¢") };
+            void Bind(IReadOnlyList<(string name, string price)> rows) => list.Bind(rows, r => r.name, (b, r) => { b.Text("name", r.name); b.Text("price", r.price); });
+            void Title(string text) => ViceBindings.Field.Show(title.GetComponentInChildren<TMP_Text>(true), text);
+            Try("as built (Grid-0.json)", () => Tree(root, "Input/Grid-0.json"));
+            Try("a 2560×1080 window: the 1fr column and the catalog columns grow (Grid-2560.json)", () => { responsive.Simulate(new Vector2(2560, 1080)); return Tree(root, "Input/Grid-2560.json"); });
+            Try("back to 1920×1080 (Grid-0.json)", () => { responsive.Simulate(new Vector2(1920, 1080)); return Tree(root, "Input/Grid-0.json"); });
+            Try("a longer heading: the header row grows, the 1fr row shrinks (Grid-title.json)", () =>
+            {
+                Title("Лавка старьёвщика у старого моста: куртки, шляпы, перчатки, ботинки, шарфы и всё, что осталось от прошлых владельцев этого района");
+                return Tree(root, "Input/Grid-title.json");
+            });
+            Try("a longer card name: the card's row and the catalog row grow (Grid-name.json)", () =>
+            {
+                Title("Лавка");
+                var rows = items.ToList(); rows[1] = ("Шляпа с широкими полями и пером", "45 ¢");
+                Bind(rows);
+                return Tree(root, "Input/Grid-name.json");
+            });
+            Try("four cards (Grid-4.json)", () => { Bind(items.Take(4).ToList()); return Tree(root, "Input/Grid-4.json"); });
+            Try("back to five cards (Grid-0.json)", () => { Bind(items); return Tree(root, "Input/Grid-0.json"); });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

@@ -309,7 +309,7 @@ function extract(paint,frozen,chunk,plan){
   if(lines&&r.height+.51<lines*style.line+style.top+style.bottom)fail('not enough height for clamped lines');
   return style;
  }
- const paintKeys=new Map(),paintBounds=new Map(),raisedBounds=new Map();
+ const paintKeys=new Map(),paintBounds=new Map(),raisedBounds=new Map(),placedEdges=new Map();
  // Click areas: in Chrome a box that covers a button takes its clicks; in Unity only graphics marked as raycast
  // targets do. Each control is probed on a grid of points: whatever Chrome hits there instead of the control (a label,
  // a dialog, a backdrop) becomes a raycast target in Unity (block). Overlays that are not over a control yet but sit
@@ -391,6 +391,36 @@ function extract(paint,frozen,chunk,plan){
     gapX:0,gapY:0,left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')}:
     {wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection.replace('-reverse',''),reverse:reverse||undefined,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
     gapX:px(s.columnGap),gapY:px(s.rowGap),left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')};
+   const placedGrid=grid&&(typed('grid-template-rows')!=='none'||s.gridTemplateAreas!=='none'||s.gridAutoFlow!=='row'||
+    [...el.children].some(c=>{const cs=getComputedStyle(c);return cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto')}));
+   if(placedGrid){
+    // Kinds of the tracks as authored (px, fr as a negative weight, 0 for auto), repeat() expanded, line names dropped;
+    // tracks beyond them are implicit (grid-auto-columns / grid-auto-rows). Chrome's resolved sizes give the cells.
+    const kinds=k=>{const v=typed(k);if(v==='none')return [];
+     let t=v.replace(/\[[^\]]*\]/g,' '),prev;do{prev=t;t=t.replace(/repeat\((\d+),([^()]*(\([^()]*\)[^()]*)*)\)/g,(_,n,body)=>(' '+body).repeat(+n)+' ')}while(t!==prev);
+     return (t.match(/minmax\([^)]*\)|\S+/g)||[]).map(x=>{let m;
+      if(m=/^([\d.]+)px$/.exec(x))return +m[1];
+      if(m=/^([\d.]+)fr$/.exec(x))return -m[1];
+      if(/^(auto|min-content|max-content)$/.test(x))return 0;
+      if(m=/^minmax\(\s*(?:[\d.]+px|auto|0)\s*,\s*([\d.]+)(px|fr)\s*\)$/.exec(x))return m[2]==='px'?+m[1]:-m[1];
+      fail('unsupported grid track '+x+' in '+k);})};
+    const sizes=v=>v==='none'?[]:v.split(/\s+/).map(px);
+    const cols=sizes(s.gridTemplateColumns),rowsUsed=sizes(s.gridTemplateRows);
+    const colKinds=kinds('grid-template-columns'),rowKinds=kinds('grid-template-rows');
+    const autoRow=typed('grid-auto-rows'),autoCol=typed('grid-auto-columns');
+    // Auto columns keep the width Chrome gave them; implicit rows follow grid-auto-rows (px or auto).
+    const tracks=cols.map((w,i)=>i<colKinds.length?(colKinds[i]===0?w:colKinds[i]):(autoCol.endsWith('px')?px(autoCol):w));
+    const rowTracks=rowsUsed.map((h,i)=>i<rowKinds.length?rowKinds[i]:(autoRow.endsWith('px')?px(autoRow):0));
+    if(!['normal','start','stretch','flex-start'].includes(s.justifyContent)||!['normal','start','stretch','flex-start'].includes(s.alignContent))
+     fail('a placed grid needs justify-content and align-content at the start');
+    Object.assign(layoutRule,{placed:true,columns:cols.length,tracks,rowTracks,rowHeight:autoRow.endsWith('px')?px(autoRow):0});
+    // Cell edges as Chrome laid them out, for the items to find their cells.
+    const x0=r.left+inset('Left'),y0=r.top+inset('Top');
+    const colEdges=[x0],rowEdgesPx=[y0];
+    cols.forEach((w,i)=>colEdges.push(colEdges[i]+w+(i<cols.length-1?px(s.columnGap):0)));
+    rowsUsed.forEach((h,i)=>rowEdgesPx.push(rowEdgesPx[i]+h+(i<rowsUsed.length-1?px(s.rowGap):0)));
+    placedEdges.set(el,{colEdges,rowEdges:rowEdgesPx,gapX:px(s.columnGap),gapY:px(s.rowGap)});
+   }else
    if(grid){
     const spec=typed('grid-template-columns');
     const m=spec.match(/^repeat\((auto-fit|auto-fill|\d+),\s*(?:(\d+(?:\.\d+)?)px|minmax\((\d+(?:\.\d+)?)px,\s*1fr\)|1fr)\)$/);
@@ -459,6 +489,18 @@ function extract(paint,frozen,chunk,plan){
     const cell=s.display==='table-cell';
     const length=(size,auto)=>({size,percent:false,auto,min:0,max:1e7,before:0,after:0,autoBefore:false,autoAfter:false,offset:0});
     itemRule={align:'auto',x:length(r.width,!cell),y:length(r.height,true),grow:0,shrink:0};
+   }else if(placedEdges.has(el.parentElement)){
+    // The cell Chrome resolved: the column and row lines nearest to the item's edges.
+    const e=placedEdges.get(el.parentElement);
+    const near=(edges,v,gap,end)=>{let best=0,d=1e9;edges.forEach((q,i)=>{const t=Math.abs((end&&i>0&&i<edges.length-1?q-gap:q)-v);if(t<d){d=t;best=i}});return best};
+    if([s.marginLeft,s.marginRight,s.marginTop,s.marginBottom].some(px))fail('items of a placed grid need zero margins');
+    const c0=near(e.colEdges,r.left,e.gapX,false),c1=near(e.colEdges,r.right,e.gapX,true);
+    const r0=near(e.rowEdges,r.top,e.gapY,false),r1=near(e.rowEdges,r.bottom,e.gapY,true);
+    if(c1<=c0||r1<=r0)fail('cannot find the grid cell of this item');
+    // Its own width and height (px) keep it at the start of the cell; auto stretches it over the cell.
+    const len=(dim,measured)=>{const v=typed(dim),mn=typed('min-'+dim),mx=typed('max-'+dim),own=/^[\d.]+px$/.test(v);
+     return {size:own?px(v):measured,percent:false,auto:!own,min:/px$/.test(mn)?px(mn):0,max:/px$/.test(mx)?px(mx):1e7,before:0,after:0,autoBefore:false,autoAfter:false,offset:0}};
+    itemRule={span:c1-c0,area:[c0,c1-c0,r0,r1-r0],align:'auto',x:len('width',r.width),y:len('height',r.height),grow:0,shrink:0};
    }else if(p.display==='grid'){
     const span=s.gridColumn.match(/^span (\d+)(?: \/ auto)?$/);
     if((s.gridColumn!=='auto'&&!span)||s.gridRow!=='auto'||[s.marginLeft,s.marginRight,s.marginTop,s.marginBottom].some(px))
@@ -535,7 +577,7 @@ function extract(paint,frozen,chunk,plan){
   if(layoutRule?.autoHeight&&px(s.minHeight))layoutRule.minHeight=px(s.minHeight);
   const list=el.hasAttribute('data-scroll');
   const {list:repeat='',row='',field='',loc=''}=el.dataset;
-  if(repeat&&((!flow&&!live)||!el.querySelector(':scope > [data-row]')))fail('data-list requires data-layout or data-flow and at least one example row');
+  if(repeat&&((!flow&&!live)||!el.querySelector(':scope > [data-row]')))fail('data-list requires data-layout or data-flow and at least one example row'+(el.dataset.viceStatic?' — this container is not laid out again in Unity: '+el.dataset.viceStatic:''));
   if(row&&!el.parentElement.hasAttribute('data-list'))fail('row outside data-list');
   if(el.hasAttribute('data-row')&&!row)fail('data-row needs a value: the row key, for example data-row="item"');
   const drag=el.hasAttribute('data-drag');

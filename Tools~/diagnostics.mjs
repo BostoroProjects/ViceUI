@@ -88,6 +88,11 @@ export function autoBehaviour(){
  if(!main||document.querySelectorAll('main').length!==1)return result;
  if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
  const STATE=/:(hover|focus|focus-visible|active|disabled)(?![-\w])/g;
+ // A grid whose items are not simply flowed row by row (areas, explicit rows, lines, spans across rows, dense or
+ // column flow): its items keep the cells Chrome resolved (itemRule.area).
+ const placedGrid=el=>{const s=getComputedStyle(el),m=el.computedStyleMap();
+  return m.get('grid-template-rows')?.toString()!=='none'||s.gridTemplateAreas!=='none'||s.gridAutoFlow!=='row'||
+   [...el.children].some(c=>{const cs=getComputedStyle(c);return cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto')})};
  const selectors=[];
  const split=text=>{const out=[];let depth=0,start=0;for(let i=0;i<text.length;i++){const c=text[i];if(c==='('||c==='[')depth++;else if(c===')'||c===']')depth--;else if(c===','&&!depth){out.push(text.slice(start,i));start=i+1}}out.push(text.slice(start));return out.map(t=>t.trim()).filter(Boolean)};
  (function scan(list){
@@ -126,7 +131,7 @@ export function autoBehaviour(){
    if(!['static','relative','sticky'].includes(cs.position)){why=c.localName+' is position:'+cs.position;break}
    if(c.getAnimations().length){why=c.localName+' is animated';break}
   }
-  if(why){if(flowKids.length>1)result.static.push({id:el.id,why});continue}
+  if(why){if(flowKids.length>1){result.static.push({id:el.id,why});el.setAttribute('data-vice-static',why)}continue}
   // Out-of-flow children need their containing block as parent: a positioned block, or main for position:fixed.
   if(kids.some(c=>{const p=getComputedStyle(c).position;return p==='absolute'||p==='fixed'&&el!==main})&&s.position==='static')continue;
   el.setAttribute('data-layout','');el.setAttribute('data-vice-block','');result.blocks.push(el.id);
@@ -144,7 +149,7 @@ export function autoBehaviour(){
   else if(rows.some(r=>getComputedStyle(r).display!=='table-row'||[...r.cells].some(c=>getComputedStyle(c).display!=='table-cell')))why='rows or cells are not displayed as table rows and cells';
   else if(rows.some(r=>r.parentElement===table))why='rows outside a row group';
   else if(table.querySelector('table'))why='a table inside a cell';
-  if(why){result.static.push({id:table.id,why});continue}
+  if(why){result.static.push({id:table.id,why});table.setAttribute('data-vice-static',why);continue}
   for(const el of [table,...table.tBodies,table.tHead,table.tFoot,...rows].filter(Boolean)){el.setAttribute('data-layout','');el.setAttribute('data-vice-table','')}
   result.tables.push(table.id);
   if(getComputedStyle(table).tableLayout!=='fixed'&&table.querySelector('[data-field],[data-loc],[data-list],[data-langs]'))(result.autoTables||=[]).push(table.id);
@@ -161,6 +166,18 @@ export function autoBehaviour(){
   else if(!ok(s.justifyContent,['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly']))why='justify-content '+s.justifyContent;
   else if(!ok(s.alignItems,['normal','start','end','flex-start','flex-end','center','stretch']))why='align-items '+s.alignItems;
   else if(el.hasAttribute('data-bleed'))why='data-bleed';
+  else if(grid&&placedGrid(el)){
+   // A placed grid: areas, lines, row spans, dense or column flow. Chrome resolves the places; Unity keeps them and
+   // sizes the tracks again (px, fr, auto).
+   const tracks=k=>{const v=el.computedStyleMap().get(k)?.toString()||'none';if(v==='none')return true;
+    let t=v.replace(/\[[^\]]*\]/g,' '),prev;do{prev=t;t=t.replace(/repeat\(\d+,([^()]*(\([^()]*\)[^()]*)*)\)/g,' $1 ')}while(t!==prev);
+    return (t.match(/minmax\([^)]*\)|\S+/g)||[]).every(x=>/^([\d.]+(px|fr)|auto|min-content|max-content|minmax\(\s*([\d.]+px|auto|0)\s*,\s*[\d.]+(px|fr)\s*\))$/.test(x))};
+   if(!tracks('grid-template-columns'))why='grid-template-columns '+s.gridTemplateColumns;
+   else if(!tracks('grid-template-rows'))why='grid-template-rows '+el.computedStyleMap().get('grid-template-rows');
+   else if(!/^([\d.]+px|auto)$/.test(el.computedStyleMap().get('grid-auto-rows')?.toString()||''))why='grid-auto-rows '+s.gridAutoRows+' (use px or auto)';
+   else if(!['normal','start','stretch','flex-start'].includes(s.justifyContent)||!['normal','start','stretch','flex-start'].includes(s.alignContent))why='justify-content '+s.justifyContent+' / align-content '+s.alignContent;
+   else if(el.querySelector(':scope > [data-row]'))why='a data-list in a placed grid';
+  }
   else if(grid){
    const spec=el.computedStyleMap().get('grid-template-columns')?.toString()||'';
    const parts=spec.split(/\s+/);
@@ -174,9 +191,10 @@ export function autoBehaviour(){
    const cs=getComputedStyle(c);
    if(!['static','relative','absolute','sticky'].includes(cs.position)){why=c.localName+' is position:'+cs.position;break}
    if(c.getAnimations().length){why=c.localName+' is animated';break}
-   if(grid&&cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto'||[cs.marginLeft,cs.marginRight,cs.marginTop,cs.marginBottom].some(v=>parseFloat(v)))){why=c.localName+' is placed or has margins in the grid';break}
+   if(grid&&cs.position!=='absolute'&&[cs.marginLeft,cs.marginRight,cs.marginTop,cs.marginBottom].some(v=>parseFloat(v))){why=c.localName+' has margins in the grid';break}
+   if(grid&&cs.position!=='absolute'&&(!['auto','normal','stretch'].includes(cs.alignSelf)||!['auto','normal','stretch'].includes(cs.justifySelf))&&placedGrid(el)){why=c.localName+' is aligned inside its grid area (align-self/justify-self)';break}
   }
-  if(why){result.static.push({id:el.id,why});continue}
+  if(why){result.static.push({id:el.id,why});el.setAttribute('data-vice-static',why);continue}
   el.setAttribute('data-layout','');el.setAttribute('data-vice-layout','');result.layouts.push(el.id);
   const clips=s.overflow==='hidden'||s.overflow==='clip'&&s.overflowClipMargin==='0px'&&['Top','Right','Bottom','Left'].every(k=>!parseFloat(s['border'+k+'Width']));
   if(clips&&!el.hasAttribute('data-bleed')){el.setAttribute('data-clip','');el.setAttribute('data-vice-clip','');result.clips.push(el.id)}
@@ -306,7 +324,7 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-static vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
