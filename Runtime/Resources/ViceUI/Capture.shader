@@ -21,11 +21,12 @@ Shader "Hidden/ViceUI/Capture"
             #include "UnityCG.cginc"
             struct appdata { float4 vertex : POSITION; float4 color : COLOR; float2 uv : TEXCOORD0; };
             struct v2f { float4 vertex : SV_POSITION; fixed4 color : COLOR; float2 uv : TEXCOORD0; };
-            sampler2D _MainTex; float4 _MainTex_ST; fixed4 _Color; fixed4 _TextureSampleAdd;
-            v2f vert (appdata v) { v2f o; o.vertex = UnityObjectToClipPos(v.vertex); o.uv = TRANSFORM_TEX(v.uv, _MainTex); o.color = v.color * _Color; return o; }
+            sampler2D _MainTex; float4 _MainTex_ST; fixed4 _Color;
+            v2f vert (appdata v) { v2f o; o.vertex = UnityObjectToClipPos(v.vertex); o.uv = v.uv; o.color = v.color * _Color; return o; }
             fixed4 frag (v2f i) : SV_Target
             {
-                fixed4 c = (tex2D(_MainTex, i.uv) + _TextureSampleAdd) * i.color;
+                // No _TextureSampleAdd: that global belongs to alpha-only font textures and is left set after text is drawn.
+                fixed4 c = tex2D(_MainTex, i.uv) * i.color;
                 return fixed4(c.rgb * c.a, c.a);
             }
             ENDCG

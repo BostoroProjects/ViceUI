@@ -1498,6 +1498,11 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   html.lang=own;
   for(const n of byId.values())if(n.langs&&n.langs.every(v=>JSON.stringify(v.font)===JSON.stringify(n.font)&&v.spacing===n.spacing&&v.size===n.size&&(v.line||0)===(n.typeStyle?.line||0)))delete n.langs;
  }
+ // Tiles whose box sits under an ancestor that would cut or move its painting (see the paint loop).
+ for(const {el,tile:t} of jobs)for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement){
+  const as=getComputedStyle(a);
+  if(as.clipPath!=='none'||as.maskImage!=='none'||as.filter!=='none'||+as.opacity<1||as.transform!=='none'||as.perspective!=='none'||/paint|layout|strict|content/.test(as.contain)||as.backdropFilter!=='none'){t.deep=true;break}
+ }
  layout.languages=langs;
  layout.textIssues=textIssues;
  layout.widths=adaptive?[]:[1920,...(screen.dataset.widths||'').split(/\s+/).filter(Boolean).map(Number)];
@@ -1512,12 +1517,20 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   // Keep selector ancestry and inherited variables. Hidden ancestors still lay out.
   const style=document.createElement('style');
   style.textContent='* , *::before, *::after {visibility:hidden!important;animation:none!important;transition:none!important} html,body{background:none!important;overflow:hidden!important} [data-paint], [data-paint]::before,[data-paint]::after,[data-paint][data-static] *,[data-paint][data-static] *::before,[data-paint][data-static] *::after{visibility:visible!important}';
+  // The box's own text is drawn live, so a painted box hides it; the text of its ::before and ::after is decoration.
+  style.textContent+=' [data-paint]::before,[data-paint]::after{-webkit-text-fill-color:currentcolor!important}';
   style.textContent+=' [data-paint][data-composite] :is([data-layer],[data-layer] *),[data-paint][data-composite] :is([data-layer],[data-layer] *)::before,[data-paint][data-composite] :is([data-layer],[data-layer] *)::after{visibility:visible!important}';
   style.textContent+=' [data-vice-off] :is([data-layer],[data-layer] *),[data-vice-off] :is([data-layer],[data-layer] *)::before,[data-vice-off] :is([data-layer],[data-layer] *)::after{filter:none!important;backdrop-filter:none!important;mix-blend-mode:normal!important;background-blend-mode:normal!important}';
   document.head.append(style);
+  // Jobs under an ancestor that clips, masks, filters, fades or transforms its descendants (clip-path, mask, filter,
+  // opacity, transform, contain) are painted in a second pass with those ancestors made plain; the first pass leaves them.
+  const deep=plan?.pass===1;
+  if(deep)for(const {el,tile:t} of jobs)if(plan.owned.includes(t.key)&&t.deep)for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement)a.setAttribute('data-vice-unclip','');
+  if(deep){const st=document.createElement('style');st.textContent='[data-vice-unclip]{clip-path:none!important;mask:none!important;-webkit-mask:none!important;filter:none!important;opacity:1!important;transform:none!important;contain:none!important;perspective:none!important;backdrop-filter:none!important}';document.head.append(st)}
   for(let {el,tile:t,r,flat} of jobs){
    if(plan){
     if(!plan.owned.includes(t.key))continue;
+    if(!!t.deep!==deep)continue;
     [t.x,t.y]=plan.positions[t.key];
    }
    el.setAttribute('data-paint','');
@@ -1618,7 +1631,7 @@ try{
  // uses it; that profile paints it with its own @media results and viewport.
  function planAtlas(layouts){
   const byKey=new Map(),all=layouts.map(l=>collectTiles(l));
-  all.forEach((list,p)=>{for(const t of list)if(!byKey.has(t.key))byKey.set(t.key,{w:t.w,h:t.h,key:t.key,owner:p})});
+  all.forEach((list,p)=>{for(const t of list)if(!byKey.has(t.key))byKey.set(t.key,{w:t.w,h:t.h,key:t.key,owner:p,deep:!!t.deep})});
   const sorted=[...byKey.values()].sort((a,b)=>b.h-a.h||b.w-a.w);
   const huge=sorted.filter(t=>t.w+4>2048||t.h+4>2048);
   if(huge.length)throw Error('decoration larger than the 2048 atlas: '+huge.map(t=>t.key.split(':')[0]+' '+t.w+'x'+t.h+' (profile '+t.owner+')').join(', ')+'. Nine-slice it with border-image, make it a plain gradient, or split it');
@@ -1644,9 +1657,12 @@ try{
    if(!owned.length)continue;
    const [vw,vh]=viewports[p];
    freeze=freezes[p];
-   paintPlan={positions:plan.positions,owned:owned.map(t=>t.key)};
+   for(const pass of [0,1]){
+   const mine=owned.filter(t=>!!t.deep===(pass===1));
+   if(!mine.length)continue;
+   paintPlan={positions:plan.positions,owned:mine.map(t=>t.key),pass};
    for(let y=0;y<atlas.height;y+=vh)for(let x=0;x<atlas.width;x+=vw){
-    const inside=owned.filter(t=>{const [tx,ty]=plan.positions[t.key];return tx<x+vw&&tx+t.w>x&&ty<y+vh&&ty+t.h>y});
+    const inside=mine.filter(t=>{const [tx,ty]=plan.positions[t.key];return tx<x+vw&&tx+t.w>x&&ty<y+vh&&ty+t.h>y});
     if(!inside.length)continue;
     paintChunk={x,y};
     const part=decode(await run('atlas',vw,vh));
@@ -1655,6 +1671,7 @@ try{
      const x0=Math.max(tx,x),y0=Math.max(ty,y),x1=Math.min(tx+t.w,x+vw),y1=Math.min(ty+t.h,y+vh);
      blit(atlas,part,x0-x,y0-y,x1-x0,y1-y0,x0,y0);
     }
+   }
    }
   }
   freeze=saved;paintChunk=null;paintPlan=null;
@@ -1699,14 +1716,19 @@ try{
     const sheet=blank(packed.w,packed.h),positions={};
     batch.forEach((it,i)=>{positions[it.key]=packed.positions[i]});
     const saved=freeze;
-    for(const p of new Set(batch.map(i=>i.owner))){
-     const mine=batch.filter(i=>i.owner===p),[vw,vh]=viewports[p];
+    for(const [p,pass] of [...new Set(batch.map(i=>i.owner+':'+(i.t.deep?1:0)))].map(k=>k.split(':').map(Number))){
+     const mine=batch.filter(i=>i.owner===p&&(i.t.deep?1:0)===pass),[vw,vh]=viewports[p];
      freeze=freezes[p];
-     paintPlan={positions,owned:mine.map(i=>i.key),sizes:Object.fromEntries(mine.map(i=>[i.key,[i.bw,i.bh]]))};
+     paintPlan={positions,owned:mine.map(i=>i.key),sizes:Object.fromEntries(mine.map(i=>[i.key,[i.bw,i.bh]])),pass};
      for(let y=0;y<sheet.height;y+=vh)for(let x=0;x<sheet.width;x+=vw){
       if(!mine.some(i=>{const [tx,ty]=positions[i.key];return tx<x+vw&&tx+i.w>x&&ty<y+vh&&ty+i.h>y}))continue;
       paintChunk={x,y};
-      blit(sheet,decode(await run('atlas',vw,vh)),0,0,Math.min(vw,sheet.width-x),Math.min(vh,sheet.height-y),x,y);
+      const part=decode(await run('atlas',vw,vh));
+      for(const i of mine){
+       const [tx,ty]=positions[i.key];
+       const x0=Math.max(tx,x),y0=Math.max(ty,y),x1=Math.min(tx+i.w,x+vw),y1=Math.min(ty+i.h,y+vh);
+       if(x1>x0&&y1>y0)blit(sheet,part,x0-x,y0-y,x1-x0,y1-y0,x0,y0);
+      }
      }
     }
     freeze=saved;paintChunk=null;paintPlan=null;

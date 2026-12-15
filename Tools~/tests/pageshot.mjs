@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 const [page,out,size,css='',script='']=process.argv.slice(2);
 const [W,H]=size.split('x').map(Number);
 const tmp=path.join(path.dirname(page),'.pageshot.html');
-fs.writeFileSync(tmp,fs.readFileSync(page,'utf8').replace('</body>',`<style>${css}</style><script>${script}</script></body>`));
+fs.writeFileSync(tmp,fs.readFileSync(page,'utf8').replace('</body>',()=>`<style>${css}</style><script>${script}</script></body>`));
 const browser=await launch();
 try{
  const p=await browser.open(pathToFileURL(tmp).href,{width:W,height:H});

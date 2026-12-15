@@ -24,7 +24,7 @@ static class ViceUIPhase7Tests
 
     [Serializable] class Check { public string name, detail; public bool ok; }
     [Serializable] class Report { public string unity, package, packageSource, colorSpace, started, finished; public List<Check> checks = new List<Check>(); public bool ok; }
-    [Serializable] class Ref { public string screen, id, file, mode, png, sprite, text; public int w, h, x, y; public int[] pads; public float mean = 1.5f, share = .01f; }
+    [Serializable] class Ref { public string screen, id, file, mode, png, sprite, text, action; public int w, h, x, y; public int[] pads; public float mean = 1.5f, share = .01f; }
     [Serializable] class Refs { public Ref[] refs; }
 
     static Report report;
@@ -83,6 +83,7 @@ static class ViceUIPhase7Tests
             }
             RectTransform Find(string id) => root.GetComponentsInChildren<RectTransform>(true).First(t => t.name == id);
             Color32[] shot = null;
+            var applied = new HashSet<string>();
             bool screenOnly = refs.All(r => r.mode == "screen");
             if (screenOnly)
             {
@@ -107,6 +108,25 @@ static class ViceUIPhase7Tests
                     // Text pictures keep the label (and its text-shadow); a new value goes through the binding.
                     if (r.mode != "screen") foreach (var t in box.GetComponentsInChildren<TMP_Text>(true)) t.enabled = r.mode == "text";
                     if (!string.IsNullOrEmpty(r.text)) { bindings.Text(r.id, r.text); shot = null; }
+                    // Runtime changes, in order and kept: text:<field>=<value>, loc:<key>=<value>|…, theme:<name>, hover:<button>.
+                    foreach (var step in (r.action ?? "").Split(';').Where(x => x.Length > 0 && !applied.Contains(x)))
+                    {
+                        applied.Add(step); shot = null;
+                        var kind = step.Substring(0, step.IndexOf(':')); var arg = step.Substring(step.IndexOf(':') + 1);
+                        if (kind == "text") { var kv = arg.Split(new[] { '=' }, 2); bindings.Text(kv[0], kv[1]); }
+                        else if (kind == "loc")
+                        {
+                            var map = arg.Split('|').Select(x => x.Split(new[] { '=' }, 2)).ToDictionary(x => x[0], x => x[1]);
+                            foreach (var b in root.GetComponentsInChildren<ViceBindings>(true)) b.Localize(k => map.TryGetValue(k, out var v) ? v : null);
+                        }
+                        else if (kind == "theme") root.GetComponentInChildren<ViceTheme>(true).Set(arg);
+                        else if (kind == "hover")
+                        {
+                            var button = Find(arg).GetComponent<ViceButton>();
+                            var state = Enum.Parse(typeof(Selectable).GetNestedType("SelectionState", System.Reflection.BindingFlags.NonPublic), "Highlighted");
+                            typeof(Selectable).GetMethod("DoStateTransition", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(button, new[] { state, (object)true });
+                        }
+                    }
                     if (r.mode != "screen")
                     {
                         box.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, r.w);
@@ -172,6 +192,26 @@ static class ViceUIPhase7Tests
                     }
                     return detail;
                 });
+            if (screen == "FilterLive")
+                Try("FilterLive: the circle inside #gray as its mesh says (diagnostic)", () =>
+                {
+                    var g = Find("gray.i").GetComponent<Graphic>();
+                    var vh = new VertexHelper();
+                    typeof(Graphic).GetMethod("OnPopulateMesh", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(VertexHelper) }, null).Invoke(g, new object[] { vh });
+                    var parts = new List<string>();
+                    for (int i = 0; i < vh.currentVertCount; i++) { var v = new UIVertex(); vh.PopulateUIVertex(ref v, i); parts.Add($"({v.position.x:0.#},{v.position.y:0.#}) uv({v.uv0.x:0.###},{v.uv0.y:0.###})"); }
+                    var rt = (RectTransform)g.transform;
+                    // The layer of #gray drawn with the card's own graphic off: where does the circle land?
+                    var card = Find("gray"); var cardGraphic = card.GetComponent<Graphic>(); cardGraphic.enabled = false;
+                    var fl = card.GetComponent<ViceFlatten>(); fl.Render();
+                    var t = fl.Texture; var copy = new Texture2D(t.width, t.height, TextureFormat.RGBA32, false);
+                    var was = RenderTexture.active; RenderTexture.active = t; copy.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0); copy.Apply(); RenderTexture.active = was;
+                    File.WriteAllBytes(Path.Combine(Output, "phase7", "layer-gray-circle-only.png"), copy.EncodeToPNG());
+                    int minX = 9999, minY = 9999, maxX = -1, maxY = -1;
+                    for (int y = 0; y < copy.height; y++) for (int x = 0; x < copy.width; x++) if (copy.GetPixel(x, y).a > .5f) { minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x); minY = Mathf.Min(minY, y); maxY = Mathf.Max(maxY, y); }
+                    UnityEngine.Object.DestroyImmediate(copy); cardGraphic.enabled = true; fl.Render();
+                    return $"circle alone in the layer {t.width}×{t.height}: x {minX}..{maxX}, y (from bottom) {minY}..{maxY}; texture {(g as RawImage)?.texture?.width}×{(g as RawImage)?.texture?.height}; " + $"{g.GetType().Name} rect {rt.rect} local {rt.localPosition} pivot {rt.pivot} anchors {rt.anchorMin}-{rt.anchorMax} scale {rt.localScale}; parent {((RectTransform)rt.parent).rect} pivot {((RectTransform)rt.parent).pivot}; verts {string.Join(" ", parts)}; uvRect {(g as RawImage)?.uvRect}";
+                });
             if (screen == "Masks")
                 Try("Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children)", () =>
                 {
@@ -186,6 +226,9 @@ static class ViceUIPhase7Tests
                     }
                     var masks = string.Join(", ", new[] { "list", "poly", "round", "ell", "ins", "outer", "inner" }.Select(id => id + ":" + (Find(id).GetComponent<Mask>() ? "stencil" : Find(id).GetComponent<ViceFlatten>() ? "layer" : "none")));
                     if (!Find("fade").GetComponent<ViceFlatten>() || Find("fade").GetComponent<ViceFlatten>().mask == null) throw new Exception("fade: no soft mask layer");
+                    var inner = Find("inner");
+                    var parts = string.Join(", ", inner.GetComponentsInChildren<Graphic>(true).Select(g => $"{g.name}:{g.GetType().Name} on={g.isActiveAndEnabled} a={g.color.a:0.##} maskable={(g as MaskableGraphic)?.maskable} cull={g.canvasRenderer.cull} depth={g.depth} mat={g.materialForRendering?.shader?.name}/{g.materialForRendering?.GetFloat("_StencilComp")}/{g.materialForRendering?.GetFloat("_Stencil")}"));
+                    masks += " | inner: " + parts;
                     return masks + "; " + string.Join("; ", Check("poly", 3, 3, false), Check("poly", 130, 80, true), Check("round", 5, 50, false), Check("round", 80, 80, true),
                         Check("ell", 5, 70, false), Check("ell", 110, 70, true), Check("ins", 15, 70, false), Check("ins", 30, 70, true), Check("list", 2, 2, false), Check("list", 150, 2, true));
                 });
