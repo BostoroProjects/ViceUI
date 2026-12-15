@@ -58,6 +58,20 @@ function packTiles(sorted){
   return best||null;
 }
 
+// CSS border-image sources: their natural size decides the nine-slice tile, so it is read
+// before extraction (images decode asynchronously).
+async function borderImages(){
+ for(const el of document.querySelectorAll('main, main *')){
+  const src=getComputedStyle(el).borderImageSource;
+  if(src==='none')continue;
+  const url=src.match(/^url\("?(.*?)"?\)$/)?.[1];
+  if(!url){el.dataset.viceBorderImage='gradient';continue}
+  const img=new Image();
+  img.src=url;
+  try{await img.decode()}catch{}
+  el.dataset.viceBorderImage=img.naturalWidth+'x'+img.naturalHeight;
+ }
+}
 function extract(paint,frozen,chunk,plan){
  // Every media list in document order: stylesheet media, @import media and @media rules,
  // including rules nested in @supports, @layer and @container blocks.
@@ -403,7 +417,39 @@ function extract(paint,frozen,chunk,plan){
    fail('data-clip requires a live container without bleed and either overflow:hidden or borderless overflow:clip with zero clip margin');
   if(fx&&(flat||control||pseudo||el.hasAttribute('data-slice')||(!paints.has(el)&&!(el.hasAttribute('data-states')&&durations.get(el)>0))))
    fail('data-fx needs keyframes or a data-states button with timed transition, without static, slice or pseudo-elements');
-  const decorated=composite||filtered||fx||flat||pseudo||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
+  // CSS border-image becomes a nine-slice tile painted at the image's natural size times the
+  // border scale; Unity stretches its centre and edges exactly as border-image-repeat:stretch.
+  const borderImage=(()=>{
+   if(s.borderImageSource==='none')return null;
+   if(el.dataset.viceBorderImage==='gradient')fail('border-image needs an image url, not a gradient');
+   const [nw,nh]=(el.dataset.viceBorderImage||'0x0').split('x').map(Number);
+   if(!nw||!nh)fail('border-image source did not load');
+   if(flat||composite||filtered||fx||pseudo||control||el.hasAttribute('data-slice')||el.hasAttribute('data-bleed')||
+      s.backgroundImage!=='none'||s.boxShadow!=='none'||s.borderRadius!=='0px'||s.clipPath!=='none'||s.maskImage!=='none'||s.filter!=='none')
+    fail('border-image takes a plain element: no data-static, pseudo-elements, filter, shadow, radius, clip, mask or background image');
+   if(!/^stretch( stretch)?$/.test(s.borderImageRepeat))fail('border-image-repeat must be stretch');
+   if(!s.borderImageOutset.split(' ').every(v=>parseFloat(v)===0))fail('border-image-outset must be 0');
+   const parts=s.borderImageSlice.split(' ');
+   const fill=parts.includes('fill');
+   const sl=parts.filter(v=>v!=='fill');
+   if(sl.some(v=>v.endsWith('%')))fail('border-image-slice must be numbers (image pixels), not percentages');
+   const four=v=>[v[0],v[1]??v[0],v[2]??v[0],v[3]??v[1]??v[0]];
+   const slices=four(sl.map(Number));
+   const sides=['Top','Right','Bottom','Left'];
+   const widths=four(s.borderImageWidth.split(' ')).map((v,i)=>v==='auto'?slices[i]:
+    v.endsWith('px')?parseFloat(v):v.endsWith('%')?fail('border-image-width must be px, a number or auto'):Number(v)*parseFloat(s['border'+sides[i]+'Width']));
+   const ratios=slices.map((v,i)=>v?widths[i]/v:null).filter(v=>v!==null);
+   if(!ratios.length)fail('border-image-slice is zero on all sides');
+   const k=ratios[0];
+   if(ratios.some(v=>Math.abs(v-k)>.001)||widths.some((w,i)=>!slices[i]&&w))fail('border-image-width must scale every slice by the same factor');
+   const w=Math.round(nw*k),h=Math.round(nh*k);
+   if(Math.abs(nw*k-w)>.01||Math.abs(nh*k-h)>.01||widths.some(v=>Math.abs(v-Math.round(v))>.01))fail('border-image must give whole pixels');
+   const border=widths.map(Math.round);
+   if(border[1]+border[3]>=w||border[0]+border[2]>=h)fail('border-image slices leave no centre');
+   if(border[1]+border[3]>r.width+.5||border[0]+border[2]>r.height+.5)fail('element is smaller than its border-image borders');
+   return {w,h,border,fill};
+  })();
+  const decorated=borderImage||composite||filtered||fx||flat||pseudo||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
   // Adaptive screens resize plain boxes (colour, borders, radius) at runtime. Nine-slicing
   // keeps their corners and border widths exact at every size, so it is applied automatically.
   const autoSlice=(()=>{
@@ -423,6 +469,18 @@ function extract(paint,frozen,chunk,plan){
    if(s.boxShadow!='none'&&!pad&&s.boxShadow.split(/,(?![^(]*\))/).some(shadow=>!shadow.includes('inset')))fail('set data-bleed for outer shadow');
    if(/blur\(|drop-shadow\(/.test(s.filter)&&!pad)fail('set data-bleed for filter blur or drop-shadow');
    if(s.filter!=='none'&&el.hasAttribute('data-slice'))fail('filtered decorations cannot use data-slice');
+   if(borderImage){
+    // One tile for every profile: the natural-size rendering does not depend on the element size.
+    const key=id+':border:'+variant;
+    let tile=tiles.get(key);
+    if(!tile){
+     tile={w:borderImage.w,h:borderImage.h,pad:0,backdrop:null,slice:0,border:borderImage.border};
+     if(adaptive)tile.key=key;
+     tiles.set(key,tile);
+     jobs.push({el:target,tile,r:{width:borderImage.w,height:borderImage.h},flat:false});
+    }
+    return tile;
+   }
    const slice=el.hasAttribute('data-slice')?Number(el.dataset.slice||0):autoSlice;
    if(!Number.isInteger(slice)||slice<0||slice&&(flat||pseudo||pad||s.backgroundImage!='none'||s.boxShadow!='none'||s.maskImage!='none'||s.clipPath!='none'||2*slice+2>Math.min(r.width,r.height)))
     fail('data-slice needs a plain rounded background and sufficient space');
@@ -553,7 +611,7 @@ function extract(paint,frozen,chunk,plan){
    el.setAttribute('data-paint','');
    el.style.cssText+=';position:fixed!important;inset:auto!important;margin:0!important;box-sizing:border-box!important;opacity:1!important;left:'+(t.x+t.pad-(chunk?.x||0))+'px!important;top:'+(t.y+t.pad-(chunk?.y||0))+'px!important;width:'+r.width+'px!important;height:'+r.height+'px!important;';
    // Padding and minimum sizes can push the far borders outside a nine-slice tile.
-   if(t.slice)el.style.cssText+=';padding:0!important;min-width:0!important;min-height:0!important';
+   if(t.slice||t.border)el.style.cssText+=';padding:0!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important';
    if(!flat&&!el.hasAttribute('data-composite'))el.style.webkitTextFillColor='transparent';
   }
  }
@@ -607,7 +665,7 @@ try{
     a.pause();a.currentTime=a.effect.getTiming().duration*(${name==='Transforms'&&mid} && a instanceof CSSTransition ? 1 : ${mid?.5:0});
    }
   })</script>`:'';
-  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{await document.fonts.ready;let issues=[];try{if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
+  const inject=kind==='browser-narrow'?'<style>#board{width:940px!important}</style>':kind==='browser-off'?'<script>for(const panel of document.querySelectorAll("[data-composite]"))panel.setAttribute("data-vice-off","")</script>':kind==='browser'||mid?snapshot:'<script>window.addEventListener("load",async()=>{await document.fonts.ready;let issues=[];try{if(!'+shot+')issues=('+audit.toString()+')();'+packTiles.toString()+';await ('+borderImages.toString()+')();const layout=('+extract.toString()+')('+shot+','+JSON.stringify(freeze)+','+JSON.stringify(paintChunk)+','+JSON.stringify(paintPlan)+');if(!'+shot+')document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({layout,issues,theme:document.querySelector("main")?.dataset.theme}))+"VICE_END"}catch(e){document.body.textContent="VICE_START"+encodeURIComponent(JSON.stringify({error:e.message,issues}))+"VICE_END"}})</script>';
   const switchTheme=variant?'<script>document.querySelector("main").dataset.theme="'+variant+'"</script>':'';
   fs.writeFileSync(temp,html.replace('</body>',switchTheme+inject+'</body>'));
   const page=await browser.open(pathToFileURL(temp).href,{width:w,height:h});
@@ -774,7 +832,7 @@ try{
       y:a.pin.y+a.pin.ay*parent.h,h:a.pin.h+(a.pin.by-a.pin.ay)*parent.h}:{x:a.x,y:a.y,w:a.w,h:a.h};
      if(a.layoutRule?.autoHeight){delete expect.h;if(a.pin&&a.pin.ay===1)delete expect.y}
      const off=Object.keys(expect).filter(k=>Math.abs(expect[k]-got[k])>.5);
-     if(a.tile&&!a.tile.slice&&(Math.abs(a.w-b.w)>.5||Math.abs(a.h-b.h)>.5))
+     if(a.tile&&!a.tile.slice&&!a.tile.border&&(Math.abs(a.w-b.w)>.5||Math.abs(a.h-b.h)>.5))
       warn('VUI032',a.id,'size','Painted decoration is stretched inside one @media profile ('+Math.round(a.w)+'x'+Math.round(a.h)+' → '+Math.round(b.w)+'x'+Math.round(b.h)+'). Keep its size or make it a plain box that can be nine-sliced');
      if(off.length){
       drift++;
@@ -800,7 +858,7 @@ try{
    return;
   }
   if(a.children.length!==b.children.length||a.states.length!==b.states.length||
-     a.tile?.slice!==b.tile?.slice||a.tile?.pad!==b.tile?.pad||a.hoverFrames.length!==b.hoverFrames.length||
+     a.tile?.slice!==b.tile?.slice||JSON.stringify(a.tile?.border)!==JSON.stringify(b.tile?.border)||a.tile?.pad!==b.tile?.pad||a.hoverFrames.length!==b.hoverFrames.length||
      (!a.tile&&!a.button&&!a.image&&Boolean(a.bg.a)!==Boolean(b.bg.a)))
    throw Error(variant+' changes structure on '+a.id);
   a.states.forEach((state,i)=>{
@@ -893,7 +951,7 @@ try{
     }
    }
    if(shown.some(v=>!v))base.shown=shown;
-   if(!adaptive&&base.tile&&!base.tile.slice&&visible.some(n=>Math.abs(n.w-base.w)>.5||Math.abs(n.h-base.h)>.5))
+   if(!adaptive&&base.tile&&!base.tile.slice&&!base.tile.border&&visible.some(n=>Math.abs(n.w-base.w)>.5||Math.abs(n.h-base.h)>.5))
     warn('VUI032',base.id,'size','Painted decoration is stretched between profiles ('+visible.map(n=>Math.round(n.w)+'x'+Math.round(n.h)).join(', ')+'). Use data-slice for rounded or bordered boxes');
   }
   const differs=boxes.some(b=>!same(b,boxes[0]));

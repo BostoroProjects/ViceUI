@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vice UI · border-image</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;border:none;font:inherit;color:inherit;white-space:nowrap}
+main{position:relative;width:100vw;height:100vh;background:#08030a;color:#f4e7fa;font:24px sans-serif}
+/* The frame keeps its cut corners and edge marks at every size; the middle stretches. */
+#frame{position:absolute;left:60px;top:60px;right:60px;bottom:60px;
+ border-image:url(BorderImage/frame.svg) 80 80 80 80 fill / 80px 80px 80px 80px}
+#title{position:absolute;left:100px;top:90px;width:400px;height:40px;color:#ff5cb5}
+#small{position:absolute;right:120px;top:120px;width:300px;height:180px;
+ border-image:url(BorderImage/frame.svg) 40 40 40 40 fill / 20px 20px 20px 20px}
+</style></head><body>
+<main id="screen" data-fit="adaptive" data-reference="1920x1080">
+<div id="frame"></div>
+<span id="title">Border image</span>
+<div id="small"></div>
+</main></body></html>

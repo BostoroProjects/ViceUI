@@ -77,7 +77,7 @@ namespace ViceEmporium.ViceUI.Editor
             public ViceTransform.Pose pose;
             public Color bg,ink;
         }
-        [Serializable] class Tile { public int x,y,w,h,pad,slice; public Color backdrop; public string key; }
+        [Serializable] class Tile { public int x,y,w,h,pad,slice; public int[] border; public Color backdrop; public string key; }
 #pragma warning restore CS0649
         static RectTransform Rect(string name, Transform parent, Scene scene)
         {
@@ -215,7 +215,14 @@ namespace ViceEmporium.ViceUI.Editor
                     layer.offsetMax=Vector2.one*a.pad;
                 }
                 RawImage raw;
-                if(a.slice>0)
+                if(a.border!=null && a.border.Length==4 && a.border.Any(v=>v>0))
+                {
+                    // CSS border-image: top, right, bottom, left → left, bottom, right, top.
+                    var sliced=layer.gameObject.AddComponent<ViceSlicedImage>();
+                    sliced.border=new Vector4(a.border[3],a.border[2],a.border[1],a.border[0]);
+                    raw=sliced;
+                }
+                else if(a.slice>0)
                 {
                     var sliced=layer.gameObject.AddComponent<ViceSlicedImage>();
                     sliced.inset=a.slice;
