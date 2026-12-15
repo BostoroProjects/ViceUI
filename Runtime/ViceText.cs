@@ -71,7 +71,7 @@ namespace ViceEmporium.ViceUI
         public int Profile=>profile;
         public string TextTransform=>textTransform;
         public string WhiteSpace=>whiteSpace;
-        public float Shrink { get=>shrink; set { shrink=Mathf.Clamp(value,.01f,1); Apply(); } }
+        public float Shrink { get=>shrink; set { shrink=Mathf.Clamp(value,.01f,1); Apply(); FitShrink(); } }
 
         // Whether the value needs more room than its box has, as CSS sees it: a line wider than
         // the box when lines do not wrap, or more lines than the box height holds. Glyphs that
@@ -242,7 +242,24 @@ namespace ViceEmporium.ViceUI
         {
             ShowRaw();
             FitBox();
+            FitShrink();
             Settle();
+        }
+
+        // data-shrink lets TMP reduce the size only when the value does not fit at the CSS size. A value
+        // that Chrome fits exactly may be a fraction of a pixel wider in TMP: it keeps the CSS size and,
+        // as in Chrome, may touch the edge of its box.
+        void FitShrink()
+        {
+            var face=CurrentFace;
+            var box=CurrentBox;
+            if(!label || shrink>=1 || face==null || box==null) return;
+            label.enableAutoSizing=false;
+            label.fontSize=float.IsNaN(face.size)?box.size:face.size;
+            var r=label.rectTransform.rect;
+            bool wraps=label.textWrappingMode==TextWrappingModes.Normal || label.textWrappingMode==TextWrappingModes.PreserveWhitespace;
+            bool over=!string.IsNullOrEmpty(label.text) && (wraps ? PreferredHeight(r.width)>r.height+1f : PreferredWidth()>r.width+1f);
+            label.enableAutoSizing=over;
         }
 
         // A box that CSS sizes by its text (an absolutely positioned label without a width, a
@@ -317,6 +334,7 @@ namespace ViceEmporium.ViceUI
             Apply();
             if(!label) return;
             FitBox();
+            FitShrink();
             Settle();
             Relayout();
         }
@@ -381,7 +399,8 @@ namespace ViceEmporium.ViceUI
             if(face.italic) style|=FontStyles.Italic;
             label.fontStyle=style;
             label.fontWeight=FontWeight.Regular;
-            label.enableAutoSizing=shrink<1;
+            // data-shrink: FitShrink turns automatic sizing on only for a value that does not fit.
+            label.enableAutoSizing=false;
             label.fontSizeMax=size;
             label.fontSizeMin=size*Mathf.Clamp01(shrink);
             label.fontSize=size;

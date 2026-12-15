@@ -106,7 +106,7 @@ static class ViceUIPhase3Tests
         if (!prefab) return;
 
         Try("relayout: a longer text moves its neighbours as in Chrome (no rebuild; end-aligned row with min-width, centred card with a wrapping name)", () => Relayout());
-        Try("boxes sized by their text follow longer and shorter values (left, right, centre, flex items, auto height)", () => TextFit());
+        Try("boxes sized by their text follow longer and shorter values (left, right, centre, flex items, auto height); data-shrink only when a value does not fit", () => TextFit());
         Try("format 2 JSON still imports with 0.4 text (automatic size, no ViceText)", () =>
         {
             var old = ViceUIPrefabBuilder.Build("Layout", "Input/format2", Generated + "/Format2", Legacy);
@@ -428,7 +428,21 @@ static class ViceUIPhase3Tests
             Expect(button.Overflows, "a button with four lines in a two-line box does not report overflow");
             button.Set(label);
             Expect(!button.Overflows, "overflow stays after the value fits again");
-            return $"original {before}; longer {afterLong}; original again {again}; CSS overflow only for the overfull button";
+            // data-shrink only for a value that does not fit: a box as tall as the CSS line box keeps the CSS
+            // size although TMP's automatic sizing would also shrink to fit its taller glyph extent.
+            var link = Text("link");
+            float css = link.CurrentBox.size;
+            string Size() { link.Label.ForceMeshUpdate(); return $"automatic {link.Label.enableAutoSizing}, size {link.Label.fontSize:0.##}, preferred {link.PreferredWidth():0.##} in {link.Label.rectTransform.rect.width:0.##}"; }
+            string own = Size();
+            Expect(!link.Label.enableAutoSizing && Mathf.Abs(link.Label.fontSize - css) < .01f, "own value shrinks: " + own);
+            string linkValue = link.Source;
+            link.Set("СИНХРОНИЗАЦИЯ");
+            string shrunk = Size();
+            Expect(link.Label.enableAutoSizing && link.Label.fontSize < css - .5f && link.Label.fontSize >= css * .55f - .01f, "long value: " + shrunk);
+            link.Set(linkValue);
+            string restored = Size();
+            Expect(!link.Label.enableAutoSizing && Mathf.Abs(link.Label.fontSize - css) < .01f, "restored: " + restored);
+            return $"original {before}; longer {afterLong}; original again {again}; CSS overflow only for the overfull button; data-shrink: {own} → {shrunk} → {restored}";
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

@@ -21,6 +21,9 @@ main{width:1920px;height:1080px;position:relative;background:#160d1e;color:#f6eb
 #arrow{position:absolute;left:100px;top:500px;font:20px Play,'Chakra Petch';letter-spacing:2px;color:#af93ac}
 /* Auto height grows with the lines. */
 #para{position:absolute;left:100px;top:580px;width:420px;font:20px/28px Play;padding:8px 12px;background:#241428}
+/* data-shrink in a fixed box as tall as the CSS line box (the chip's «СВЯЗЬ»): TMP's glyph extent is taller,
+   yet nothing shrinks until a value does not fit. */
+#link{position:absolute;left:1200px;top:100px;width:54px;font:15px Play;letter-spacing:.5px;white-space:nowrap;color:#b19cb8}
 </style></head><body><main id="fit">
 <div id="tag">VICE UI   /   0.4.13 preview 3</div>
 <div id="right">VICE UI   /   0.4.13 preview 3</div>
@@ -29,4 +32,5 @@ main{width:1920px;height:1080px;position:relative;background:#160d1e;color:#f6eb
 <button id="btn">ЗАКРЕПИТЬ</button>
 <div id="arrow">HTML   /   CSS   →   UNITY   →   UGUI</div>
 <div id="para">Модули собираются на верстаке этажа −1. Детали лежат в сундуках −1 и −2, а схемы — у торговца.</div>
+<span id="link" data-shrink="0.55">СВЯЗЬ</span>
 </main></body></html>
