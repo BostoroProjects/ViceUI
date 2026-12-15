@@ -20,6 +20,9 @@ namespace ViceEmporium.ViceUI
             // Block flow: vertical margins of neighbouring items collapse as in CSS (the larger positive one, the
             // smaller negative one, their sum when the signs differ) instead of adding up.
             public bool collapse;
+            // flex-direction:row-reverse or column-reverse (mode keeps row or column): items are laid out from the
+            // end in document order, justify-content mirrored.
+            public bool reverse;
             // Paddings (with the border) and gaps that follow the window or the parent (ViceCss text): left, right,
             // top, bottom, gapX, gapY; empty for a fixed value. Resolved before each layout pass with the screen's
             // CSS viewport (ViceResponsive) and the percentage base of each value.
@@ -145,6 +148,7 @@ namespace ViceEmporium.ViceUI
                     }
                     rectChildren[k]=item;
                 }
+            if(Rule.reverse) rectChildren.Reverse();
             // Flex lines report their content width, so a parent line can size a nested row with width:auto.
             float preferred=0;
             var r=Rule;
@@ -404,7 +408,7 @@ namespace ViceEmporium.ViceUI
                 available-=a.before+a.after;
             }
             if(!main) return;
-            PlaceLine(0,count,axis,available,start,gap,s.justify);
+            PlaceLine(0,count,axis,available,start,gap,s.reverse?Mirror(s.justify):s.justify);
         }
 
         static void Spread(string mode,int count,float free,ref float start,ref float gap)
@@ -439,6 +443,8 @@ namespace ViceEmporium.ViceUI
         }
 
         static float Collapse(float a,float b)=>a>=0&&b>=0?Mathf.Max(a,b):a<0&&b<0?Mathf.Min(a,b):a+b;
+
+        static string Mirror(string justify)=>justify=="flex-start"||justify=="start"||justify=="normal"?"flex-end":justify=="flex-end"||justify=="end"?"flex-start":justify;
 
         static float Alignment(string value)=>value=="center"?.5f:value=="flex-end"||value=="end"?1:0;
 

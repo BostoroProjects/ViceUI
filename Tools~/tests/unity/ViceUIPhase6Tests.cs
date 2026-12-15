@@ -43,7 +43,7 @@ static class ViceUIPhase6Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
-        try { Block(); Fluid(); }
+        try { Block(); Fluid(); Flow(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         report.ok = report.checks.All(c => c.ok);
         report.finished = DateTime.Now.ToString("s");
@@ -168,6 +168,31 @@ static class ViceUIPhase6Tests
                     responsive.Simulate(window);
                     return Tree(root, json);
                 });
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    // Flow.html: flex-direction:row-reverse (items from the right in document order), column-reverse and CSS order.
+    // A longer first item at runtime pushes the others to the left as in Chrome (FlowLong.json), and back.
+    static void Flow()
+    {
+        GameObject prefab = null;
+        Try("build Flow.html: row-reverse, column-reverse and order", () =>
+        {
+            prefab = ViceUIPrefabBuilder.Build("Flow", "Input", Generated, Legacy);
+            return AssetDatabase.GetAssetPath(prefab);
+        });
+        if (!prefab) return;
+        var scene = EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var responsive = root.GetComponent<ViceResponsive>();
+            if (responsive) responsive.Simulate(new Vector2(1920, 1080));
+            var a1 = root.GetComponentsInChildren<ViceText>(true).Single(t => t.Label.name == "a1-text");
+            Try("Flow.json as built", () => Tree(root, "Input/Flow.json"));
+            Try("a longer first item in the reversed row (FlowLong.json)", () => { a1.Set("Один очень длинный"); return Tree(root, "Input/FlowLong.json"); });
+            Try("back to Flow.json", () => { a1.Set("Один"); return Tree(root, "Input/Flow.json"); });
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }

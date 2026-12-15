@@ -138,7 +138,7 @@ export function autoBehaviour(){
   let why='';
   const grid=s.display.endsWith('grid');
   if(s.display.startsWith('inline'))why='inline-'+(grid?'grid':'flex')+' container';
-  else if(!grid&&!(s.flexDirection==='row'&&['nowrap','wrap'].includes(s.flexWrap)||s.flexDirection==='column'&&s.flexWrap==='nowrap'))why='flex-direction '+s.flexDirection+' with flex-wrap '+s.flexWrap;
+  else if(!grid&&!(s.flexDirection==='row'&&['nowrap','wrap'].includes(s.flexWrap)||['column','row-reverse','column-reverse'].includes(s.flexDirection)&&s.flexWrap==='nowrap'))why='flex-direction '+s.flexDirection+' with flex-wrap '+s.flexWrap;
   else if(!ok(s.justifyContent,['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly']))why='justify-content '+s.justifyContent;
   else if(!ok(s.alignItems,['normal','start','end','flex-start','flex-end','center','stretch']))why='align-items '+s.alignItems;
   else if(el.hasAttribute('data-bleed'))why='data-bleed';
@@ -154,7 +154,6 @@ export function autoBehaviour(){
   if(!why)for(const c of el.children){
    const cs=getComputedStyle(c);
    if(!['static','relative','absolute'].includes(cs.position)){why=c.localName+' is position:'+cs.position;break}
-   if(cs.order!=='0'){why=c.localName+' has order '+cs.order;break}
    if(c.getAnimations().length){why=c.localName+' is animated';break}
    if(grid&&cs.position!=='absolute'&&((cs.gridColumn!=='auto'&&!/^span \d+( \/ auto)?$/.test(cs.gridColumn))||cs.gridRow!=='auto'||[cs.marginLeft,cs.marginRight,cs.marginTop,cs.marginBottom].some(v=>parseFloat(v)))){why=c.localName+' is placed or has margins in the grid';break}
   }

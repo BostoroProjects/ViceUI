@@ -343,15 +343,16 @@ function extract(paint,frozen,chunk,plan){
    if(flow||control||el.hasAttribute('data-static')||el.hasAttribute('data-bleed')||!el.children.length)
     fail('data-layout requires a container without flow, control, static or bleed');
    const grid=s.display==='grid',block=el.hasAttribute('data-vice-block');
-   if(!grid&&!block&&(s.display!=='flex'||!['row','column'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&s.flexWrap==='wrap'))))
-    fail('data-layout supports grid, flex row with optional wrap or nowrap column');
+   const reverse=!grid&&!block&&s.flexDirection.endsWith('-reverse');
+   if(!grid&&!block&&(s.display!=='flex'||!['row','column','row-reverse','column-reverse'].includes(s.flexDirection)||!(s.flexWrap==='nowrap'||(s.flexDirection==='row'&&s.flexWrap==='wrap'))))
+    fail('data-layout supports grid, flex row with optional wrap, nowrap column and nowrap row-reverse or column-reverse');
    if(!block&&!['normal','start','end','flex-start','flex-end','center','space-between','space-around','space-evenly'].includes(flowless(s.justifyContent))||
       !['normal','start','end','flex-start','flex-end','center','stretch'].includes(flowless(s.alignItems)))
     fail('unsupported alignment: justify-content '+s.justifyContent+', align-items '+s.alignItems);
    const inset=side=>px(s['padding'+side])+px(s['border'+side+'Width']);
    layoutRule=block?{wrap:false,content:'normal',mode:'column',align:'stretch',justify:'flex-start',block:true,collapse:true,
     gapX:0,gapY:0,left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')}:
-    {wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
+    {wrap:!grid&&s.flexWrap==='wrap',content:s.alignContent,mode:grid?'grid':s.flexDirection.replace('-reverse',''),reverse:reverse||undefined,align:flowless(s.alignItems),justify:flowless(s.justifyContent),
     gapX:px(s.columnGap),gapY:px(s.rowGap),left:inset('Left'),right:inset('Right'),top:inset('Top'),bottom:inset('Bottom')};
    if(grid){
     const spec=typed('grid-template-columns');
@@ -402,8 +403,8 @@ function extract(paint,frozen,chunk,plan){
    pin={pinned:true,ax,bx,ay,by,x:r.left-parent.left-ax*parent.width,y:r.top-parent.top-ay*parent.height,
     w:r.width-(bx-ax)*parent.width,h:r.height-(by-ay)*parent.height};
   }else if(owner){
-   if(tracks.has(el)||!['static','relative'].includes(s.position)||s.order!=='0')
-    fail('data-layout children require normal flow or absolute positioning, without order or animation');
+   if(tracks.has(el)||!['static','relative'].includes(s.position))
+    fail('data-layout children require normal flow or absolute positioning, without animation');
    const p=getComputedStyle(el.parentElement);
    if(p.display==='grid'){
     const span=s.gridColumn.match(/^span (\d+)(?: \/ auto)?$/);
@@ -464,8 +465,8 @@ function extract(paint,frozen,chunk,plan){
      }
      itemRule={align,x,y,grow:0,shrink:0,block:true,line:line||undefined};
     }else
-    itemRule={align:flowless(s.alignSelf),x:axis('width','Left','Right',r.width,p.flexDirection==='row'),
-     y:axis('height','Top','Bottom',r.height,p.flexDirection==='column'),grow:+s.flexGrow,shrink:+s.flexShrink};
+    itemRule={align:flowless(s.alignSelf),x:axis('width','Left','Right',r.width,p.flexDirection.startsWith('row')),
+     y:axis('height','Top','Bottom',r.height,p.flexDirection.startsWith('column')),grow:+s.flexGrow,shrink:+s.flexShrink,cssOrder:+s.order||undefined};
    }
   }
   // A live container with height:auto takes the height of its content, as in the browser.
@@ -799,14 +800,23 @@ function extract(paint,frozen,chunk,plan){
   const children=flat||control||typography||text?[]:Array.from(el.children).filter(c=>!c.dataset.viceCopy&&!layers.includes(c)).map(c=>walk(c,r,list,clip));
   if(layoutRule?.mode==='grid'&&layoutRule.columns&&children.some(c=>c.itemRule?.span>layoutRule.columns))
    fail('grid-column span exceeds explicit column count');
+  // CSS order changes the layout order (stable: order, then document order); z-index the painting order. Unity's
+  // sibling order paints, itemRule.order restores the layout order.
+  const cssOrder=live&&children.some(c=>c.itemRule?.cssOrder);
+  if(cssOrder){
+   if(flow||repeat)fail('use order inside an individual row instead of reordering a list');
+   layoutRule.ordered=true;
+   children.forEach((c,i)=>{if(c.itemRule)c.itemRule.order=(c.itemRule.cssOrder||0)*100000+i});
+  }
   if(children.some(c=>c.z)){
    if(flow||repeat)fail('use z-index inside an individual row instead of sorting a list');
-   if(live){
+   if(live&&!cssOrder){
     layoutRule.ordered=true;
     children.forEach((c,i)=>{if(c.itemRule)c.itemRule.order=i});
    }
    children.sort((a,b)=>a.z-b.z);
   }
+  for(const c of children)if(c.itemRule)delete c.itemRule.cssOrder;
   const nextTheme=el.hasAttribute('data-next-theme');
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
