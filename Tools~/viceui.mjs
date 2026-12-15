@@ -1033,6 +1033,17 @@ try{
   if(r.profiles.length>16)throw Error('main: @media rules give '+r.profiles.length+' layout profiles within '+range.map(v=>v.join('x')).join('..')+'; the limit is 16. Merge breakpoints or narrow data-range');
   viewports=r.profiles.map(p=>p.viewport);
   points=r.points;
+  // A rule whose result is the same in every window of the range never changes the layout in Unity (a phone
+  // breakpoint on a screen that is never narrower than 960 window pixels at a scale of at least 2/3).
+  if(adaptive){
+   const sigs=viewports.map(v=>signature(trees,...v));
+   meta.media.forEach((m,i)=>{
+    if(!trees[i]||constants(trees[i]).length)return;
+    const values=new Set(sigs.map(sg=>sg[i]));
+    if(values.size===1)warn('VUI063',null,'@media','"'+m.text+'" is '+([...values][0]==='1'?'always':'never')+' true for windows from '+range[0].join('x')+' to '+range[1].join('x')+
+     ' (data-range) at scales from '+(+minScale.toFixed(3))+(maxScale?' to '+maxScale:'')+', so it never changes the layout in Unity. Move the breakpoint into that range, widen data-range or lower data-min-scale');
+   });
+  }
   // Boundary check: Chrome and the exported conditions agree one pixel before, on and after each threshold.
   if(trees.length){
    const page=await browser.open('about:blank',{width:reference[0],height:reference[1]});
