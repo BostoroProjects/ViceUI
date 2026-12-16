@@ -58,7 +58,11 @@ static class ViceUIPhase9Tests
             var button=f["sort"].GetComponent<ViceButton>();
             Check(button.channels.Length==4 && Mathf.Abs(button.channels[0].At(.1f)-.5f)<.001f &&
                 button.channels[3].At(.1f)==0 && button.channels[3].At(.3f)<.5f,"independent linear and delayed ease-in");
-            motion.Pause();motion.Seek(.25f);
+            motion.Pause();motion.Seek(.1f);
+            Check(Mathf.Abs(motion.GetComponent<CanvasGroup>().alpha-.2f)<.001f,"opacity delayed backwards fill");
+            motion.Seek(.5f);
+            Check(Mathf.Abs(motion.GetComponent<CanvasGroup>().alpha-.8f)<.001f,"independent opacity duration");
+            motion.Seek(.25f);
             Check(Mathf.Abs(motion.GetComponent<CanvasGroup>().alpha-.4f)<.001f &&
                 Mathf.Abs(motion.GetComponent<ViceTransform>().Current.b-1)<.001f,"parallel fade and quarter turn");
             motion.Seek(1);
@@ -67,7 +71,19 @@ static class ViceUIPhase9Tests
             Check(motion.GetComponent<CanvasGroup>().alpha==1,"reduced motion");ViceMotion.ReducedMotion=false;
             page.Localize(k=>"Shop","en");
             Check(page["title"].text.text=="Shop","language");
+            var title=page["title"].text;
+            var original=title.font;
+            motion.Seek(.25f);
             theme.Set("ice");
+            Check(title.font!=original && Mathf.Abs(title.fontSize-50)<.1f,"theme font and size");
+            Check(motion.Paused && motion.Duration==2 && motion.Position==.25f &&
+                Mathf.Abs(motion.GetComponent<ViceTransform>().Current.b-.7071f)<.01f,"theme retimes paused animation");
+            float Gap(){
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)list.transform);
+                var first=(RectTransform)list[0].transform;
+                var second=(RectTransform)list[1].transform;
+                return second.localPosition.x+second.rect.xMin-first.localPosition.x-first.rect.xMax;
+            }
             Check(theme.Current=="ice" && f["search"].edge.effectColor.g>.7f,"input theme");
             string[] ids={"a","b","c"};
             void Bind(params string[] values)=>list.Bind(values,v=>v,(row,v)=>{
@@ -75,6 +91,7 @@ static class ViceUIPhase9Tests
                 row.Text("price",v=="b"?"210":"180");
             });
             Bind(ids);
+            Check(Mathf.Abs(Gap()-36)<.1f,"theme grid gap "+Gap());
             var b=list[1];
             b.Text("price","990");
             Check(b["price"].text.text=="990","live price");
@@ -89,9 +106,11 @@ static class ViceUIPhase9Tests
             responsive.Simulate(new Vector2(2560,1080));
             Canvas.ForceUpdateCanvases();
             Check(f["search"].Value=="Module b" && f["buy"].gameObject.activeInHierarchy,"resize retains dialog and search");
+            Check(Mathf.Abs(Gap()-36)<.1f,"theme survives resize");
             Submit("buy");
             Check(!f["buy"].gameObject.activeInHierarchy,"close purchase");
             theme.Set("neon");page.Localize(k=>"Магазин","ru");
+            Check(title.font==original && title.fontSize==62 && Mathf.Abs(Gap()-24)<.1f && motion.Duration==1,"theme restores metrics");
             Check(theme.Current=="neon" && page["title"].text.text=="Магазин","restore theme and language");
             Bind();Check(list.Count==0,"empty");
             Bind("b");Check(list.Count==1 && list[0]==b,"one");

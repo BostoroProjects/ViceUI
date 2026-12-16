@@ -150,31 +150,45 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
  for(const a of screen.getAnimations({subtree:true})){
   if(!(a instanceof CSSAnimation))continue;
   if(a.effect.target.closest('[data-layer]'))throw Error('data-layer requires static artwork');
-  const el=a.effect.target,t=a.effect.getTiming();
+  const el=a.effect.target;
   const fx=el.hasAttribute('data-fx');
   const paintFrames=[];
   if(a.effect.getKeyframes().some(f=>Object.keys(f).some(k=>!['offset','computedOffset','easing','composite','transform','transformOrigin','opacity',...(fx?paintProps:[])].includes(k))))
    throw Error(el.id+': unsupported keyframe property, use data-fx for shadow, colour or position');
   if(tracks.has(el))continue;
   const siblings=screen.getAnimations({subtree:true}).filter(other=>other instanceof CSSAnimation&&other.effect.target===el);
+  const keys=anim=>anim.effect.getKeyframes();
+  const opacityOnly=anim=>keys(anim).some(k=>'opacity' in k)&&keys(anim).every(k=>Object.keys(k).every(p=>['offset','computedOffset','easing','composite','opacity'].includes(p)));
+  const main=siblings.find(anim=>!opacityOnly(anim))||a,t=main.effect.getTiming();
+  const clock=timing=>({seconds:timing.duration/1000,delay:timing.delay/1000,loop:timing.iterations===Infinity,
+   repeats:Number.isFinite(timing.iterations)?timing.iterations:1,reverse:timing.direction.includes('reverse'),
+   alternate:timing.direction.startsWith('alternate'),backwards:['both','backwards'].includes(timing.fill),
+   forwards:['both','forwards'].includes(timing.fill)});
+  let opacityClock;
   for(const other of siblings){
    const timing=other.effect.getTiming();
-   if(JSON.stringify(timing)!==JSON.stringify(t)||other.playState!==a.playState)
-    throw Error(el.id+': simultaneous animations need matching timing, use nested wrappers for independent clocks');
+   if(other.playState!==main.playState)throw Error(el.id+': use the same play state or separate wrappers');
+   if(JSON.stringify(timing)!==JSON.stringify(t)){
+    if(!opacityOnly(other)||siblings.some(x=>x!==other&&keys(x).some(k=>'opacity' in k)))
+     throw Error(el.id+': independent clocks need disjoint opacity and transform channels, use nested wrappers');
+    if(!timing.duration||!(timing.iterations===Infinity||Number.isInteger(timing.iterations)&&timing.iterations>0&&timing.iterations<=100000))
+     throw Error(el.id+': opacity needs positive duration and whole repeats');
+    opacityClock=clock(timing);
+   }
    if(other.effect.getKeyframes().some(f=>Object.keys(f).some(k=>!['offset','computedOffset','easing','composite','transform','transformOrigin','opacity',...(fx?paintProps:[])].includes(k))))
     throw Error(el.id+': unsupported parallel keyframe property');
   }
   if(!t.duration||!(t.iterations===Infinity||Number.isInteger(t.iterations)&&t.iterations>0&&t.iterations<=100000))
    throw Error(el.id+': use one animation with nonzero duration and whole repeats or infinite');
-  const paused=getComputedStyle(el).animationPlayState==='paused';
-  if(el.closest('[data-timeline]')&&(t.iterations===Infinity||paused))
+  const paused=main.playState==='paused';
+  if(el.closest('[data-timeline]')&&(t.iterations===Infinity||opacityClock?.loop||paused))
    throw Error(el.id+': use finite running clips and pause the timeline as a group');
   const frames=[];
   for(const other of siblings)other.pause();
   // Store a single forward cycle; Unity evaluates the delay, direction and fill.
   for(const other of siblings)other.effect.updateTiming({delay:0,iterations:1,direction:'normal',fill:'both'});
   for(let i=0;i<=40;i++){
-   for(const other of siblings)other.currentTime=t.duration*i/40;
+   for(const other of siblings)other.currentTime=other.effect.getTiming().duration*i/40;
    const style=getComputedStyle(el),m=new DOMMatrix(style.transform==='none'?'':style.transform);
    const p=pose(el,style,m);
    const [ox,oy]=style.transformOrigin.split(' ').map(parseFloat);
@@ -188,10 +202,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    }
    paints.set(el,paintFrames);
   }
-  tracks.set(el,{seconds:t.duration/1000,delay:t.delay/1000,loop:t.iterations===Infinity,
-   repeats:Number.isFinite(t.iterations)?t.iterations:1,reverse:t.direction.includes('reverse'),
-   alternate:t.direction.startsWith('alternate'),backwards:['both','backwards'].includes(t.fill),
-   forwards:['both','forwards'].includes(t.fill),paused,frames});
+  tracks.set(el,{...clock(t),opacityClock,paused,frames});
   for(const other of siblings)other.cancel();
  }
  const buttons=[...screen.querySelectorAll('button,a[href],summary')];
@@ -2197,17 +2208,30 @@ try{
  }
 
  // Palettes may change colours and atlas pixels but not layout, behaviour or text.
- function compatible(a,b){
+ function compatible(a,b,managed=false){
   if(a.spec||b.spec){
    const behavior=({skins,labels,accent,caret,thumb,hint,row,rowBg,...rest}={})=>rest;
    if(JSON.stringify(behavior(a.spec))!==JSON.stringify(behavior(b.spec)))throw Error(variant+' changes control behaviour on '+a.id);
   }
   const ignore=new Set(['spec','ink','bg','tile','children','states','hoverFrames','atlasWidth','atlasHeight','tiles','meta']);
+  if(a.track&&b.track&&!a.timeline&&!a.paintFrames.length&&a.track.paused===b.track.paused)ignore.add('track');
+  if(a.layoutRule&&b.layoutRule&&a.layoutRule.mode===b.layoutRule.mode&&a.layoutRule.autoHeight===b.layoutRule.autoHeight){
+   for(const k of ['layoutRule','gapX','gapY'])ignore.add(k);
+  }
+  if(managed&&a.itemRule&&b.itemRule)for(const k of ['x','y','w','h'])ignore.add(k);
+  if(a.text&&!a.typography&&!a.button&&!a.control&&!a.runs?.length&&a.font&&b.font){
+   if(a.family!==b.family||a.bold!==b.bold||a.size!==b.size){
+    const result=resolveFonts(b.font,b.text,(code,severity,key,msg)=>{if(severity==='error')throw Error(b.id+': '+msg)});
+    if(!result.faces?.length||result.missing||result.system.length)throw Error(b.id+': theme requires a local @font-face');
+    b.font.faces=result.faces;
+   }
+   for(const k of ['size','family','font','bold','textLayout'])ignore.add(k);
+  }
   for(const key of Object.keys(a))if(!ignore.has(key)&&JSON.stringify(a[key])!==JSON.stringify(b[key]))
    throw Error(variant+' changes '+key+' on '+a.id);
   if(a.profileHidden||b.profileHidden){
    if(!!a.profileHidden!==!!b.profileHidden||a.children.length!==b.children.length)throw Error(variant+' changes visibility on '+a.id);
-   a.children.forEach((child,i)=>compatible(child,b.children[i]));
+   a.children.forEach((child,i)=>compatible(child,b.children[i],!!a.layoutRule));
    return;
   }
   if(a.children.length!==b.children.length||a.states.length!==b.states.length||
@@ -2219,7 +2243,7 @@ try{
    if(state.alpha!==other.alpha||JSON.stringify(state.pose)!==JSON.stringify(other.pose))
     throw Error(variant+' changes button geometry on '+a.id);
   });
-  a.children.forEach((child,i)=>compatible(child,b.children[i]));
+  a.children.forEach((child,i)=>compatible(child,b.children[i],!!a.layoutRule));
  }
  for(const theme of layout.themes.slice(1)){
   variant=theme;
@@ -2240,7 +2264,7 @@ try{
    // their colours and tiles from the first profile that shows them.
    const filled=(function fill(nodes){
     const base=nodes.find(n=>!n.profileHidden)||nodes[0];
-    return {...base,children:base.children.map((c,i)=>fill(nodes.map(n=>n.children[i])))};
+    return {...base,layouts:base.layoutRule?nodes.map(n=>(n.profileHidden?base:n).layoutRule):undefined,children:base.children.map((c,i)=>fill(nodes.map(n=>n.children[i])))};
    })(themed);
    delete filled.meta;
    fs.writeFileSync(out+'/'+outputName+'.json',JSON.stringify(filled,null,2));

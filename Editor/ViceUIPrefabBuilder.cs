@@ -713,7 +713,7 @@ namespace ViceEmporium.ViceUI.Editor
                 }
                 BindFields(root,data);
                 if(data.interaction) foreach(var list in root.GetComponentsInChildren<ViceList>(true)) list.Keyed=true;
-                if(data.themes?.Length>1) BindThemes(name,root,data,atlas,inputDirectory,outputDirectory);
+                if(data.themes?.Length>1) BindThemes(name,root,data,atlas,inputDirectory,outputDirectory,resolveFont);
                 int profiles=data.viewports?.Length>0?data.viewports.Length:data.widths?.Length??0;
                 if(profiles>1 || adaptive) Responsive(data,root,main,atlas,adaptive);
                 configure?.Invoke(root.gameObject);

@@ -372,6 +372,12 @@ namespace ViceEmporium.ViceUI
             foreach(var text in root.GetComponentsInChildren<ViceText>(true)) text.SetLanguage(lang);
         }
 
+        Face themeFace;
+        public void SetThemeFace(Face value){
+            themeFace=value;
+            Apply();
+            FitShrink();
+        }
         public Face CurrentFace
         {
             get
@@ -385,7 +391,7 @@ namespace ViceEmporium.ViceUI
                     for(int i=1;i<faces.Length;i++)
                         if(string.Equals(faces[i].lang,primary,StringComparison.OrdinalIgnoreCase)) return faces[i];
                 }
-                return faces[0];
+                return themeFace??faces[0];
             }
         }
 
