@@ -156,7 +156,7 @@ export function comparePair(frame,base,outDir,options={}){
    maxBoxOffset:Math.max(0,...result.zones.filter(z=>z.kind===kind&&z.offset).map(z=>spread(z.offset)))};
  }
  // Layout: the visible content of every zone within one physical pixel (anti-aliasing can move an edge by one).
- result.layoutMatches=result.zones.every(z=>!z.missing&&!z.inkMissing&&(!z.inkOffset||spread(z.inkOffset)<=1));
+ result.layoutMatches=frame.regionOnly||!result.zones.length?null:result.zones.every(z=>!z.missing&&!z.inkMissing&&(!z.inkOffset||spread(z.inkOffset)<=1));
  if(!options.noImages){
   fs.mkdirSync(path.join(outDir,'diff'),{recursive:true});
   fs.mkdirSync(path.join(outDir,'crops'),{recursive:true});
@@ -194,7 +194,7 @@ export function markdown(report){
   if(p.errors.length){lines.push('| '+p.id+' | '+(p.size||[]).join('×')+' | — | — | — | — | — | ❌ '+p.errors.join('; ')+' |');continue}
   const f=p.frame;
   lines.push('| '+p.id+' | '+p.size.join('×')+' | '+f.changed+' ('+pct(f.changedShare)+') | '+f.maxChannel+' | '+f.meanChannel.toFixed(3)+' | '+pct(f.aboveShare)+' | '+
-   (p.layoutMatches?'совпала (±1 px)':'видимое смещение до '+Math.max(...Object.values(p.kinds).map(k=>k.maxOffset))+' px')+' | '+(p.exact?'1:1':p.verdict)+' |');
+   (p.layoutMatches===null?'нет замера':p.layoutMatches?'совпала (±1 px)':'видимое смещение до '+Math.max(...Object.values(p.kinds).map(k=>k.maxOffset))+' px')+' | '+(p.exact?'1:1':p.verdict)+' |');
  }
  return lines.join('\n')+'\n';
 }
@@ -202,6 +202,7 @@ export function markdown(report){
 function verdict(p){
  if(p.errors.length)return 'ошибка';
  if(p.exact)return '1:1';
+ if(p.layoutMatches===null)return 'кадры различаются, геометрия не измерялась';
  if(p.layoutMatches)return 'расположение совпало (±1 px), отличается изображение';
  return 'отличаются расположение и изображение';
 }
@@ -307,13 +308,14 @@ export function compareRun(runFile,{before=null,out=null,images=true,repro=null}
  }
  const failed=pairs.filter(p=>p.errors.length);
  const exact=pairs.filter(p=>p.exact);
+ const unmeasured=pairs.filter(p=>!p.exact&&!p.errors.length&&p.layoutMatches===null).length;
  const layout=pairs.filter(p=>!p.exact&&p.layoutMatches);
  const report={run:run.run||path.basename(base),unity:run.unity,package:run.package,plan:run.plan,
   runErrors:run.errors||[],runWarnings:run.warnings||[],threshold:THRESHOLD,
   labels:{original:run.labels?.original||'Оригинал',vice:run.labels?.vice||'ViceUI'},pairsInfo:run.pairs||null,
-  totals:{pairs:pairs.length,exact:exact.length,layoutOnly:layout.length,different:pairs.length-exact.length-layout.length-failed.length,failed:failed.length},pairs};
+  totals:{pairs:pairs.length,exact:exact.length,layoutOnly:layout.length,different:pairs.length-exact.length-layout.length-failed.length-unmeasured,...(unmeasured?{unmeasured}:{}),failed:failed.length},pairs};
  report.header='Пар: '+pairs.length+' · 1:1 (ноль изменённых пикселей): '+exact.length+' · расположение совпало, изображение отличается: '+layout.length+
-  ' · отличаются расположение и изображение: '+report.totals.different+' · ошибок: '+failed.length+
+  ' · отличаются расположение и изображение: '+report.totals.different+(unmeasured?' · без замера геометрии: '+unmeasured:'')+' · ошибок: '+failed.length+
   (report.runErrors.length?' · ошибки прогона: '+report.runErrors.join('; '):'');
  report.header_html=report.header.replace(/</g,'&lt;')+'<br>Unity '+(run.unity||'?')+' · пакет '+(run.package?.version||'?')+' '+(run.package?.git||'')+
   ' · порог 24/255 — только для поиска, «1:1» — ноль изменённых пикселей без порога.'+

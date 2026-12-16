@@ -314,6 +314,14 @@ export function readFont(file){
 
 // The Unity path of a file inside a project (Assets/ or Packages/), found by the folder
 // that has ProjectSettings next to Assets.
+// UPM copies an imported Samples~ directory into the consuming project's Assets/Samples.
+function bundledSampleFont(file){
+ const sample=path.dirname(path.resolve(file));
+ const manifest=path.resolve(sample,'../../package.json');
+ if(path.basename(path.dirname(sample))!=='Samples~'||!fs.existsSync(manifest))return false;
+ try{return JSON.parse(fs.readFileSync(manifest,'utf8')).samples?.some(entry=>
+  path.resolve(path.dirname(manifest),entry.path)===sample)??false}catch{return false}
+}
 export function unityPath(file){
  const parts=path.resolve(file).split(path.sep);
  for(let i=parts.length-2;i>0;i--){
@@ -356,7 +364,7 @@ export function resolveFonts(font,text,issue){
  for(const f of faces)for(const s of f.segments||[]){
   if(s.error==='format')issue('VUI042','error',f.family,(s.file?path.basename(s.file):'font')+' is WOFF/WOFF2 or a collection. Unity imports TTF and OTF: point @font-face at a .ttf or .otf file');
   else if(s.error)issue('VUI040','error',f.family,'@font-face file '+(s.file||'')+': '+s.error);
-  else if(!unityPath(s.file))issue('VUI045','warning',f.family,path.basename(s.file)+' is outside a Unity project. Copy it under Assets; the importer finds it by file name');
+  else if(!unityPath(s.file)&&!bundledSampleFont(s.file))issue('VUI045','warning',f.family,path.basename(s.file)+' is outside a Unity project. Copy it under Assets; the importer finds it by file name');
  }
  const glyphs=new Map(),missing=new Set(),system=new Map(),used=new Set();
  for(const ch of text){

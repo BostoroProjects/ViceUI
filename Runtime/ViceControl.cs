@@ -23,12 +23,15 @@ namespace ViceEmporium.ViceUI
             public string id,kind,group,low,high,link,open;
             public int tab,order,minLength,maxLength,mask;
             public float step,@base;
-            public bool required,readOnly,multiple,close;
+            public bool required,readOnly,multiple,close,validate;
             public string[] optionValues,panels;
             public string tabPanel,context,tooltip;
             public Color accent,hint,row,rowBg;
             public ViceSkinState[] skins;
+            public LabelStyle[] labels;
         }
+        [Serializable] public class LabelStyle { public string id; public Color[] colors; }
+        public TMP_Text[] captions;
         public Spec spec;
         public Spec[] themes;
         public void ApplyTheme(int index){
@@ -132,6 +135,8 @@ namespace ViceEmporium.ViceUI
         void Change(){ Paint(); Changed?.Invoke(this); }
         void Activate(){
             if(!Available) return;
+            if(spec.validate && Form && !Form.Validate()) return;
+            Paint();
             Form?.Activate(this);
             Action?.Invoke(this);
             Confirmed?.Invoke(this);
@@ -150,6 +155,10 @@ namespace ViceEmporium.ViceUI
         public void OnPointerUp(PointerEventData e){down=false;Paint();}
         public void Paint()
         {
+            if(spec==null) return;
+            int state=!Native.IsInteractable()?4:down&&hover?2:Native is ViceButton b && b.Latched?5:focus?3:hover?1:0;
+            if(captions!=null && spec.labels!=null) for(int i=0;i<captions.Length && i<spec.labels.Length;i++)
+                if(captions[i]) captions[i].color=spec.labels[i].colors[state];
             if(!surface || spec?.skins==null || spec.skins.Length<5) return;
             int offset=spec.skins.Length==20?((Error!=null?5:0)+(Native is Toggle t && t.isOn?10:0)):0;
             var skin=spec.skins[offset+(!Native.IsInteractable()?4:down&&hover?2:focus?3:hover?1:0)];
@@ -158,7 +167,10 @@ namespace ViceEmporium.ViceUI
             edge.effectDistance=new Vector2(skin.width,-skin.width);
             edge.enabled=skin.width>0;
             if(Native is TMP_InputField input) input.textComponent.color=skin.ink;
-            if(Native is TMP_Dropdown menu) menu.captionText.color=skin.ink;
+            if(Native is TMP_Dropdown menu){
+                menu.captionText.color=skin.ink;
+                if(menu.MultiSelect) menu.captionText.text=string.Join(", ",menu.options.Where((o,i)=>(menu.value&(1<<i))!=0).Select(o=>o.text));
+            }
         }
     }
 }

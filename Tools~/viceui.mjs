@@ -218,12 +218,14 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   transitions.set(button,channels);
  }
  const delays=new Map(buttons.map(b=>[b,parseFloat(getComputedStyle(b).transitionDelay)]));
+ const linkedRules=screen.hasAttribute('data-interaction')||screen.hasAttribute('data-vice-fit')||screen.hasAttribute('data-auto');
  const curves=new Map(buttons.map(b=>[b,getComputedStyle(b).transitionTimingFunction.split(/,(?![^(]*\))/)[0]]));
  const durations=new Map(buttons.map(b=>[b,Math.max(...getComputedStyle(b).transitionDuration.split(',').map(v=>parseFloat(v)))]));
  // State rules anywhere (also inside @media, @supports, @layer and nested rules) apply to the state copies below.
  // :focus-visible is the keyboard and gamepad focus, the focus state of a game button.
  (function states(list){
   for(const rule of list){
+   if(linkedRules&&rule.selectorText?.includes(':focus-within'))rule.selectorText=rule.selectorText.replaceAll(':focus-within','[data-vice-within]');
    if(rule.selectorText&&/:(valid|invalid|checked)\b/.test(rule.selectorText))
     rule.selectorText=rule.selectorText.replace(/:(valid|invalid|checked)\b/g,(_,key)=>':is(:where(:not([data-vice-probe])):'+key+',[data-vice-'+key+'])');
    if(rule.selectorText&&/:(hover|focus|focus-visible|active|disabled)(?![-\w])/.test(rule.selectorText))
@@ -1470,6 +1472,29 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   const nextTheme=el.hasAttribute('data-next-theme');
   if(nextTheme&&(!themes.length||el.tagName!=='BUTTON'))fail('data-next-theme requires a button and declared themes');
   if(themes.length&&(paintFrames.length||unfiltered))fail('theme variants do not support animated paint or filter toggles');
+  // Keep live label colours separate from baked button artwork. Probe the real
+  // subtree so descendant selectors and inherited colour use the Chrome cascade.
+  function linkedText(){
+   if(!linkedRules || (!control&&!buttons.includes(el)))return;
+   const targets=[...el.querySelectorAll('[id]'),...screen.querySelectorAll('label[for]')].filter(t=>
+    t.textContent.trim() && (el.contains(t)||t.htmlFor===el.id));
+   if(!targets.length)return;
+   const colors=targets.map(()=>[]);
+   const ancestors=[];
+   for(let a=el;a&&a!==screen.parentElement;a=a.parentElement)ancestors.push(a);
+   const pressed=el.getAttribute('aria-pressed');
+   for(const state of ['normal','hover','active','focus','disabled','latched']){
+    el.dataset.viceState=state;
+    if(pressed!=null)el.setAttribute('aria-pressed',String(state==='latched'));
+    if(state==='focus')for(const a of ancestors)a.dataset.viceWithin='';
+    targets.forEach((target,i)=>colors[i].push(color(getComputedStyle(target).color)));
+    if(state==='focus')for(const a of ancestors)delete a.dataset.viceWithin;
+   }
+   delete el.dataset.viceState;
+   if(pressed!=null)el.setAttribute('aria-pressed',pressed);
+   const linked=targets.map((target,i)=>({id:target.id,colors:colors[i]})).filter(t=>t.colors.some(v=>JSON.stringify(v)!==JSON.stringify(t.colors[0])));
+   return linked.length?linked:undefined;
+  }
   const node={id,auto:el.hasAttribute('data-vice-auto')||undefined,scroll:scroller||undefined,sticky,background:background||undefined,picture,textShadow,shape,filter:liveFilter||undefined,over:overTile||undefined,
    invisible:el.hasAttribute('data-vice-invisible')||undefined,
    // Group opacity over overlapping parts: Unity draws the group into a texture and fades that (ViceFlatten).
@@ -1489,13 +1514,14 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    interaction:el===screen&&(el.hasAttribute('data-interaction')||!!screen.querySelector('input,textarea,select,a[href],summary,[data-open]'))||undefined,
    dialogs:el===screen?[...el.querySelectorAll('dialog,[role=dialog]')].map(d=>d.id):undefined,
    binding:el.matches('label[for]')?el.htmlFor:'',
-   spec:control||buttons.includes(el)&&(screen.hasAttribute('data-interaction')||screen.querySelector('input,textarea,select,a[href],summary,[data-open]'))?{
+   spec:control||buttons.includes(el)&&(linkedRules||screen.querySelector('input,textarea,select,a[href],summary,[data-open]'))?{
     id:el.id,kind:control||el.localName,group:el.name||'',required:!!el.required,readOnly:!!el.readOnly,
     minLength:el.minLength,maxLength:el.maxLength,low:el.min||'',high:el.max||'',base:+el.min||(!el.min&&+el.getAttribute('value'))||0,
     step:el.step==='any'?0:+el.step||1,multiple:!!el.multiple,tab:el.tabIndex,order:order.get(el),
+    labels:linkedText(),
     panels:el.matches('summary')?[...el.parentElement.children].filter(c=>c!==el).map(c=>c.id):[],
     tabPanel:el.matches('[role=tab]')?el.getAttribute('aria-controls'):'',
-    context:el.dataset.context||'',tooltip:el.dataset.tooltip||'',
+    validate:el.hasAttribute('data-validate'),context:el.dataset.context||'',tooltip:el.dataset.tooltip||'',
     link:el.getAttribute('href')||'',open:el.dataset.open||'',close:el.hasAttribute('data-close'),
     optionValues:el.options?[...el.options].map(o=>o.value):[],
     mask:el.options?[...el.options].reduce((m,o,i)=>o.selected?m|(1<<i):m,0):0,
@@ -1859,7 +1885,8 @@ try{
   }
   current.theme=theme||variant||null;
   for(const item of issues){
-   const line=sourceLine(item.id);
+   const line=item.raw?(original.split(item.raw).length===2?original.slice(0,original.indexOf(item.raw)).split('\n').length:null):sourceLine(item.id);
+   delete item.raw;
    if(extra.containerState&&item.severity!=='error')continue;
    report.issues.push({...current,...item,line});
    if(!json)console.error(source+(line?':'+line:'')+' '+width+'x'+height+' '+item.code+' '+(item.id||item.tag)+' '+item.property+' '+item.message);
@@ -2168,7 +2195,7 @@ try{
  // Palettes may change colours and atlas pixels but not layout, behaviour or text.
  function compatible(a,b){
   if(a.spec||b.spec){
-   const behavior=({skins,accent,hint,row,rowBg,...rest}={})=>rest;
+   const behavior=({skins,labels,accent,hint,row,rowBg,...rest}={})=>rest;
    if(JSON.stringify(behavior(a.spec))!==JSON.stringify(behavior(b.spec)))throw Error(variant+' changes control behaviour on '+a.id);
   }
   const ignore=new Set(['spec','ink','bg','tile','children','states','hoverFrames','atlasWidth','atlasHeight','tiles','meta']);
@@ -2350,7 +2377,19 @@ try{
   if(fs.existsSync(previous)){
    const collect=(n,set=new Set())=>{if(n.auto)set.add(n.id);for(const c of n.children||[])collect(c,set);return set};
    let old=null;
-   try{old=collect(JSON.parse(fs.readFileSync(previous,'utf8')))}catch{}
+   let prior;
+   try{prior=JSON.parse(fs.readFileSync(previous,'utf8'));old=collect(prior)}catch{}
+   if(old){
+    function keys(node,result=new Set()){
+     for(const k of ['field','loc','repeat','row'])if(node[k])result.add(k+'='+node[k]);
+     if((node.button||node.control)&&!node.auto)result.add('action='+node.id);
+     for(const run of node.runs||[])for(const k of ['field','loc'])if(run[k])result.add(k+'='+run[k]);
+     for(const child of node.children||[])keys(child,result);
+     return result;
+    }
+    const now=keys(layout);
+    for(const key of keys(prior))if(!now.has(key))warn('VUI094',null,'binding','Removed '+key+' since last build. Restore the key or update the consuming C# binding.');
+   }
    if(old){
     const now=collect(layout),gone=[...old].filter(id=>!now.has(id)),added=[...now].filter(id=>!old.has(id));
     if(gone.length){
@@ -2384,5 +2423,12 @@ try{
  process.exitCode=1;
 }finally{
  if(browser)await browser.close();
+ for(const i of report.issues){
+  i.source??=source;
+  for(const k of ['line','component','instance','id','property','value','width','height','theme','state'])i[k]??=null;
+  i.expected??=i.property||'successful export';
+  i.actual??=i.message;
+  i.fix??=i.message;
+ }
  if(json)console.log(JSON.stringify(report));
  fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3})}

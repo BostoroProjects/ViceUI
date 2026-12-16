@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Serialization;
 
 namespace ViceEmporium.ViceUI
 {
@@ -7,9 +8,15 @@ namespace ViceEmporium.ViceUI
     // say, cut to the box and to its rounded corners (border-radius, elliptical too) with a one-pixel soft edge, as
     // Chrome antialiases them. Assigning another sprite (game data) keeps the fit, the position and the corners.
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class ViceImage : MaskableGraphic
+    public sealed class ViceImage : Image
     {
-        [SerializeField] Sprite sprite;
+        // Prefabs created before ViceImage became an Image stored their sprite here.
+        [FormerlySerializedAs("sprite"), SerializeField, HideInInspector] Sprite legacySprite;
+        protected override void Awake(){
+            base.Awake();
+            if(legacySprite && !sprite) sprite=legacySprite;
+            legacySprite=null;
+        }
         [SerializeField] public string fit="fill";
         [SerializeField] public ViceBackgroundPaint.Len posX=new ViceBackgroundPaint.Len{pct=50}, posY=new ViceBackgroundPaint.Len{pct=50};
         [SerializeField] public ViceBackgroundPaint.Len[] radii;
@@ -27,7 +34,7 @@ namespace ViceEmporium.ViceUI
                 float nw=sprite.rect.width, nh=sprite.rect.height;
                 float w=r.width, h=r.height;
                 if(nw>0 && nh>0)
-                    switch(fit)
+                    switch(preserveAspect?"contain":fit)
                     {
                         case "contain": { float k=Mathf.Min(r.width/nw,r.height/nh); w=nw*k; h=nh*k; break; }
                         case "cover": { float k=Mathf.Max(r.width/nw,r.height/nh); w=nw*k; h=nh*k; break; }

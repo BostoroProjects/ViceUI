@@ -10,6 +10,9 @@ namespace ViceEmporium.ViceUI
     {
         [SerializeField] string listId;
         [SerializeField] List<ViceBindings> slots;
+        // Fixed-slot screens bind actions to physical positions. New screens can retain the whole view by key.
+        [SerializeField] bool keyed;
+        public bool Keyed { get=>keyed; set=>keyed=value; }
         public string Id => listId;
         public int Capacity => slots.Count;
         public int Count { get; private set; }
@@ -42,7 +45,7 @@ namespace ViceEmporium.ViceUI
             var previous=new Dictionary<string,ViceBindings>(StringComparer.Ordinal);
             var free=new Queue<ViceBindings>();
             foreach(var slot in slots){
-                if(!string.IsNullOrEmpty(slot.Id) && keys.Contains(slot.Id) && !previous.ContainsKey(slot.Id))
+                if(keyed && !string.IsNullOrEmpty(slot.Id) && keys.Contains(slot.Id) && !previous.ContainsKey(slot.Id))
                     previous.Add(slot.Id,slot);
                 else free.Enqueue(slot);
             }
@@ -57,10 +60,10 @@ namespace ViceEmporium.ViceUI
                         item.name=listId+"-"+slots.Count;
                         slots.Add(item);
                     }
-                    if(item.ActionButton is ViceButton button) button.SetLatched(false);
+                    if(item.Id!=id && item.ActionButton is ViceButton button) button.SetLatched(false);
                 }
                 slots[i]=item;
-                item.transform.SetSiblingIndex(first+i);
+                if(keyed) item.transform.SetSiblingIndex(first+i);
                 item.SetKey(id,click);
                 render(item,source[i]);
                 if(!item.gameObject.activeSelf) item.gameObject.SetActive(true);

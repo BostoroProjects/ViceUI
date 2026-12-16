@@ -41,6 +41,7 @@
     props.id=use.id;
     substitute(block,props);
     if(!root.id)root.id=use.id;
+    root.dataset.viceComponent=key;
     const slots=new Map();
     for(const slot of block.querySelectorAll('slot')){
      const name=slot.name||'';

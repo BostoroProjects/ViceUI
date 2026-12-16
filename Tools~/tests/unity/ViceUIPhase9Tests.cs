@@ -97,6 +97,16 @@ static class ViceUIPhase9Tests
             Bind("b");Check(list.Count==1 && list[0]==b,"one");
             Bind("d","e","b","a","c");Check(list.Count==5 && list[2]==b,"insert and grow");
             Bind();Check(list.Count==0,"empty again");
+            var demo=UnityEngine.Object.Instantiate(prefab);
+            ViceLabActions.Catalog(demo);
+            f=demo.GetComponent<ViceForm>();
+            list=demo.GetComponentInChildren<ViceList>();
+            f["search"].Set("модуль",true);
+            Check(list.Count==1 && list[0].Id=="c","search action");
+            f["search"].Set("",true);Submit("filter");Submit("sort");
+            Check(list.Count==2 && list[0].Id=="c","stock and price actions");
+            Submit("third-buy");Submit("buy");
+            Check(demo.GetComponent<ViceBindings>()["cart"].text.text.Contains("350"),"cart confirmation");
             Finish(null);
         }catch(Exception ex){Finish(ex);}
     }

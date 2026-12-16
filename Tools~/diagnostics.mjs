@@ -361,7 +361,9 @@ export function autoMarkers(){
 export function audit(){
  const issues=[], main=document.querySelector('main');
  function issue(el,code,severity,property,message){
-  issues.push({code,severity,id:el?.id||null,tag:el?.localName||null,property,message});
+  const instance=el?.closest('[data-vice-component]');
+  issues.push({code,severity,id:el?.id||null,tag:el?.localName||null,property,message,
+   component:instance?.dataset.viceComponent||null,instance:instance?.id||null,value:el?.getAttribute(property)??null});
  }
  if(document.documentElement.dataset.viceError||main?.querySelector('vice-use,template[data-repeat]'))return issues;
  if(document.querySelectorAll('main').length!==1){
@@ -373,6 +375,50 @@ export function audit(){
    'Provide exactly one main element: wrap the screen in <main>; the body has '+roots.length+' top-level elements and only what is inside <main> is exported');
   return issues;
  }
+ // Inspect source before CSSOM drops invalid declarations.
+ function declarations(text,el){
+  let quote='',depth=0,start=0;
+  const scopes=[[]];
+  function flush(){
+   const entries=scopes.at(-1);
+   for(const [name,value,raw] of entries){
+    if(name.startsWith('--')||CSS.supports(name,value))continue;
+    if(entries.fontFace){
+     const sheet=new CSSStyleSheet();
+     sheet.replaceSync('@font-face{'+raw+'}');
+     if(sheet.cssRules[0]?.style.getPropertyValue(name))continue;
+    }
+    const fallback=entries.some(([other,v])=>other===name&&CSS.supports(name,v));
+    const message='Chrome discarded '+name+': '+value+(fallback?'. A fallback declaration exists.':'. Correct the CSS property or value.');
+    issues.push({code:fallback?'VUI091':'VUI090',severity:'warning',id:el?.id||null,property:name,value,message,
+      expected:raw,actual:fallback?'fallback':'ignored',fix:'Correct the declaration or isolate the alternative with @supports.',raw});
+   }
+  }
+  for(let i=0;i<=text.length;i++){
+   const ch=text[i]||';';
+   if(ch==='\\'){i++;continue}
+   if(quote){if(ch===quote)quote='';continue}
+   if(ch==='"'||ch==="'"){quote=ch;continue}
+   if(ch==='/'&&text[i+1]==='*'){const end=text.indexOf('*/',i+2);if(end<0)break;i=end+1;continue}
+   if(ch==='('||ch==='[')depth++;
+   if(ch===')'||ch===']')depth--;
+   if(depth)continue;
+   if(ch==='{'){
+    const entries=[];
+    entries.fontFace=/@font-face\s*$/i.test(text.slice(start,i));
+    scopes.push(entries);start=i+1;continue
+   }
+   if(ch!==';'&&ch!=='}')continue;
+   const raw=text.slice(start,i).trim(),m=raw.replace(/\/\*[\s\S]*?\*\//g,'').trim().match(/^([a-z-]+)\s*:\s*(.+)$/is);
+   if(m&&!['src','font-display','unicode-range','syntax','inherits','initial-value'].includes(m[1]))
+    scopes.at(-1).push([m[1],m[2].replace(/\s*!important\s*$/i,'').trim(),raw]);
+   start=i+1;
+   if(ch==='}'&&scopes.length>1){flush();scopes.pop()}
+  }
+  flush();
+ }
+ for(const style of document.querySelectorAll('style')) declarations(style.textContent,null);
+ for(const el of [main,...main.querySelectorAll('[style]')])if(el.hasAttribute('style'))declarations(el.getAttribute('style'),el);
  // Size container queries on a fixed canvas are applied as they are at export (adaptive screens switch them at
  // runtime, see the compiler).
  (function scan(list){
@@ -392,7 +438,7 @@ export function audit(){
    if(rule.cssRules)scan(rule.cssRules);
   }
  })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
- const known='context tooltip interaction close open bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-svg vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='validate vice-component context tooltip interaction close open bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-svg vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
@@ -424,6 +470,8 @@ export function audit(){
   if(el.matches('a[href]:not([href^="#"])'))warn('VUI081','href','External navigation requires an explicit game action. Subscribe to ViceControl.Action.');
   if(el.matches('label[for]')&&!el.control)error('VUI082','for','Unknown label target '+el.htmlFor);
   if(el.matches('button,input,select,textarea')&&css.pointerEvents==='none')warn('VUI023','pointer-events','Use disabled to block control input in Unity');
+  if(el instanceof HTMLUnknownElement)warn('VUI092',el.localName,'Unknown HTML tag. Use a semantic container or expand a declared component.');
+  if(el.matches('[data-static]') && el.querySelector('[data-field],[data-loc],[data-list]'))error('VUI093','data-static','Binding inside baked decoration. Move dynamic children outside data-static.');
   if(el.matches('iframe,video,canvas,[contenteditable="true"]'))warn('VUI024',el.localName,'No native behaviour for this element. Use button, input or select');
   if(el.matches('[data-static],input,select,textarea'))return;
   if([...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())){

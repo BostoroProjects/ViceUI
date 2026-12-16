@@ -705,7 +705,14 @@ namespace ViceEmporium.ViceUI.Editor
                 if(data.interaction) root.gameObject.AddComponent<ViceForm>().dialogs=data.dialogs??Array.Empty<string>();
                 var main=(RectTransform)root.Find(data.id);
                 if (adaptive) { main.pivot=Vector2.one*.5f; Stretch(main); }
+                foreach(var control in root.GetComponentsInChildren<ViceControl>(true)){
+                    if(control.spec.labels==null || control.spec.labels.Length==0) continue;
+                    var labels=root.GetComponentsInChildren<TMP_Text>(true);
+                    control.captions=control.spec.labels.Select(target=>labels.FirstOrDefault(t=>t.name==target.id+"-text")).ToArray();
+                    control.Paint();
+                }
                 BindFields(root,data);
+                if(data.interaction) foreach(var list in root.GetComponentsInChildren<ViceList>(true)) list.Keyed=true;
                 if(data.themes?.Length>1) BindThemes(name,root,data,atlas,inputDirectory,outputDirectory);
                 int profiles=data.viewports?.Length>0?data.viewports.Length:data.widths?.Length??0;
                 if(profiles>1 || adaptive) Responsive(data,root,main,atlas,adaptive);

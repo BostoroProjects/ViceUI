@@ -36,7 +36,7 @@ namespace ViceEmporium.ViceUI.Editor
                     fields.Add(new ViceBindings.Field{
                         key=key,locale=node.loc,upper=node.upper,fallback=node.text,target=slot.gameObject,
                         text=target.Find(node.id+"-text")?.GetComponent<TMP_Text>(),
-                        image=target.GetComponent<Image>(),
+                        image=PictureOf(target) is ViceImage bound ? bound : target.GetComponent<Image>(),
                         picture=PictureOf(target)
                     });
                 }
