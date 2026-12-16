@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using TMPro;
+using ViceEmporium.ViceUI;
+using ViceEmporium.ViceUI.Editor;
+
+static class ViceUIPhase9Tests
+{
+    [Serializable] class Report {
+        public string unity,source,exception;
+        public List<string> passed=new List<string>();
+        public bool ok;
+    }
+    static readonly Report report=new Report();
+    static GameObject prefab;
+    static void Check(bool ok,string label){
+        if(!ok) throw new Exception(label);
+        report.passed.Add(label);
+    }
+    public static void Run(){
+        try {
+            report.unity=Application.unityVersion;
+            report.source=UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(ViceForm).Assembly).resolvedPath;
+            TMP_FontAsset Font(string family,bool bold)=>AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
+                "Assets/ViceEmporium/Fonts/Play/ViceUI "+(family=="Russo"?"Russo":"Play")+".asset");
+            GameObject Build()=>ViceUIPrefabBuilder.Build("CatalogLab","Input/phase9","Assets/ViceUI/Generated",Font);
+            prefab=Build();
+            string guid=AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab));
+            prefab=Build();
+            Check(guid.Length>0 && guid==AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab)),"rebuild preserves GUID");
+            EditorSettings.enterPlayModeOptionsEnabled=true;
+            EditorSettings.enterPlayModeOptions=EnterPlayModeOptions.DisableDomainReload|EnterPlayModeOptions.DisableSceneReload;
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            EditorApplication.playModeStateChanged+=state=>{
+                if(state==PlayModeStateChange.EnteredPlayMode) EditorApplication.delayCall+=Play;
+            };
+            EditorApplication.EnterPlaymode();
+        }catch(Exception ex){Finish(ex);}
+    }
+    static void Play(){
+        try {
+            var es=new GameObject("Events").AddComponent<EventSystem>();
+            var root=UnityEngine.Object.Instantiate(prefab);
+            var f=root.GetComponent<ViceForm>();
+            var data=new BaseEventData(es);
+            void Submit(string id)=>ExecuteEvents.Execute(f[id].gameObject,data,ExecuteEvents.submitHandler);
+            var list=root.GetComponentInChildren<ViceList>();
+            var page=root.GetComponent<ViceBindings>();
+            var theme=root.GetComponent<ViceTheme>();
+            var motion=root.GetComponentInChildren<ViceMotion>();
+            var responsive=root.GetComponent<ViceResponsive>();
+            var button=f["sort"].GetComponent<ViceButton>();
+            Check(button.channels.Length==4 && Mathf.Abs(button.channels[0].At(.1f)-.5f)<.001f &&
+                button.channels[3].At(.1f)==0 && button.channels[3].At(.3f)<.5f,"independent linear and delayed ease-in");
+            motion.Pause();motion.Seek(.25f);
+            Check(Mathf.Abs(motion.GetComponent<CanvasGroup>().alpha-.4f)<.001f &&
+                Mathf.Abs(motion.GetComponent<ViceTransform>().Current.b-1)<.001f,"parallel fade and quarter turn");
+            motion.Seek(1);
+            Check(Mathf.Abs(motion.GetComponent<ViceTransform>().Current.a-1)<.001f,"full turn");
+            ViceMotion.ReducedMotion=true;motion.Seek(.1f);
+            Check(motion.GetComponent<CanvasGroup>().alpha==1,"reduced motion");ViceMotion.ReducedMotion=false;
+            page.Localize(k=>"Shop","en");
+            Check(page["title"].text.text=="Shop","language");
+            theme.Set("ice");
+            Check(theme.Current=="ice" && f["search"].edge.effectColor.g>.7f,"input theme");
+            string[] ids={"a","b","c"};
+            void Bind(params string[] values)=>list.Bind(values,v=>v,(row,v)=>{
+                row.Text("name","Module "+v);
+                row.Text("price",v=="b"?"210":"180");
+            });
+            Bind(ids);
+            var b=list[1];
+            b.Text("price","990");
+            Check(b["price"].text.text=="990","live price");
+            Bind("b","c","a");
+            Check(list[0]==b && list[0].transform.GetSiblingIndex()<list[1].transform.GetSiblingIndex(),"keyed sort");
+            Bind("b","a");
+            Check(list.Count==2 && list[0]==b,"filter");
+            f["search"].Set("Module b",true);
+            Submit("second-buy");
+            Check(f["buy"].gameObject.activeInHierarchy,"purchase dialog");
+            ExecuteEvents.Execute(button.gameObject,new PointerEventData(es),ExecuteEvents.pointerEnterHandler);
+            responsive.Simulate(new Vector2(2560,1080));
+            Canvas.ForceUpdateCanvases();
+            Check(f["search"].Value=="Module b" && f["buy"].gameObject.activeInHierarchy,"resize retains dialog and search");
+            Submit("buy");
+            Check(!f["buy"].gameObject.activeInHierarchy,"close purchase");
+            theme.Set("neon");page.Localize(k=>"Магазин","ru");
+            Check(theme.Current=="neon" && page["title"].text.text=="Магазин","restore theme and language");
+            Bind();Check(list.Count==0,"empty");
+            Bind("b");Check(list.Count==1 && list[0]==b,"one");
+            Bind("d","e","b","a","c");Check(list.Count==5 && list[2]==b,"insert and grow");
+            Bind();Check(list.Count==0,"empty again");
+            Finish(null);
+        }catch(Exception ex){Finish(ex);}
+    }
+    static void Finish(Exception ex){
+        report.exception=ex?.ToString();
+        report.ok=ex==null;
+        Directory.CreateDirectory("Output");
+        File.WriteAllText("Output/phase9-results.json",JsonUtility.ToJson(report,true));
+        if(EditorApplication.isPlaying) EditorApplication.ExitPlaymode();
+        EditorApplication.Exit(report.ok?0:2);
+    }
+}

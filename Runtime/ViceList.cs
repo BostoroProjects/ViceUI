@@ -32,30 +32,50 @@ namespace ViceEmporium.ViceUI
                 if(string.IsNullOrEmpty(id) || !keys.Add(id))
                     throw new ArgumentException($"Invalid or duplicate key in {listId}: {id}");
             }
+            int focusIndex=-1;
             string focus=null;
             var current=EventSystem.current?.currentSelectedGameObject;
-            if(current) foreach(var slot in slots) if(slot.gameObject==current) focus=slot.Id;
+            if(current) for(int i=0;i<slots.Count;i++) if(current.transform.IsChildOf(slots[i].transform)){
+                focus=slots[i].Id;focusIndex=i;break;
+            }
+            // Reserve surviving keys before recycling any views. Bindings, values and selection travel together.
+            var previous=new Dictionary<string,ViceBindings>(StringComparer.Ordinal);
+            var free=new Queue<ViceBindings>();
+            foreach(var slot in slots){
+                if(!string.IsNullOrEmpty(slot.Id) && keys.Contains(slot.Id) && !previous.ContainsKey(slot.Id))
+                    previous.Add(slot.Id,slot);
+                else free.Enqueue(slot);
+            }
+            int first=slots.Count>0?slots[0].transform.GetSiblingIndex():0;
             for(int i=0;i<source.Count;i++)
             {
-                if(i==slots.Count)
-                {
-                    var copy=Instantiate(slots[0],transform,false);
-                    copy.name=listId+"-"+i;
-                    slots.Add(copy);
+                string id=key(source[i]);
+                if(!previous.TryGetValue(id,out var item)){
+                    if(free.Count>0) item=free.Dequeue();
+                    else{
+                        item=Instantiate(slots[0],transform,false);
+                        item.name=listId+"-"+slots.Count;
+                        slots.Add(item);
+                    }
+                    if(item.ActionButton is ViceButton button) button.SetLatched(false);
                 }
-                var item=slots[i];
-                item.SetKey(key(source[i]),click);
+                slots[i]=item;
+                item.transform.SetSiblingIndex(first+i);
+                item.SetKey(id,click);
                 render(item,source[i]);
                 if(!item.gameObject.activeSelf) item.gameObject.SetActive(true);
             }
             for(int i=source.Count;i<slots.Count;i++)
-                if(slots[i].gameObject.activeSelf) slots[i].gameObject.SetActive(false);
+            {
+                slots[i]=free.Dequeue();
+                slots[i].gameObject.SetActive(false);
+            }
             Count=source.Count;
             if(focus!=null && Count>0)
             {
-                var next=slots[0];
+                var next=slots[Math.Min(focusIndex,Count-1)];
                 for(int i=0;i<Count;i++) if(slots[i].Id==focus) next=slots[i];
-                if(next.ActionButton) next.ActionButton.Select();
+                if(next.ActionButton && !current.transform.IsChildOf(next.transform)) next.ActionButton.Select();
             }
         }
     }

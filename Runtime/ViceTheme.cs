@@ -26,6 +26,7 @@ namespace ViceEmporium.ViceUI
             GetComponentsInChildren(true,targets);
             foreach(var target in targets) target.Apply(index);
             targets.Clear();
+            foreach(var c in GetComponentsInChildren<ViceControl>(true)) c.ApplyTheme(index);
             active=index;
         }
     }

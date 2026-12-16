@@ -30,6 +30,19 @@ namespace ViceEmporium.ViceUI
             public ViceSkinState[] skins;
         }
         public Spec spec;
+        public Spec[] themes;
+        public void ApplyTheme(int index){
+            if(themes==null || index>=themes.Length) return;
+            spec=themes[index];
+            if(Native is TMP_InputField input) input.placeholder.color=spec.hint;
+            if(Native is Toggle toggle) toggle.graphic.color=spec.accent;
+            if(Native is Slider slider) slider.fillRect.GetComponent<Image>().color=spec.accent;
+            if(Native is TMP_Dropdown menu){
+                menu.itemText.color=spec.row;
+                menu.template.GetComponent<Image>().color=spec.rowBg.a>0?spec.rowBg:spec.skins[0].bg;
+            }
+            Paint();
+        }
         public Image surface;
         public UnityEngine.UI.Outline edge;
         public Selectable Native => GetComponent<Selectable>();

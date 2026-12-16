@@ -17,6 +17,17 @@ namespace ViceEmporium.ViceUI
         [SerializeField] Rect initialUV;
         [SerializeField] ViceTransform.Pose initialPose;
         bool restored;
+        public static bool ReducedMotion {get;set;}
+        public float Position {get;private set;}
+        public bool Paused {get;private set;}
+        public void Pause()=>Paused=true;
+        public void Resume()=>Paused=false;
+        public void Restart(){
+            StopAllCoroutines();
+            Paused=false;
+            Seek(0);
+            if(isActiveAndEnabled && !managed && Application.isPlaying) StartCoroutine(Play());
+        }
         public float Duration=>track.loop?float.PositiveInfinity:Mathf.Max(0,track.delay+track.seconds*Mathf.Max(1,track.repeats));
         public void Manage()=>managed=true;
 
@@ -39,20 +50,17 @@ namespace ViceEmporium.ViceUI
         void OnEnable()
         {
             if(!Application.isPlaying||managed||track==null)return;
-            if(track.paused) Seek(0);
-            else StartCoroutine(Play());
+            Paused=track.paused;
+            Seek(0);
+            StartCoroutine(Play());
         }
         void OnDisable()=>StopAllCoroutines();
         System.Collections.IEnumerator Play()
         {
-            float elapsed=0;
-            while(elapsed<Duration)
-            {
-                Seek(elapsed);
+            while(Position<Duration){
                 yield return null;
-                elapsed+=Time.unscaledDeltaTime;
+                if(!Paused) Seek(Mathf.Min(Duration,Position+Time.unscaledDeltaTime));
             }
-            Seek(Duration);
         }
 
         void Restore()
@@ -71,6 +79,8 @@ namespace ViceEmporium.ViceUI
 
         public void Seek(float seconds)
         {
+            Position=seconds;
+            if(ReducedMotion){ Sample(track.reverse?0:1); return; }
             int repeats=Mathf.Max(1,track.repeats);
             float local=seconds-track.delay;
             bool ended=!track.loop && seconds>=Duration;

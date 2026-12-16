@@ -63,6 +63,7 @@ namespace ViceEmporium.ViceUI.Editor
             public string[] themes;
             public bool nextTheme;
             public float transitionDelay;
+            public ViceButton.Channel[] transitions;
             public string flow,control,value,placeholder,binding;
             public ViceControl.Spec spec;
             public bool interaction;
@@ -593,6 +594,7 @@ namespace ViceEmporium.ViceUI.Editor
                         1f-(float)(st.tile.y+st.tile.h)/atlas.height,(float)st.tile.w/atlas.width,(float)st.tile.h/atlas.height)
                 }).ToArray();
                 var button=r.GetComponent<ViceButton>();
+                button.channels=n.transitions;
                 button.Configure(looks,n.duration,opacity,r.GetComponentInChildren<TMP_Text>(),n.transitionDelay,n.latched);
                 if(n.toggle) WireAction(button,button.ToggleLatched);
                 if(n.hoverFrames?.Length>1)

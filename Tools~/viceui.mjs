@@ -155,17 +155,26 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   const paintFrames=[];
   if(a.effect.getKeyframes().some(f=>Object.keys(f).some(k=>!['offset','computedOffset','easing','composite','transform','transformOrigin','opacity',...(fx?paintProps:[])].includes(k))))
    throw Error(el.id+': unsupported keyframe property, use data-fx for shadow, colour or position');
-  if(tracks.has(el)||!t.duration||!(t.iterations===Infinity||Number.isInteger(t.iterations)&&t.iterations>0&&t.iterations<=100000))
+  if(tracks.has(el))continue;
+  const siblings=screen.getAnimations({subtree:true}).filter(other=>other instanceof CSSAnimation&&other.effect.target===el);
+  for(const other of siblings){
+   const timing=other.effect.getTiming();
+   if(JSON.stringify(timing)!==JSON.stringify(t)||other.playState!==a.playState)
+    throw Error(el.id+': simultaneous animations need matching timing, use nested wrappers for independent clocks');
+   if(other.effect.getKeyframes().some(f=>Object.keys(f).some(k=>!['offset','computedOffset','easing','composite','transform','transformOrigin','opacity',...(fx?paintProps:[])].includes(k))))
+    throw Error(el.id+': unsupported parallel keyframe property');
+  }
+  if(!t.duration||!(t.iterations===Infinity||Number.isInteger(t.iterations)&&t.iterations>0&&t.iterations<=100000))
    throw Error(el.id+': use one animation with nonzero duration and whole repeats or infinite');
   const paused=getComputedStyle(el).animationPlayState==='paused';
   if(el.closest('[data-timeline]')&&(t.iterations===Infinity||paused))
    throw Error(el.id+': use finite running clips and pause the timeline as a group');
   const frames=[];
-  a.pause();
+  for(const other of siblings)other.pause();
   // Store a single forward cycle; Unity evaluates the delay, direction and fill.
-  a.effect.updateTiming({delay:0,iterations:1,direction:'normal',fill:'both'});
+  for(const other of siblings)other.effect.updateTiming({delay:0,iterations:1,direction:'normal',fill:'both'});
   for(let i=0;i<=40;i++){
-   a.currentTime=t.duration*i/40;
+   for(const other of siblings)other.currentTime=t.duration*i/40;
    const style=getComputedStyle(el),m=new DOMMatrix(style.transform==='none'?'':style.transform);
    const p=pose(el,style,m);
    const [ox,oy]=style.transformOrigin.split(' ').map(parseFloat);
@@ -174,7 +183,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   if(fx){
    const count=samples(el);
    for(let i=0;i<count;i++){
-    a.currentTime=t.duration*i/(count-1);
+    for(const other of siblings)other.currentTime=t.duration*i/(count-1);
     paintFrames.push(paintStyle(getComputedStyle(el)));
    }
    paints.set(el,paintFrames);
@@ -183,10 +192,31 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    repeats:Number.isFinite(t.iterations)?t.iterations:1,reverse:t.direction.includes('reverse'),
    alternate:t.direction.startsWith('alternate'),backwards:['both','backwards'].includes(t.fill),
    forwards:['both','forwards'].includes(t.fill),paused,frames});
-  a.cancel();
+  for(const other of siblings)other.cancel();
  }
  const buttons=[...screen.querySelectorAll('button,a[href],summary')];
  const order=new Map([...screen.querySelectorAll('button,a[href],summary,input,textarea,select')].map((el,i)=>[el,i]));
+ // Chrome computes the easing curve. Keep property-specific times, including CSS list repetition.
+ const transitions=new Map(),curvesByName=new Map();
+ for(const button of buttons){
+  const s=getComputedStyle(button),props=s.transitionProperty.split(/,\s*/);
+  const times=s.transitionDuration.split(',').map(parseFloat),waits=s.transitionDelay.split(',').map(parseFloat);
+  if(!times.some(t=>t>0))continue;
+  const easings=s.transitionTimingFunction.split(/,(?![^(]*\))/).map(e=>e.trim());
+  const channels=['transform','opacity','background-color','color'].map(property=>{
+   const i=props.findLastIndex(p=>p===property||p==='all'||p==='background'&&property==='background-color');
+   if(i<0)return {seconds:0,delay:0};
+   const easing=easings[i%easings.length];
+   if(!curvesByName.has(easing)){
+    const effect=new KeyframeEffect(null,[],{duration:1000,easing,fill:'both'});
+    const anim=new Animation(effect);
+    const samples=Array.from({length:101},(_,j)=>{anim.currentTime=j*10;return effect.getComputedTiming().progress});
+    curvesByName.set(easing,samples);
+   }
+   return {seconds:times[i%times.length],delay:waits[i%waits.length],steps:easing.startsWith('steps('),samples:curvesByName.get(easing)};
+  });
+  transitions.set(button,channels);
+ }
  const delays=new Map(buttons.map(b=>[b,parseFloat(getComputedStyle(b).transitionDelay)]));
  const curves=new Map(buttons.map(b=>[b,getComputedStyle(b).transitionTimingFunction.split(/,(?![^(]*\))/)[0]]));
  const durations=new Map(buttons.map(b=>[b,Math.max(...getComputedStyle(b).transitionDuration.split(',').map(v=>parseFloat(v)))]));
@@ -1453,7 +1483,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    // An overlay scroll bar for the view: scrollbar-width (none, thin, auto) and scrollbar-color (thumb track).
    scrollbar:scroller&&s.scrollbarWidth!=='none'?(()=>{const c=s.scrollbarColor==='auto'?[]:s.scrollbarColor.match(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+/gi)||[];
     const rgba=v=>{const m=(v||'').match(/[\d.]+/g);return m?{r:m[0]/255,g:m[1]/255,b:m[2]/255,a:m[3]===undefined?1:+m[3]}:null};
-    return {width:s.scrollbarWidth==='thin'?6:10,thumb:rgba(c[0])||{r:1,g:1,b:1,a:.35},track:rgba(c[1])||{r:0,g:0,b:0,a:0}}})():undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:buttons.includes(el),image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
+    return {width:s.scrollbarWidth==='thin'?6:10,thumb:rgba(c[0])||{r:1,g:1,b:1,a:.35},track:rgba(c[1])||{r:0,g:0,b:0,a:0}}})():undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitions:transitions.get(el),transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:buttons.includes(el),image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
    gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:el.matches(':disabled,progress,meter'),
    interaction:el===screen&&(el.hasAttribute('data-interaction')||!!screen.querySelector('input,textarea,select,a[href],summary,[data-open]'))||undefined,
@@ -2137,7 +2167,11 @@ try{
 
  // Palettes may change colours and atlas pixels but not layout, behaviour or text.
  function compatible(a,b){
-  const ignore=new Set(['ink','bg','tile','children','states','hoverFrames','atlasWidth','atlasHeight','tiles','meta']);
+  if(a.spec||b.spec){
+   const behavior=({skins,accent,hint,row,rowBg,...rest}={})=>rest;
+   if(JSON.stringify(behavior(a.spec))!==JSON.stringify(behavior(b.spec)))throw Error(variant+' changes control behaviour on '+a.id);
+  }
+  const ignore=new Set(['spec','ink','bg','tile','children','states','hoverFrames','atlasWidth','atlasHeight','tiles','meta']);
   for(const key of Object.keys(a))if(!ignore.has(key)&&JSON.stringify(a[key])!==JSON.stringify(b[key]))
    throw Error(variant+' changes '+key+' on '+a.id);
   if(a.profileHidden||b.profileHidden){

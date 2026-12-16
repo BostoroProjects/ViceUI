@@ -32,6 +32,8 @@ namespace ViceEmporium.ViceUI.Editor
                 var n=nodes[0];
                 var obj=parent.Find(n.id);
                 if(n.affine)obj=obj.Find("@axis/"+n.id);
+                if(!string.IsNullOrEmpty(n.control) && !string.IsNullOrEmpty(n.spec?.id))
+                    obj.GetComponentInChildren<ViceControl>(true).themes=nodes.Select(v=>v.spec).ToArray();
                 if(n.nextTheme) WireAction(obj.GetComponent<Button>(),manager.Next);
                 var surface=n.tile!=null&&obj.Find("Decoration") is Transform deco?deco.GetComponent<Graphic>():obj.GetComponent<Graphic>();
                 if(!string.IsNullOrEmpty(n.image))surface=null;

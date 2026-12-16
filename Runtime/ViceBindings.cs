@@ -90,6 +90,20 @@ namespace ViceEmporium.ViceUI
             if(field.picture) field.picture.Sprite=value;
             else field.image.sprite=value;
         }
+        public void Enable(string key,bool enabled)
+        {
+            var target=this[key].target.GetComponentInChildren<Selectable>(true);
+            target.interactable=enabled;
+            target.GetComponent<ViceControl>()?.Paint();
+        }
+        public void Value(string key,string value,bool notify=false) =>
+            this[key].target.GetComponentInChildren<ViceControl>(true).Set(value,notify);
+        public void Select(string key,bool selected)
+        {
+            var target=this[key].target;
+            if(target.TryGetComponent<ViceButton>(out var button)) button.SetLatched(selected);
+            else Value(key,selected.ToString());
+        }
         public void Show(string key,bool visible)
         {
             var target=this[key].target;
