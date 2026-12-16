@@ -69,6 +69,20 @@ static class ViceUIPhase9Tests
             Check(Mathf.Abs(motion.GetComponent<ViceTransform>().Current.a-1)<.001f,"full turn");
             ViceMotion.ReducedMotion=true;motion.Seek(.1f);
             Check(motion.GetComponent<CanvasGroup>().alpha==1,"reduced motion");ViceMotion.ReducedMotion=false;
+            motion.Seek(.5f);
+            Check(Mathf.Abs(motion.GetComponent<ViceTransform>().Current.a+1)<.001f,"rotation t50");
+            motion.Seek(.75f);
+            Check(Mathf.Abs(motion.GetComponent<ViceTransform>().Current.b+1)<.001f,"rotation t75");
+            var probe=new GameObject("Cycle",typeof(RectTransform),typeof(CanvasGroup));
+            var cycle=probe.AddComponent<ViceMotion>();
+            var opacity=probe.GetComponent<CanvasGroup>();
+            cycle.Configure(new ViceMotion.Track{seconds=2,delay=-.5f,repeats=2,lastCycle=.25f,alternate=true,forwards=true,
+                frames=new[]{new ViceMotion.Frame{alpha=0},new ViceMotion.Frame{alpha=1}}},opacity);
+            cycle.Seek(0);
+            Check(cycle.Duration==2 && opacity.alpha==.25f,"fractional duration and negative delay");
+            cycle.Seek(2);
+            Check(opacity.alpha==.75f,"alternate fractional fill");
+            UnityEngine.Object.Destroy(probe);
             page.Localize(k=>"Shop","en");
             Check(page["title"].text.text=="Shop","language");
             var title=page["title"].text;

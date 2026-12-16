@@ -7,7 +7,7 @@ namespace ViceEmporium.ViceUI
         [System.Serializable] public struct Frame { public float x,y,sx,sy,alpha; public ViceTransform.Pose pose; }
         [SerializeField] ViceTransform affine;
         [System.Serializable] public class Track : Clock { public Frame[] frames; public Clock opacityClock; }
-        [System.Serializable] public class Clock { public float seconds,delay; public bool loop,reverse,alternate,backwards,forwards,paused; public int repeats; }
+        [System.Serializable] public class Clock { public float seconds,delay; public bool loop,reverse,alternate,backwards,forwards,paused; public int repeats; public float lastCycle; }
         [SerializeField] Track track;
         [SerializeField] CanvasGroup group;
         [SerializeField] Vector2 origin;
@@ -29,7 +29,10 @@ namespace ViceEmporium.ViceUI
             Seek(0);
             if(isActiveAndEnabled && !managed && Application.isPlaying) StartCoroutine(Play());
         }
-        static float Length(Clock c)=>c.loop?float.PositiveInfinity:Mathf.Max(0,c.delay+c.seconds*Mathf.Max(1,c.repeats));
+        // Old prefabs and integer counts use a complete final cycle.
+        static float FinalProgress(Clock c)=>c.lastCycle>0?c.lastCycle:1;
+        static float Length(Clock c)=>c.loop?float.PositiveInfinity:
+            Mathf.Max(0,c.delay+c.seconds*(Mathf.Max(1,c.repeats)-1+FinalProgress(c)));
         bool Independent=>track.opacityClock!=null && track.opacityClock.seconds>0;
         public float Duration=>Independent?Mathf.Max(Length(track),Length(track.opacityClock)):Length(track);
         public void ChangeTrack(Track value){
@@ -94,7 +97,7 @@ namespace ViceEmporium.ViceUI
         {
             Position=seconds;
             float t=Progress(track,seconds);
-            if(t<0) Restore(); else Sample(t);
+            if(t<0) Restore(); else Sample(t,!Independent);
             if(!Independent)return;
             float fade=Progress(track.opacityClock,seconds);
             var frames=track.frames;
@@ -111,11 +114,12 @@ namespace ViceEmporium.ViceUI
             if(!ReducedMotion && (local<0&&!c.backwards || ended&&!c.forwards&&c.repeats>0)) return -1;
             float cycle=Mathf.Max(0,local)/c.seconds;
             int index=ended?repeats-1:Mathf.FloorToInt(cycle);
-            float t=ended?1:cycle-index;
+            float t=ended?FinalProgress(c):cycle-index;
             return c.reverse^(c.alternate&&(index&1)!=0)?1-t:t;
         }
 
-        public void Sample(float progress)
+        public void Sample(float progress)=>Sample(progress,true);
+        void Sample(float progress,bool applyAlpha)
         {
             restored=false;
             if(paint && samples!=null && samples.Length>0)
@@ -129,12 +133,12 @@ namespace ViceEmporium.ViceUI
             if(affine)
             {
                 affine.Apply(ViceTransform.Pose.Lerp(a.pose,b.pose,t));
-                group.alpha=Mathf.Lerp(a.alpha,b.alpha,t);
+                if(applyAlpha) group.alpha=Mathf.Lerp(a.alpha,b.alpha,t);
                 return;
             }
             ((RectTransform)transform).anchoredPosition=origin+new Vector2(Mathf.Lerp(a.x,b.x,t),Mathf.Lerp(a.y,b.y,t));
             transform.localScale=new Vector3(Mathf.Lerp(a.sx,b.sx,t),Mathf.Lerp(a.sy,b.sy,t),1);
-            group.alpha=Mathf.Lerp(a.alpha,b.alpha,t);
+            if(applyAlpha) group.alpha=Mathf.Lerp(a.alpha,b.alpha,t);
         }
     }
 }

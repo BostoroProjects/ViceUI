@@ -161,7 +161,8 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   const opacityOnly=anim=>keys(anim).some(k=>'opacity' in k)&&keys(anim).every(k=>Object.keys(k).every(p=>['offset','computedOffset','easing','composite','opacity'].includes(p)));
   const main=siblings.find(anim=>!opacityOnly(anim))||a,t=main.effect.getTiming();
   const clock=timing=>({seconds:timing.duration/1000,delay:timing.delay/1000,loop:timing.iterations===Infinity,
-   repeats:Number.isFinite(timing.iterations)?timing.iterations:1,reverse:timing.direction.includes('reverse'),
+   repeats:Number.isFinite(timing.iterations)?Math.ceil(timing.iterations):1,
+   lastCycle:Number.isFinite(timing.iterations)?timing.iterations%1:0,reverse:timing.direction.includes('reverse'),
    alternate:timing.direction.startsWith('alternate'),backwards:['both','backwards'].includes(timing.fill),
    forwards:['both','forwards'].includes(timing.fill)});
   let opacityClock;
@@ -171,15 +172,15 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    if(JSON.stringify(timing)!==JSON.stringify(t)){
     if(!opacityOnly(other)||siblings.some(x=>x!==other&&keys(x).some(k=>'opacity' in k)))
      throw Error(el.id+': independent clocks need disjoint opacity and transform channels, use nested wrappers');
-    if(!timing.duration||!(timing.iterations===Infinity||Number.isInteger(timing.iterations)&&timing.iterations>0&&timing.iterations<=100000))
-     throw Error(el.id+': opacity needs positive duration and whole repeats');
+    if(!timing.duration||!(timing.iterations===Infinity||timing.iterations>0&&timing.iterations<=100000))
+     throw Error(el.id+': opacity needs positive duration and 0 < iterations <= 100000 or infinite');
     opacityClock=clock(timing);
    }
    if(other.effect.getKeyframes().some(f=>Object.keys(f).some(k=>!['offset','computedOffset','easing','composite','transform','transformOrigin','opacity',...(fx?paintProps:[])].includes(k))))
     throw Error(el.id+': unsupported parallel keyframe property');
   }
-  if(!t.duration||!(t.iterations===Infinity||Number.isInteger(t.iterations)&&t.iterations>0&&t.iterations<=100000))
-   throw Error(el.id+': use one animation with nonzero duration and whole repeats or infinite');
+  if(!t.duration||!(t.iterations===Infinity||t.iterations>0&&t.iterations<=100000))
+   throw Error(el.id+': use one animation with nonzero duration and 0 < iterations <= 100000 or infinite');
   const paused=main.playState==='paused';
   if(el.closest('[data-timeline]')&&(t.iterations===Infinity||opacityClock?.loop||paused))
    throw Error(el.id+': use finite running clips and pause the timeline as a group');

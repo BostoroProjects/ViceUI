@@ -54,6 +54,12 @@ static class ViceUIPhase8Tests
             Check(f["alias"].surface.rectTransform.offsetMin==Vector2.one*2,"inset CSS border");
             Check(!((Slider)f["gain"].Native).fillRect.GetComponent<Image>().enabled,"appearance none range");
             Check(!f["language"].transform.Find("Arrow").gameObject.activeSelf,"appearance none select");
+            var control=f["alias"];
+            int available=control.Available?1:0;
+            long start=GC.GetAllocatedBytesForCurrentThread();
+            for(int i=0;i<10000;i++) if(control.Available)available++;
+            long allocated=GC.GetAllocatedBytesForCurrentThread()-start;
+            Check(available==10001 && allocated==0,"10000 availability checks: "+allocated+" bytes allocated");
             Check(f["pin"].GetComponent<TMP_InputField>().inputType==TMP_InputField.InputType.Password,"password");
             Check(f["notes"].GetComponent<TMP_InputField>().multiLine && f["locked"].GetComponent<TMP_InputField>().readOnly,"textarea and readonly");
             Check(f["tags"].Value=="5" && f["language"].Value=="ru","multi and single select");

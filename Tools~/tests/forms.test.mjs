@@ -20,6 +20,11 @@ try{
   const result=probe(body);
   assert(!result.ok && JSON.stringify(result.issues).includes(msg),JSON.stringify(result.issues));
  }
+ const anim=probe('<div id="spin"></div>', '<style>#spin{width:20px;height:20px;animation:spin 2s linear -.5s 1.25 alternate both}@keyframes spin{from{opacity:0}to{opacity:1}}</style>');
+ assert(anim.ok,JSON.stringify(anim.issues));
+ const track=JSON.parse(fs.readFileSync(path.join(dir,'Probe.json'))).children[0].track;
+ assert.deepEqual([track.repeats,track.lastCycle,track.delay,track.alternate],[2,.25,-.5,true]);
+ assert.equal(track.frames[30].alpha,.75);
  fs.writeFileSync(path.join(dir,'nested.css'),'main {\n  paddding:3px;\n  display:flex;\n  display:impossible;\n}');
  fs.writeFileSync(path.join(dir,'outer.css'),'@import "nested.css";');
  const linked=probe('<input>','<link rel="stylesheet" href="outer.css">');
