@@ -110,6 +110,23 @@ static class ViceUIPhase1Tests
                 return r ? $"{AssetDatabase.GetAssetPath(prefab)}; {r.Mode}, {r.ProfileCount} profiles" : AssetDatabase.GetAssetPath(prefab) + "; one profile";
             });
 
+        if(File.Exists("Input/Match.json")) Try("data-match .5 wide, tall and reference", () =>
+        {
+            var prefab=ViceUIPrefabBuilder.Build("Match","Input",Generated,Font);
+            var scene=EditorSceneManager.NewPreviewScene();
+            try {
+                var go=(GameObject)PrefabUtility.InstantiatePrefab(prefab,scene);
+                var responsive=go.GetComponent<ViceResponsive>();
+                foreach(var size in new[]{new Vector2(3840,1080),new Vector2(960,1080),new Vector2(1920,1080)}){
+                    var m=responsive.Simulate(size);
+                    float want=Mathf.Sqrt(size.x/1920f*size.y/1080f);
+                    if(Mathf.Abs(m.scale-want)>.0001f || (m.viewport-size/want).magnitude>.01f)
+                        throw new Exception(size+" scale "+m.scale);
+                }
+                return "3840x1080, 960x1080, 1920x1080";
+            } finally { EditorSceneManager.ClosePreviewScene(scene); }
+        });
+
         Try("build Layout (format 1, 0.4 JSON)", () => AssetDatabase.GetAssetPath(ViceUIPrefabBuilder.Build("Layout", "Input/format1", Generated + "/Format1", Font)));
         Try("build ViewportProbe (format 1, 0.4 compiler)", () => AssetDatabase.GetAssetPath(ViceUIPrefabBuilder.Build("ViewportProbe", "Input/format1", Generated + "/Format1", Font)));
 

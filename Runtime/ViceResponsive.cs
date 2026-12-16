@@ -79,6 +79,8 @@ namespace ViceEmporium.ViceUI
         [SerializeField] Vector2 reference=new Vector2(1920,1080);
         [SerializeField] float minScale,maxScale;
         [SerializeField] bool safeArea;
+        [SerializeField] bool useMatch;
+        [SerializeField] float match;
         [SerializeField] Vector2[] viewports;
         [SerializeField] string[] signatures;
         [SerializeField] ViceMediaRule[] media;
@@ -107,7 +109,7 @@ namespace ViceEmporium.ViceUI
         }
 
         public void Configure(Fit mode,RectTransform main,Vector2 referenceSize,float min,float max,bool useSafeArea,
-            int[] legacyWidths,Vector2[] profileViewports,string[] profileSignatures,ViceMediaRule[] rules,Binding[] targets)
+            int[] legacyWidths,Vector2[] profileViewports,string[] profileSignatures,ViceMediaRule[] rules,Binding[] targets,float matchWeight=-1)
         {
             fit=mode;
             root=main;
@@ -115,6 +117,8 @@ namespace ViceEmporium.ViceUI
             minScale=min;
             maxScale=max;
             safeArea=useSafeArea;
+            useMatch=matchWeight>=0;
+            match=Mathf.Clamp01(matchWeight);
             widths=legacyWidths;
             viewports=profileViewports;
             signatures=profileSignatures;
@@ -202,7 +206,7 @@ namespace ViceEmporium.ViceUI
             bool hasMedia=signatures!=null && signatures.Length>0 && viewports!=null && viewports.Length==signatures.Length;
             if(fit==Fit.Adaptive)
             {
-                double s=ViceMedia.FitScale(area.width,area.height,reference.x,reference.y,minScale,maxScale);
+                double s=ViceMedia.FitScale(area.width,area.height,reference.x,reference.y,minScale,maxScale,useMatch?match:-1);
                 m.scale=(float)s;
                 m.viewport=new Vector2((float)(area.width/s),(float)(area.height/s));
                 if(canvas.isRootCanvas)

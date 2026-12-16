@@ -4,6 +4,15 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 
 | status | feature | example | build | runtime | limit | test | evidence |
 |---|---|---|---|---|---|---|---|
+| ✅ | data-match | &lt;main data-fit="adaptive" data-match="0.5"> | Chrome → JSON → uGUI | three viewport sizes |  | data-match .5 wide, tall and reference | phase1-results.json |
+| ✅ | :disabled | button:disabled{opacity:.5} | Chrome → JSON → uGUI | fixed interactive screen |  | disabled CSS opacity on fixed page | phase8-results.json |
+| ✅ | border-width | border:2px solid | Chrome → JSON → uGUI | input box |  | inset CSS border | phase8-results.json |
+| ✅ | appearance | appearance:none | Chrome → JSON → uGUI | hide slider fill |  | appearance none range | phase8-results.json |
+| ✅ | appearance | appearance:none | Chrome → JSON → uGUI | hide dropdown arrow |  | appearance none select | phase8-results.json |
+| ✅ | animation-iteration-count | 1.25 alternate both | Chrome → JSON → uGUI | synthetic track, final opacity |  | alternate fractional fill | phase9-results.json |
+| ✅ | animation-delay | animation-delay:-.5s | Chrome → JSON → uGUI | synthetic track, initial opacity |  | fractional duration and negative delay | phase9-results.json |
+| ✅ | rotate | rotate(360deg) | Chrome → JSON → uGUI | half turn |  | rotation t50 | phase9-results.json |
+| ✅ | rotate | rotate(360deg) | Chrome → JSON → uGUI | three-quarter turn |  | rotation t75 | phase9-results.json |
 | ✅ | @media | @media(max-width:1600px) | Chrome → JSON → uGUI | resize and return |  | window width: @media (max-width:1600px) applies at 1000×1080 (card moves, gap 40px) and switches back at 1920×1080 | phase5-results.json |
 | ✅ | main | &lt;main>&lt;header>…&lt;/header>&lt;/main> | Chrome → JSON → uGUI | initial layout |  | build Plain.html: no ids in the markup, generated names in Unity | phase5-results.json |
 | ✅ | strong | &lt;strong data-field="price">120&lt;/strong> | Chrome → JSON → uGUI | change formatted price |  | price from C#: bindings.Text("price", "1 500") changes the bold part of «Цена 120 монет» | phase5-results.json |
@@ -144,7 +153,6 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | CSS gap | gap:28px | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS margin-bottom | margin-bottom:24px | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS align-items | align-items:center | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
-| ⬜ | CSS appearance | appearance:none | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS accent-color | accent-color:#ff3897 | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS text-align | text-align:center | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS border-color | border-color:#fa468f | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
@@ -225,7 +233,6 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | CSS cursor | cursor:pointer | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS flex | flex:1 | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS content | content:"" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS border-width | border-width:0 2px 2px 0 | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS animation-timing-function | animation-timing-function:cubic-bezier(.33,.67,.67,1) | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS transform-origin | transform-origin:0 100% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS flex-wrap | flex-wrap:wrap | source scan | — | No dedicated assertion | Chip.html | Chip.html |

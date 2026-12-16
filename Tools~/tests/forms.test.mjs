@@ -6,8 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vice-form-'));
 const file=path.join(dir,'Probe.html');
-function probe(body,head=''){
- fs.writeFileSync(file,'<!doctype html><html><head>'+head+'<style>*{margin:0}main{width:1920px;height:1080px}input,textarea{appearance:none;width:100px;height:40px}</style></head><body><main>'+body+'</main></body></html>');
+function probe(body,head='',attributes=''){
+ fs.writeFileSync(file,'<!doctype html><html><head>'+head+'<style>*{margin:0}main{width:1920px;height:1080px}input,textarea{appearance:none;width:100px;height:40px}</style></head><body><main '+attributes+'>'+body+'</main></body></html>');
  const r=spawnSync(process.execPath,[fileURLToPath(new URL('../viceui.mjs',import.meta.url)),file,dir,'build','--json'],{encoding:'utf8',windowsHide:true});
  return JSON.parse(r.stdout);
 }
@@ -20,6 +20,8 @@ try{
   const result=probe(body);
   assert(!result.ok && JSON.stringify(result.issues).includes(msg),JSON.stringify(result.issues));
  }
+ const badMatch=probe('<input>','','data-match="2"');
+ assert(!badMatch.ok && JSON.stringify(badMatch.issues).includes('data-match'),JSON.stringify(badMatch.issues));
  const anim=probe('<div id="spin"></div>', '<style>#spin{width:20px;height:20px;animation:spin 2s linear -.5s 1.25 alternate both}@keyframes spin{from{opacity:0}to{opacity:1}}</style>');
  assert(anim.ok,JSON.stringify(anim.issues));
  const track=JSON.parse(fs.readFileSync(path.join(dir,'Probe.json'))).children[0].track;

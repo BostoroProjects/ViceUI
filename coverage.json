@@ -1,5 +1,104 @@
 [
   {
+    "feature": "data-match",
+    "example": "<main data-fit=\"adaptive\" data-match=\"0.5\">",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "three viewport sizes",
+    "limit": "",
+    "status": "✅",
+    "phase": 1,
+    "test": "data-match .5 wide, tall and reference",
+    "evidence": "phase1-results.json"
+  },
+  {
+    "feature": ":disabled",
+    "example": "button:disabled{opacity:.5}",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "fixed interactive screen",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "disabled CSS opacity on fixed page",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "border-width",
+    "example": "border:2px solid",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "input box",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "inset CSS border",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "appearance",
+    "example": "appearance:none",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "hide slider fill",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "appearance none range",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "appearance",
+    "example": "appearance:none",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "hide dropdown arrow",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "appearance none select",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "animation-iteration-count",
+    "example": "1.25 alternate both",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "synthetic track, final opacity",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "alternate fractional fill",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "animation-delay",
+    "example": "animation-delay:-.5s",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "synthetic track, initial opacity",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "fractional duration and negative delay",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "rotate",
+    "example": "rotate(360deg)",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "half turn",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "rotation t50",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "rotate",
+    "example": "rotate(360deg)",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "three-quarter turn",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "rotation t75",
+    "evidence": "phase9-results.json"
+  },
+  {
     "feature": "@media",
     "example": "@media(max-width:1600px)",
     "build": "Chrome → JSON → uGUI",
@@ -1486,16 +1585,6 @@
     "status": "⬜"
   },
   {
-    "feature": "CSS appearance",
-    "example": "appearance:none",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "CatalogLab.html",
-    "evidence": "CatalogLab.html",
-    "status": "⬜"
-  },
-  {
     "feature": "CSS accent-color",
     "example": "accent-color:#ff3897",
     "build": "source scan",
@@ -2288,16 +2377,6 @@
   {
     "feature": "CSS content",
     "example": "content:\"\"",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Chip.html",
-    "evidence": "Chip.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "CSS border-width",
-    "example": "border-width:0 2px 2px 0",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",

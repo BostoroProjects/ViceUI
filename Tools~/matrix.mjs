@@ -108,7 +108,7 @@ try{
   }
   const adaptive=report.fit==='adaptive',reference=report.reference;
   const texts=report.media.map(m=>m.text),trees=texts.map(parseMedia);
-  Object.assign(screen,{fit:report.fit,legacy:report.legacy,reference,minScale:report.minScale,maxScale:report.maxScale,
+  Object.assign(screen,{fit:report.fit,legacy:report.legacy,reference,match:report.match,minScale:report.minScale,maxScale:report.maxScale,
    profiles:report.viewports,signatures:report.signatures,rules:texts});
   const file=path.join(tmp,name+'.html');
   fs.writeFileSync(file,pageHtml(source));
@@ -128,7 +128,7 @@ try{
    screen.sizes.push(entry);
    let viewport,scale;
    if(adaptive){
-    ({scale,viewport}=viewportFor([W,H],reference,report.minScale,report.maxScale));
+    ({scale,viewport}=viewportFor([W,H],reference,report.minScale,report.maxScale,report.match));
    }else{
     scale=Math.min(W/reference[0],H/reference[1]);
     viewport=[W,H];
@@ -173,7 +173,7 @@ try{
   }
   if(adaptive){
    // One live page: 1920x1080, narrow, ultrawide and back. The final state must equal the first.
-   const steps=[[1920,1080],[1024,768],[3840,1080],[1920,1080]].map(([W,H])=>({W,H,...viewportFor([W,H],reference,report.minScale,report.maxScale)}));
+   const steps=[[1920,1080],[1024,768],[3840,1080],[1920,1080]].map(([W,H])=>({W,H,...viewportFor([W,H],reference,report.minScale,report.maxScale,report.match)}));
    const page=await browser.open(url,{width:Math.round(steps[0].viewport[0]),height:Math.round(steps[0].viewport[1]),scale:steps[0].scale});
    try{
     const states=[];

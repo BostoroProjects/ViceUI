@@ -1624,7 +1624,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
  layout.widths=adaptive?[]:[1920,...(screen.dataset.widths||'').split(/\s+/).filter(Boolean).map(Number)];
  if(layout.widths.some(w=>!Number.isInteger(w)||w<640||w>4096)||layout.widths.length>6)throw Error('Invalid data-widths');
  layout.themes=themes;
- layout.meta={fit,legacy:!!screen.dataset.widths,reference:screen.dataset.reference||'',minScale:screen.dataset.minScale||'',
+ layout.meta={fit,match:screen.getAttribute('data-match'),legacy:!!screen.dataset.widths,reference:screen.dataset.reference||'',minScale:screen.dataset.minScale||'',
   maxScale:screen.dataset.maxScale||'',range:screen.dataset.range||'',safeArea:screen.hasAttribute('data-safe-area'),media,viewport};
  const packed=adaptive?{w:0,h:0}:pack()||{w:0,h:0,overflow:true};
  layout.atlasWidth=packed.w;layout.atlasHeight=packed.h;layout.tiles=tiles.size;
@@ -2014,6 +2014,8 @@ try{
   throw Error('main: data-reference, data-min-scale, data-max-scale, data-range and data-safe-area need data-fit="adaptive"');
  const reference=adaptive&&meta.reference?size(meta.reference,'data-reference'):[1920,1080];
  if(reference[0]!==1920||reference[1]!==1080){report.profiles.pop();layout=await read(reference)}
+ if(meta.match!=null&&(!adaptive||!meta.match.trim()))throw Error('main: data-match needs data-fit="adaptive" and a value from 0 to 1');
+ const match=meta.match==null?null:number(meta.match,null,0,1,'data-match');
  const minScale=adaptive?number(meta.minScale,2/3,0,8,'data-min-scale'):0;   // 0 = no lower limit
  const maxScale=adaptive?number(meta.maxScale,0,0,16,'data-max-scale'):0;
  if(maxScale&&maxScale<minScale)throw Error('main: data-max-scale is smaller than data-min-scale');
@@ -2391,7 +2393,7 @@ try{
  if(fontErrors.length)throw Error(fontErrors.length+' font error'+(fontErrors.length>1?'s':'')+': '+fontErrors.map(i=>i.code+' '+(i.id||'')).join(', '));
  const media=meta.media.map((m,i)=>({text:m.text,nodes:flatten(trees[i])}));
  Object.assign(layout,{format:FORMAT,version:VERSION,fit:meta.fit,legacy,
-  reference:{w:reference[0],h:reference[1]},minScale,maxScale,safeArea:meta.safeArea,
+  reference:{w:reference[0],h:reference[1]},minScale,maxScale,useMatch:match!=null,match:match??0,safeArea:meta.safeArea,
   viewports:viewports.map(([w,h])=>({w,h})),media,signatures:viewports.map(v=>signature(trees,...v))});
  delete layout.meta;
  if(mode==='build'){
@@ -2444,7 +2446,7 @@ try{
     (f.v.share*100).toFixed(2)+'% of pixels, up to '+f.v.worst+'/255): corners, patterns and angled or radial gradients distort');
   fs.writeFileSync(out+'/'+name+'.json',JSON.stringify(layout,null,2));
  }
- Object.assign(report,{ok:true,version:VERSION,format:FORMAT,fit:meta.fit,legacy,buttons,reference,minScale,maxScale,range,
+ Object.assign(report,{ok:true,version:VERSION,format:FORMAT,fit:meta.fit,legacy,buttons,reference,minScale,maxScale,match,range,
   safeArea:meta.safeArea,viewports:viewports,signatures:layout.signatures,media:layout.media,widths:layout.widths});
  if(!json)console.log(name,layout.w,layout.h,'buttons:',buttons,'atlas tiles:',layout.tiles,'profiles:',viewports.map(v=>v.join('x')).join(' '));
 }catch(e){

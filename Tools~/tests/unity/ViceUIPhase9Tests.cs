@@ -104,6 +104,9 @@ static class ViceUIPhase9Tests
                 row.Text("name","Module "+v);
                 row.Text("price",v=="b"?"210":"180");
             });
+            int keyCalls=0;
+            list.Bind(ids,v=>{keyCalls++;return v;},(row,v)=>{});
+            Check(keyCalls==ids.Length,"key evaluated once per row");
             Bind(ids);
             Check(Mathf.Abs(Gap()-36)<.1f,"theme grid gap "+Gap());
             var b=list[1];

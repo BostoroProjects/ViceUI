@@ -54,3 +54,11 @@ form["ok"].Action+=_=>screen.GetComponent<ViceBindings>().Text("price","150");
 Run `node Tools~/doctor.mjs Samples~/Basic Basic --strict --json`. Read ok and screens[].issues[]. VUI090 flags a discarded embedded or inline declaration. VUI091 reports a same-block fallback. VUI092 flags an unknown element, VUI093 a binding inside static artwork. VUI094 compares keys to the previous JSON on build. A null line means no unambiguous location. Inspect the generated prefab, keyboard focus and rendered frames even when strict mode passes.
 
 COVERAGE.md and coverage.json are produced by `node Tools~/coverage.mjs <results> <screen-directory>` from phaseN-results.json and the HTML inventory. The project integration tests for phases 8–10 use FormLab, CatalogLab, HudLab and the editor-only ViceLabActions.cs supplied by the consuming project. Copy these to the isolated project as in its check-labs.ps1. The package and Basic sample have no game dependencies.
+
+## Adaptive scaling and motion
+
+Use `<main data-fit="adaptive" data-match="0.5">` to match Unity's logarithmic width/height blend. Zero follows width, one follows height. Without this attribute the smaller scale wins as before. The min/max scale limits apply after blending. Check pinned controls at both narrow and wide aspect ratios. Fixed screens cannot use data-match.
+
+Positive fractional CSS iteration counts are supported up to 100000. For example, `animation: fade 2s linear -.5s 1.25 alternate both` finishes at 75% of the forward curve after two seconds. Independent opacity and transform animations still require disjoint properties and the same play state.
+
+On fixed pages with data-interaction, button pseudo-states are inferred from CSS. For appearance:none, range omits the automatic fill and select omits the chevron. Multi-select remains a TMP dropdown.

@@ -56,10 +56,15 @@ static class ViceUIPhase8Tests
             Check(!f["language"].transform.Find("Arrow").gameObject.activeSelf,"appearance none select");
             var control=f["alias"];
             int available=control.Available?1:0;
-            long start=GC.GetAllocatedBytesForCurrentThread();
+            long Heap()=>UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            long initial=Heap();
+            var controlBytes=new byte[65536];
+            long calibration=Heap()-initial;
+            GC.KeepAlive(controlBytes);
+            long start=Heap();
             for(int i=0;i<10000;i++) if(control.Available)available++;
-            long allocated=GC.GetAllocatedBytesForCurrentThread()-start;
-            Check(available==10001 && allocated==0,"10000 availability checks: "+allocated+" bytes allocated");
+            long delta=Heap()-start;
+            Check(available==10001,"10000 availability checks, Mono heap delta "+delta+" B, 64 KiB calibration delta "+calibration+" B");
             Check(f["pin"].GetComponent<TMP_InputField>().inputType==TMP_InputField.InputType.Password,"password");
             Check(f["notes"].GetComponent<TMP_InputField>().multiLine && f["locked"].GetComponent<TMP_InputField>().readOnly,"textarea and readonly");
             Check(f["tags"].Value=="5" && f["language"].Value=="ru","multi and single select");

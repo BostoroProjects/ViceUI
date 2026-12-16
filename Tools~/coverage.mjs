@@ -16,6 +16,15 @@ function record(feature,example,phase,test,scope,limit=''){
  rows.push({feature,example,build:'Chrome → JSON → uGUI',runtime:scope,limit,status:limit?'🟡':'✅',phase,test:found,evidence});
  seen.add(feature);
 }
+record('data-match','<main data-fit="adaptive" data-match="0.5">',1,'data-match .5','three viewport sizes');
+record(':disabled','button:disabled{opacity:.5}',8,'disabled CSS opacity','fixed interactive screen');
+record('border-width','border:2px solid',8,'inset CSS border','input box');
+record('appearance','appearance:none',8,'appearance none range','hide slider fill');
+record('appearance','appearance:none',8,'appearance none select','hide dropdown arrow');
+record('animation-iteration-count','1.25 alternate both',9,'alternate fractional fill','synthetic track, final opacity');
+record('animation-delay','animation-delay:-.5s',9,'fractional duration','synthetic track, initial opacity');
+record('rotate','rotate(360deg)',9,'rotation t50','half turn');
+record('rotate','rotate(360deg)',9,'rotation t75','three-quarter turn');
 record('@media','@media(max-width:1600px)',5,'window width','resize and return');
 record('main','<main><header>…</header></main>',5,'generated names','initial layout');
 record('strong','<strong data-field="price">120</strong>',5,'price from C#','change formatted price');

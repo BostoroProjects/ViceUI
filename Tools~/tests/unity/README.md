@@ -33,3 +33,5 @@ Node checks of the comparison tools (no Unity): `node "Tools~/tests/compare.test
 `ViceUIPhase6Tests.cs` also builds `Plain.json`, whose main has `padding:clamp(12px, 3vw, 64px)` carried as an expression, and checks the header at windows whose CSS viewport is 1920, 2000 and 2560 px wide and back: 57.6, 60, 64 (the upper limit), 57.6 px.
 It then compares every box of the whole page with Chrome at 1920×1080, 2000×1080 and 2560×1080 windows (`Plain-2000x1080.json`, `Plain-2560x1080.json` from `Tools~/tests/reference.mjs`): the live header, the grid whose rows follow the cards, the cards in block flow with the button alone on its line, the fluid padding.
 `Flow.json` (row-reverse, column-reverse, CSS order) is compared as built, with a longer first item of the reversed row (`FlowLong.json`) and back.
+
+For the data-match check, run `node Tools~/viceui.mjs Tools~/tests/fixtures/Match.html <isolated-project>/Input build` before phase 1. The coverage generator requires this result. The phase 8 Mono heap delta is diagnostic only. It includes other runtime activity and is not an allocation count.
