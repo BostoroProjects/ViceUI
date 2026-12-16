@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using Box = ViceUIChromeBox;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -331,7 +332,7 @@ static class ViceUIPhase3Tests
             string Compare(string json)
             {
                 foreach (var id in new[] { "row", "column", "end", "card" }) LayoutRebuilder.ForceRebuildLayoutImmediate(Find(id));
-                var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+                var data = Box.Load(json);
                 var boxes = new Dictionary<string, Box>();
                 void Index(Box b) { boxes[b.id] = b; foreach (var c in b.children ?? Array.Empty<Box>()) Index(c); }
                 Index(data);
@@ -397,7 +398,7 @@ static class ViceUIPhase3Tests
             string Compare(string json)
             {
                 Canvas.ForceUpdateCanvases();
-                var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+                var data = Box.Load(json);
                 var boxes = new Dictionary<string, Box>();
                 void Index(Box b) { boxes[b.id] = b; foreach (var c in b.children ?? Array.Empty<Box>()) Index(c); }
                 Index(data);
@@ -482,10 +483,6 @@ static class ViceUIPhase3Tests
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
 
-#pragma warning disable CS0649
-    [Serializable] class Box { public string id; public float x, y, w, h; public Box[] children; }
-#pragma warning restore CS0649
-
     static Camera Camera(UnityEngine.SceneManagement.Scene scene, GameObject root)
     {
         var cam = new GameObject("Camera").AddComponent<Camera>();
@@ -528,9 +525,9 @@ static class ViceUIPhase3Tests
     static List<TextRow> Rows(GameObject root)
     {
         var rows = new List<TextRow>();
-        var json = JsonUtility.FromJson<Node>(File.ReadAllText("Input/Fonts.json"));
-        var expected = new Dictionary<string, Node>();
-        void Index(Node n) { expected[n.id] = n; foreach (var c in n.children ?? Array.Empty<Node>()) Index(c); }
+        var json = Box.Load("Input/Fonts.json");
+        var expected = new Dictionary<string, Box>();
+        void Index(Box n) { expected[n.id] = n; foreach (var c in n.children ?? Array.Empty<Box>()) Index(c); }
         Index(json);
         foreach (var m in ViceUIPrefabBuilder.MeasureTexts(root, "Input/Fonts.json"))
         {
@@ -569,18 +566,6 @@ static class ViceUIPhase3Tests
         string.Equals(unity.Replace(" ", " ").Trim(), chrome.Replace(" ", " ").Trim(), StringComparison.OrdinalIgnoreCase);
 
     static void Expect(bool ok, string message) { if (!ok) throw new Exception(message); }
-
-#pragma warning disable CS0649
-    [Serializable] class Node
-    {
-        public string id;
-        public float size;
-        public Node[] children;
-        public ViceUIFonts.Spec font;
-        public Style typeStyle;
-    }
-    [Serializable] class Style { public int lines; public string overflow, transform; }
-#pragma warning restore CS0649
 
     // ---------------------------------------------------------------- Play Mode
 

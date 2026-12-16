@@ -8,6 +8,8 @@
 Run (from the main project, through `Temp/ve_viceui_command.txt`): `run output/ViceUI/phase1-unity/project ViceUIPhase1Tests.Run`
 or by hand: `Unity.exe -batchmode -projectPath <this folder> -executeMethod ViceUIPhase1Tests.Run -logFile Logs/run.log`
 
+For phases 3, 4 and 6 copy `ViceUIChromeBox.cs` alongside the respective check in `Assets/Editor`. It reads the Chrome reference independently of the importer via the framework's `DataContractJsonSerializer`: Unity's `JsonUtility` can truncate recursive fields. Phase 4 also checks a 16-level branch, its leaf width and the following sibling.
+
 ## Phase 3 · fonts and text
 
 `ViceUIPhase3Tests.cs` builds `Fonts.json` (format 3) and checks the font chain of every text, automatic sizing, line breaks, the first baseline (±0.05 px) and line widths (±1 px) against Chrome's line boxes in the JSON; then runtime values (white-space, text-transform, escaping), language fonts, inline formatting and bound parts, missing glyphs, `Relayout.json` against `RelayoutLong.json` after a text change (a flex row, a column, an end-aligned row whose labels keep a minimum width and a centred card whose name wraps), a row cloned after a language change, `TextFit.json` against `TextFitLong.json` (boxes sized by their text: left, right and centre anchored labels, flex items of a fixed screen, a button, `line-height: normal` with a fallback glyph, an auto-height paragraph; boxes ±1 px, lines and baselines) and a format 2 import. Copy `Tools~/tests/fixtures/fonts/*.ttf` under `Assets` first.
