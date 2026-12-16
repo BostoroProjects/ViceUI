@@ -119,6 +119,10 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ✅ | :focus-within | section:focus-within>label{color:#ffdb81} | Chrome → JSON → uGUI | linked label |  | focus-within label | phase8-results.json |
 | ✅ | progress | &lt;progress max=100> | Chrome → JSON → uGUI | change amount |  | HUD data | phase10-results.json |
 | ✅ | HUD panel | data-open="drawer" | Chrome → JSON → uGUI | resize |  | HUD resize 2560 | phase10-results.json |
+| ✅ | dialog focus return | FormLab #apply: interactable=false | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips non-interactable opener | phase8-results.json |
+| ✅ | dialog focus return | FormLab #apply: SetActive(false) | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips hidden opener | phase8-results.json |
+| ✅ | dialog focus return | FormLab #apply: enabled=false | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips disabled native opener | phase8-results.json |
+| ✅ | dialog focus return | FormLab #apply: enabled=true | Chrome → JSON → uGUI | return to the opener after re-enabling |  | restored opener after re-enabling | phase8-results.json |
 | ✅ | notification | animation:arrive .5s | Chrome → JSON → uGUI | final frame |  | notice end | phase10-results.json |
 | ❌ | perspective | perspective:300px | compiler or Doctor | — | 2D transform functions only | inspect compiler | Tools~/viceui.mjs |
 | ❌ | rotateX | transform:rotateX(45deg) | compiler or Doctor | — | 3D transform is refused | inspect compiler | Tools~/viceui.mjs |

@@ -1570,7 +1570,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
     link:el.getAttribute('href')||'',open:el.dataset.open||'',close:el.hasAttribute('data-close'),
     optionValues:el.options?[...el.options].map(o=>o.value):[],
     mask:el.options?[...el.options].reduce((m,o,i)=>o.selected?m|(1<<i):m,0):0,
-    customAppearance:control&&s.appearance==='none',
+    customAppearance:!!control&&s.appearance==='none',
     accent:s.accentColor==='auto'?color('rgb(255, 63, 168)'):color(s.accentColor),
     caret:control?color(s.caretColor==='auto'?s.color:s.caretColor):undefined,
     inset:control?['Left','Bottom','Right','Top'].map(side=>parseFloat(s['padding'+side])+parseFloat(s['border'+side+'Width'])):undefined,

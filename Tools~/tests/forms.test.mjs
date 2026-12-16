@@ -16,9 +16,10 @@ try{
  const data=JSON.parse(fs.readFileSync(path.join(dir,'Probe.json')));
  assert.equal(data.children[0].spec.step,.25);
  assert.equal(data.children[1].spec.maxLength,8);
- const solid=probe('<input>', '<style>main{background:#12111b}</style>', 'data-fit="adaptive" data-interaction data-slice="1"');
+ const solid=probe('<input><button>OK</button>', '<style>main{background:#12111b}</style>', 'data-fit="adaptive" data-interaction data-slice="1"');
  assert(solid.ok,JSON.stringify(solid.issues));
- const {tile}=JSON.parse(fs.readFileSync(path.join(dir,'Probe.json')));
+ const {tile,children}=JSON.parse(fs.readFileSync(path.join(dir,'Probe.json')));
+ assert.deepEqual(children.map(c=>c.spec.customAppearance),[true,false]);
  assert.deepEqual([tile.slice,tile.w,tile.h],[1,4,4]);
  for(const [body,msg] of [['<input type="radio">','group name'],['<input type="number" step="-2">','positive'],['<button data-open="gone">X</button>','unknown data-open'],['<label for="absent">X</label>','VUI082']]){
   const result=probe(body);

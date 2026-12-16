@@ -165,6 +165,35 @@ static class ViceUIPhase8Tests
             ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerExitHandler);
             ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerUpHandler);
             Check(clicks==4,"release outside");
+            // The opener can become unavailable while data changes behind a dialog.
+            var opener=f["apply"];
+            void Reopen(){
+                opener.Native.Select();
+                Submit("apply");
+                Check(es.currentSelectedGameObject==f["yes"].gameObject,"reopened dialog focus");
+            }
+            void CancelWithFallback(string reason){
+                ExecuteEvents.Execute(f["yes"].gameObject,data,ExecuteEvents.cancelHandler);
+                var selected=es.currentSelectedGameObject;
+                Check(selected && selected!=apply && selected.TryGetComponent<ViceControl>(out var next) &&
+                    next.Available && next.spec.tab>=0,"focus skips "+reason+" opener");
+            }
+            Reopen();
+            opener.Native.interactable=false;
+            CancelWithFallback("non-interactable");
+            opener.Native.interactable=true;
+            Reopen();
+            apply.SetActive(false);
+            CancelWithFallback("hidden");
+            apply.SetActive(true);
+            Reopen();
+            opener.Native.enabled=false;
+            Check(!opener.Available,"disabled native selectable unavailable");
+            CancelWithFallback("disabled native");
+            opener.Native.enabled=true;
+            Reopen();
+            ExecuteEvents.Execute(f["yes"].gameObject,data,ExecuteEvents.cancelHandler);
+            Check(es.currentSelectedGameObject==apply,"restored opener after re-enabling");
             var host=new GameObject("rows",typeof(RectTransform),typeof(Phase8Owner)).GetComponent<Phase8Owner>();
             var rect=(RectTransform)host.transform;
             ViceBindings Row(string id){

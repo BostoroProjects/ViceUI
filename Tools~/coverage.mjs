@@ -127,6 +127,9 @@ record('button:hover span','button:hover span{color:#ffdb81}',8,'nested colour r
 record(':focus-within','section:focus-within>label{color:#ffdb81}',8,'focus-within label','linked label');
 record('progress','<progress max=100>',10,'HUD data','change amount');
 record('HUD panel','data-open="drawer"',10,'HUD resize 2560','resize');
+for(const [kind,label] of [['non-interactable','interactable=false'],['hidden','SetActive(false)'],['disabled native','enabled=false']])
+ record('dialog focus return','FormLab #apply: '+label,8,'focus skips '+kind+' opener','cancel after opener state changes');
+record('dialog focus return','FormLab #apply: enabled=true',8,'restored opener after re-enabling','return to the opener after re-enabling');
 record('notification','animation:arrive .5s',10,'notice end','final frame');
 for(const [feature,example,limit] of [
  ['perspective','perspective:300px','2D transform functions only'],

@@ -1265,6 +1265,50 @@
     "evidence": "phase10-results.json"
   },
   {
+    "feature": "dialog focus return",
+    "example": "FormLab #apply: interactable=false",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "cancel after opener state changes",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "focus skips non-interactable opener",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "dialog focus return",
+    "example": "FormLab #apply: SetActive(false)",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "cancel after opener state changes",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "focus skips hidden opener",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "dialog focus return",
+    "example": "FormLab #apply: enabled=false",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "cancel after opener state changes",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "focus skips disabled native opener",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "dialog focus return",
+    "example": "FormLab #apply: enabled=true",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "return to the opener after re-enabling",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "restored opener after re-enabling",
+    "evidence": "phase8-results.json"
+  },
+  {
     "feature": "notification",
     "example": "animation:arrive .5s",
     "build": "Chrome → JSON → uGUI",

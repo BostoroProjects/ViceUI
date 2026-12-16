@@ -57,8 +57,16 @@ namespace ViceEmporium.ViceUI
         public event Action<ViceControl> Action,Changed,Confirmed,Cancelled;
         bool hover,down,focus;
         static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
-        public bool Available => isActiveAndEnabled && Native.IsInteractable() &&
-            Visible();
+        public bool Available
+        {
+            get
+            {
+                if(!isActiveAndEnabled) return false;
+                var target=Native;
+                // IsInteractable alone does not reflect a disabled Selectable component.
+                return target && target.isActiveAndEnabled && target.IsInteractable() && Visible();
+            }
+        }
         readonly System.Collections.Generic.List<CanvasGroup> groups=new System.Collections.Generic.List<CanvasGroup>();
         bool Visible(){
             GetComponentsInParent(false,groups);
