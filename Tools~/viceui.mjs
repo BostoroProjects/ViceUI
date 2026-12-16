@@ -6,7 +6,7 @@ import {normalize as cssNormalize,evaluate as cssEvaluate} from './cssmath.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 const [input,output,mode='build']=process.argv.slice(2);
 const source=input&&path.resolve(input);
 const name=source&&path.basename(source,'.html');
@@ -1900,11 +1900,12 @@ try{
   }
   current.theme=theme||variant||null;
   for(const item of issues){
-   const line=item.raw?(original.split(item.raw).length===2?original.slice(0,original.indexOf(item.raw)).split('\n').length:null):sourceLine(item.id);
+   if(item.source?.startsWith('file:'))item.source=fileURLToPath(item.source);
+   const line=item.line??(item.raw?(original.split(item.raw).length===2?original.slice(0,original.indexOf(item.raw)).split('\n').length:null):sourceLine(item.id));
    delete item.raw;
    if(extra.containerState&&item.severity!=='error')continue;
    report.issues.push({...current,...item,line});
-   if(!json)console.error(source+(line?':'+line:'')+' '+width+'x'+height+' '+item.code+' '+(item.id||item.tag)+' '+item.property+' '+item.message);
+   if(!json)console.error((item.source||source)+(line?':'+line:'')+' '+width+'x'+height+' '+item.code+' '+(item.id||item.tag)+' '+item.property+' '+item.message);
   }
   if(issues.some(i=>i.severity==='error'))throw Error('DOM validation failed');
   if(error)throw Error(error);

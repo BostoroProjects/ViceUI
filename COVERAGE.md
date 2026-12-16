@@ -20,6 +20,15 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ✅ | opacity | opacity:.5 | Chrome → JSON → uGUI | group blending |  | the texture: the badge covers the card (blue, not purple) | phase6-results.json |
 | 🟡 | border-radius | border-radius:50% | Chrome → JSON → uGUI | initial and enlarged | Baked corners, sampled sizes in Decor only | Decor #ellipse at 900×120 | phase7-results.json |
 | ✅ | clip-path | clip-path:circle(45%) | Chrome → JSON → uGUI | masked hits |  | Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children) | phase7-results.json |
+| ✅ | input cursor | &lt;input maxlength=16> | Chrome → JSON → uGUI | TMP string offsets |  | TMP cursor and selection | phase8-results.json |
+| ✅ | Cyrillic paste | &lt;input> | Chrome → JSON → uGUI | TMP Append, no system clipboard |  | TMP Cyrillic replacement via paste path: Ёабк | phase8-results.json |
+| ✅ | input padding | input{padding:12px 18px} | Chrome → JSON → uGUI | initial text viewport |  | CSS input padding | phase8-results.json |
+| ✅ | range thumb | --vice-thumb-size:30px | Chrome → JSON → uGUI | initial width |  | CSS thumb width | phase8-results.json |
+| ✅ | gamepad navigation | role=dialog | Chrome → JSON → uGUI | EventSystem move, simulated |  | gamepad move right in dialog | phase8-results.json |
+| ✅ | row drop | data-drag | Chrome → JSON → uGUI | single callback |  | drop once | phase8-results.json |
+| ✅ | row reuse | data-drag | Chrome → JSON → uGUI | original key |  | cancel before reuse | phase8-results.json |
+| ✅ | row resize | data-drag | Chrome → JSON → uGUI | cancel on viewport change |  | resize cancels transfer | phase8-results.json |
+| ✅ | edge scroll | data-drag | Chrome → JSON → uGUI | vertical scroll |  | stationary edge scroll | phase8-results.json |
 | ✅ | password | &lt;input type=password> | Chrome → JSON → uGUI | initial mode |  | password | phase8-results.json |
 | ✅ | textarea | &lt;textarea> | Chrome → JSON → uGUI | text assignment |  | multiline Cyrillic | phase8-results.json |
 | ✅ | readonly | &lt;input readonly> | Chrome → JSON → uGUI | initial mode |  | textarea and readonly | phase8-results.json |
@@ -35,7 +44,12 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ✅ | tabindex | tabindex=1 | Chrome → JSON → uGUI | Tab method |  | reverse wrap | phase8-results.json |
 | ✅ | data-open | data-open="confirm" | Chrome → JSON → uGUI | reopen |  | exactly once on reopen | phase8-results.json |
 | ✅ | transition | transition:transform .2s linear,color .4s ease-in .1s | Chrome → JSON → uGUI | sample channel timing |  | independent linear and delayed ease-in | phase9-results.json |
-| ✅ | animation | animation:fade 1s linear,turn 1s linear | Chrome → JSON → uGUI | shared clock |  | parallel fade and quarter turn | phase9-results.json |
+| ✅ | animation | animation:fade .5s linear .125s both,turn 1s linear both | Chrome → JSON → uGUI | separate transform and opacity timing |  | independent opacity duration | phase9-results.json |
+| ✅ | animation-delay | animation-delay:.125s,0s | Chrome → JSON → uGUI | backwards fill |  | opacity delayed backwards fill | phase9-results.json |
+| ✅ | theme layout | [data-theme=ice] #cards{gap:36px} | Chrome → JSON → uGUI | grid gap after resize |  | theme survives resize | phase9-results.json |
+| ✅ | theme type | [data-theme=ice] h1{font:50px Play} | Chrome → JSON → uGUI | fixed text box |  | theme font and size | phase9-results.json |
+| ✅ | theme animation | animation-duration:.5s,2s | Chrome → JSON → uGUI | keep playhead |  | theme retimes paused animation | phase9-results.json |
+| ✅ | theme restore | data-themes="neon ice" | Chrome → JSON → uGUI | switch back |  | theme restores metrics | phase9-results.json |
 | ✅ | rotate | rotate(360deg) | Chrome → JSON → uGUI | sample motion |  | full turn | phase9-results.json |
 | ✅ | data-themes | data-themes="neon ice" | Chrome → JSON → uGUI | input colour |  | input theme | phase9-results.json |
 | ✅ | data-loc | data-loc="title" | Chrome → JSON → uGUI | language and theme |  | restore theme and language | phase9-results.json |
@@ -141,6 +155,7 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | CSS right | right:0 | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS grid-template-columns | grid-template-columns:repeat(auto-fit,minmax(360px,1fr)) | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS border-top | border-top:3px solid var(--accent) | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
+| ⬜ | CSS animation-duration | animation-duration:.5s,2s | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS transform | transform:translateY(-5px) | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS bottom | bottom:8% | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | selector @font-face | @font-face | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
@@ -166,6 +181,9 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #search | #search | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | selector #cards | #cards | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | selector header h1 | header h1 | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
+| ⬜ | selector main[data-theme=ice] header h1 | main[data-theme=ice] header h1 | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
+| ⬜ | selector main[data-theme=ice] #cards | main[data-theme=ice] #cards | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
+| ⬜ | selector main[data-theme=ice] #dot | main[data-theme=ice] #dot | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | selector article p,article strong | article p,article strong | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | selector p | p | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | selector button | button | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
@@ -324,6 +342,7 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | CSS background-image | background-image:radial-gradient(rgba(255,120,200,.16) 1.4px,transparent 1.6px) | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | CSS background-size | background-size:28px 28px | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | CSS flex-shrink | flex-shrink:0 | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
+| ⬜ | CSS pointer-events | pointer-events:none | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | CSS font-style | font-style:normal | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | CSS text-decoration | text-decoration:none | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | selector .pnl9 | .pnl9 | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
@@ -385,6 +404,8 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #addAddition::before | #addAddition::before | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | selector #addAddition:hover,#addAddition:focus,#addAddition:active | #addAddition:hover,#addAddition:focus,#addAddition:active | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | selector #addAddition:disabled | #addAddition:disabled | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
+| ⬜ | selector #gearPage | #gearPage | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
+| ⬜ | selector #gearPage>* | #gearPage>* | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | selector .scell | .scell | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | selector .scell:hover,.scell:focus | .scell:hover,.scell:focus | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | selector .scell[aria-pressed="true"] | .scell[aria-pressed="true"] | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
@@ -437,8 +458,11 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #refuse:hover,#refuse:focus,#refuse:active | #refuse:hover,#refuse:focus,#refuse:active | source scan | — | No dedicated assertion | ChipAppClub.html | ChipAppClub.html |
 | ⬜ | selector #refuse:disabled | #refuse:disabled | source scan | — | No dedicated assertion | ChipAppClub.html | ChipAppClub.html |
 | ⬜ | selector #cash | #cash | source scan | — | No dedicated assertion | ChipAppClub.html | ChipAppClub.html |
+| ⬜ | selector #cash::-webkit-slider-thumb | #cash::-webkit-slider-thumb | source scan | — | No dedicated assertion | ChipAppClub.html | ChipAppClub.html |
 | ⬜ | attr fill-opacity | fill-opacity=".6" | source scan | — | No dedicated assertion | ChipAppInventory.html | ChipAppInventory.html |
 | ⬜ | CSS border-left | border-left:3px solid #ff3fa8 | source scan | — | No dedicated assertion | ChipAppInventory.html | ChipAppInventory.html |
+| ⬜ | selector /* плиты (только внутри data-static) */ .box | /* плиты (только внутри data-static) */ .box | source scan | — | No dedicated assertion | ChipAppInventory.html | ChipAppInventory.html |
+| ⬜ | selector /* динамические элементы */ .t | /* динамические элементы */ .t | source scan | — | No dedicated assertion | ChipAppInventory.html | ChipAppInventory.html |
 | ⬜ | selector #open::before | #open::before | source scan | — | No dedicated assertion | ChipAppInventory.html | ChipAppInventory.html |
 | ⬜ | selector #open:hover::before,#open:focus::before,#open:active::before | #open:hover::before,#open:focus::before,#open:active::before | source scan | — | No dedicated assertion | ChipAppInventory.html | ChipAppInventory.html |
 | ⬜ | selector #open:disabled::before | #open:disabled::before | source scan | — | No dedicated assertion | ChipAppInventory.html | ChipAppInventory.html |
@@ -554,6 +578,8 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #showRewards::before | #showRewards::before | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector #showRewards:hover,#showRewards:focus,#showRewards:active | #showRewards:hover,#showRewards:focus,#showRewards:active | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector #showRewards:disabled | #showRewards:disabled | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
+| ⬜ | selector #subPage | #subPage | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
+| ⬜ | selector #subPage>* | #subPage>* | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector .qhist | .qhist | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector .qhist * | .qhist * | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector .qhist i | .qhist i | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
@@ -648,7 +674,9 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector .dcard b | .dcard b | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
 | ⬜ | selector .dcard small | .dcard small | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
 | ⬜ | selector .dcard .badge | .dcard .badge | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
-| ⬜ | selector /* режим приложения: шапка приложения, путь, подсказки */ #deskarea,#apparea | /* режим приложения: шапка приложения, путь, подсказки */ #deskarea,#apparea | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
+| ⬜ | selector /* режим приложения: шапка приложения, путь, подсказки */ #deskarea | /* режим приложения: шапка приложения, путь, подсказки */ #deskarea | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
+| ⬜ | selector #deskarea>* | #deskarea>* | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
+| ⬜ | selector #deskarea,#apparea | #deskarea,#apparea | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
 | ⬜ | selector #deskmotif | #deskmotif | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
 | ⬜ | selector /* Узкое окно (4:3 меньше 1280 px): 4 колонки — ряды плотнее и выше, чтобы 9 приложений поместились. */ #appicon | /* Узкое окно (4:3 меньше 1280 px): 4 колонки — ряды плотнее и выше, чтобы 9 приложений поместились. | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
 | ⬜ | selector #apptitle | #apptitle | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
@@ -675,6 +703,8 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector h2 | h2 | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | selector div | div | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | selector input,select | input,select | source scan | — | No dedicated assertion | Controls.html | Controls.html |
+| ⬜ | selector input[type=range]::-webkit-slider-thumb | input[type=range]::-webkit-slider-thumb | source scan | — | No dedicated assertion | Controls.html | Controls.html |
+| ⬜ | selector input[type=checkbox]:checked | input[type=checkbox]:checked | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | selector input[type=checkbox] | input[type=checkbox] | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | selector button:hover,button:focus | button:hover,button:focus | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | tag feTurbulence | &lt;feTurbulence baseFrequency=".7" numOctaves="3" seed="12"/> | source scan | — | No dedicated assertion | Effects.html | Effects.html |
@@ -801,7 +831,6 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #pin[aria-pressed="true"] | #pin[aria-pressed="true"] | source scan | — | No dedicated assertion | Motion.html | Motion.html |
 | ⬜ | CSS image-rendering | image-rendering:pixelated | source scan | — | No dedicated assertion | SpadeDoor.html | SpadeDoor.html |
 | ⬜ | CSS zoom | zoom:2 | source scan | — | No dedicated assertion | SpadeDoor.html | SpadeDoor.html |
-| ⬜ | CSS pointer-events | pointer-events:none | source scan | — | No dedicated assertion | SpadeDoor.html | SpadeDoor.html |
 | ⬜ | selector .sheet | .sheet | source scan | — | No dedicated assertion | SpadeDoor.html | SpadeDoor.html |
 | ⬜ | selector .pixel | .pixel | source scan | — | No dedicated assertion | SpadeDoor.html | SpadeDoor.html |
 | ⬜ | selector .caption | .caption | source scan | — | No dedicated assertion | SpadeDoor.html | SpadeDoor.html |

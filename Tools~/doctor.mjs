@@ -29,7 +29,7 @@ if(args.includes('--json'))console.log(JSON.stringify({ok,strict,errors,warnings
 else{
  for(const s of screens){
   console.log(s.screen,s.ok?'OK':'FAILED',s.profiles.length,'profiles',s.buttons??'-','buttons');
-  for(const i of s.issues)console.log(' ',i.severity,i.code,i.line?'L'+i.line:'',i.width||'',i.theme||'',i.id||i.tag||'',i.property||'',i.message);
+  for(const i of s.issues)console.log(' ',i.severity,i.code,i.source&&i.source!==s.source?i.source:"",i.line?'L'+i.line:'',i.width||'',i.theme||'',i.id||i.tag||'',i.property||'',i.message);
  }
  console.log(ok?'PASS':'FAIL',errors,'errors',warnings,'warnings');
 }

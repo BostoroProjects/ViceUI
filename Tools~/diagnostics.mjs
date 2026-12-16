@@ -376,12 +376,12 @@ export function audit(){
   return issues;
  }
  // Inspect source before CSSOM drops invalid declarations.
- function declarations(text,el){
+ function declarations(text,el,source){
   let quote='',depth=0,start=0;
   const scopes=[[]];
   function flush(){
    const entries=scopes.at(-1);
-   for(const [name,value,raw] of entries){
+   for(const [name,value,raw,line] of entries){
     if(name.startsWith('--')||CSS.supports(name,value))continue;
     if(entries.fontFace){
      const sheet=new CSSStyleSheet();
@@ -391,7 +391,7 @@ export function audit(){
     const fallback=entries.some(([other,v])=>other===name&&CSS.supports(name,v));
     const message='Chrome discarded '+name+': '+value+(fallback?'. A fallback declaration exists.':'. Correct the CSS property or value.');
     issues.push({code:fallback?'VUI091':'VUI090',severity:'warning',id:el?.id||null,property:name,value,message,
-      expected:raw,actual:fallback?'fallback':'ignored',fix:'Correct the declaration or isolate the alternative with @supports.',raw});
+      source,line,expected:raw,actual:fallback?'fallback':'ignored',fix:'Correct the declaration or isolate the alternative with @supports.',raw});
    }
   }
   for(let i=0;i<=text.length;i++){
@@ -411,13 +411,34 @@ export function audit(){
    if(ch!==';'&&ch!=='}')continue;
    const raw=text.slice(start,i).trim(),m=raw.replace(/\/\*[\s\S]*?\*\//g,'').trim().match(/^([a-z-]+)\s*:\s*(.+)$/is);
    if(m&&!['src','font-display','unicode-range','syntax','inherits','initial-value'].includes(m[1]))
-    scopes.at(-1).push([m[1],m[2].replace(/\s*!important\s*$/i,'').trim(),raw]);
+    scopes.at(-1).push([m[1],m[2].replace(/\s*!important\s*$/i,'').trim(),raw,source?text.slice(0,text.indexOf(raw,start)).split('\n').length:undefined]);
    start=i+1;
    if(ch==='}'&&scopes.length>1){flush();scopes.pop()}
   }
   flush();
  }
  for(const style of document.querySelectorAll('style')) declarations(style.textContent,null);
+ // CSSOM has already removed invalid properties. Inspect only local stylesheets loaded by Chrome.
+ const visited=new Set();
+ function inspectSheet(sheet){
+  if(!sheet||visited.has(sheet))return;
+  visited.add(sheet);
+  if(sheet.href){
+   const url=new URL(sheet.href);
+   if(url.protocol!=='file:'||url.host||!url.pathname.toLowerCase().endsWith('.css'))return;
+   const request=new XMLHttpRequest();
+   try{
+    request.open('GET',url.href,false);
+    request.send();
+   }catch{
+    issues.push({code:'VUI092',severity:'warning',source:url.href,property:'stylesheet',message:'Cannot read local stylesheet. Check the CSS path.'});
+    return;
+   }
+   declarations(request.responseText,null,url.href);
+  }
+  for(const rule of sheet.cssRules)if(rule instanceof CSSImportRule)inspectSheet(rule.styleSheet);
+ }
+ for(const sheet of document.styleSheets)inspectSheet(sheet);
  for(const el of [main,...main.querySelectorAll('[style]')])if(el.hasAttribute('style'))declarations(el.getAttribute('style'),el);
  // Size container queries on a fixed canvas are applied as they are at export (adaptive screens switch them at
  // runtime, see the compiler).

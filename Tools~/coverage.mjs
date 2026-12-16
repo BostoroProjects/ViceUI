@@ -34,6 +34,15 @@ for(const [prop,example,check,scope] of [
 record('border-radius','border-radius:50%',7,'Decor #ellipse','initial and enlarged','Baked corners, sampled sizes in Decor only');
 record('clip-path','clip-path:circle(45%)',7,'shapes cut hits','masked hits');
 for(const [feature,example,check,scope] of [
+ ['input cursor','<input maxlength=16>','cursor and selection','TMP string offsets'],
+ ['Cyrillic paste','<input>','replacement via paste','TMP Append, no system clipboard'],
+ ['input padding','input{padding:12px 18px}','CSS input padding','initial text viewport'],
+ ['range thumb','--vice-thumb-size:30px','CSS thumb width','initial width'],
+ ['gamepad navigation','role=dialog','gamepad move right','EventSystem move, simulated'],
+ ['row drop','data-drag','drop once','single callback'],
+ ['row reuse','data-drag','cancel before reuse','original key'],
+ ['row resize','data-drag','resize cancels','cancel on viewport change'],
+ ['edge scroll','data-drag','stationary edge scroll','vertical scroll'],
  ['password','<input type=password>','password','initial mode'],
  ['textarea','<textarea>','multiline Cyrillic','text assignment'],
  ['readonly','<input readonly>','readonly','initial mode'],
@@ -50,7 +59,12 @@ for(const [feature,example,check,scope] of [
  ['data-open','data-open="confirm"','exactly once','reopen']]) record(feature,example,8,check,scope);
 for(const [feature,example,check,scope] of [
  ['transition','transition:transform .2s linear,color .4s ease-in .1s','independent linear','sample channel timing'],
- ['animation','animation:fade 1s linear,turn 1s linear','parallel fade','shared clock'],
+ ['animation','animation:fade .5s linear .125s both,turn 1s linear both','independent opacity duration','separate transform and opacity timing'],
+ ['animation-delay','animation-delay:.125s,0s','opacity delayed','backwards fill'],
+ ['theme layout','[data-theme=ice] #cards{gap:36px}','theme survives resize','grid gap after resize'],
+ ['theme type','[data-theme=ice] h1{font:50px Play}','theme font and size','fixed text box'],
+ ['theme animation','animation-duration:.5s,2s','theme retimes','keep playhead'],
+ ['theme restore','data-themes="neon ice"','theme restores metrics','switch back'],
  ['rotate','rotate(360deg)','full turn','sample motion'],
  ['data-themes','data-themes="neon ice"','input theme','input colour'],
  ['data-loc','data-loc="title"','restore theme','language and theme'],

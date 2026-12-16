@@ -176,6 +176,105 @@
     "evidence": "phase7-results.json"
   },
   {
+    "feature": "input cursor",
+    "example": "<input maxlength=16>",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "TMP string offsets",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "TMP cursor and selection",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "Cyrillic paste",
+    "example": "<input>",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "TMP Append, no system clipboard",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "TMP Cyrillic replacement via paste path: Ёабк",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "input padding",
+    "example": "input{padding:12px 18px}",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "initial text viewport",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "CSS input padding",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "range thumb",
+    "example": "--vice-thumb-size:30px",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "initial width",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "CSS thumb width",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "gamepad navigation",
+    "example": "role=dialog",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "EventSystem move, simulated",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "gamepad move right in dialog",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "row drop",
+    "example": "data-drag",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "single callback",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "drop once",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "row reuse",
+    "example": "data-drag",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "original key",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "cancel before reuse",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "row resize",
+    "example": "data-drag",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "cancel on viewport change",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "resize cancels transfer",
+    "evidence": "phase8-results.json"
+  },
+  {
+    "feature": "edge scroll",
+    "example": "data-drag",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "vertical scroll",
+    "limit": "",
+    "status": "✅",
+    "phase": 8,
+    "test": "stationary edge scroll",
+    "evidence": "phase8-results.json"
+  },
+  {
     "feature": "password",
     "example": "<input type=password>",
     "build": "Chrome → JSON → uGUI",
@@ -342,13 +441,68 @@
   },
   {
     "feature": "animation",
-    "example": "animation:fade 1s linear,turn 1s linear",
+    "example": "animation:fade .5s linear .125s both,turn 1s linear both",
     "build": "Chrome → JSON → uGUI",
-    "runtime": "shared clock",
+    "runtime": "separate transform and opacity timing",
     "limit": "",
     "status": "✅",
     "phase": 9,
-    "test": "parallel fade and quarter turn",
+    "test": "independent opacity duration",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "animation-delay",
+    "example": "animation-delay:.125s,0s",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "backwards fill",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "opacity delayed backwards fill",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "theme layout",
+    "example": "[data-theme=ice] #cards{gap:36px}",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "grid gap after resize",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "theme survives resize",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "theme type",
+    "example": "[data-theme=ice] h1{font:50px Play}",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "fixed text box",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "theme font and size",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "theme animation",
+    "example": "animation-duration:.5s,2s",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "keep playhead",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "theme retimes paused animation",
+    "evidence": "phase9-results.json"
+  },
+  {
+    "feature": "theme restore",
+    "example": "data-themes=\"neon ice\"",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "switch back",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "theme restores metrics",
     "evidence": "phase9-results.json"
   },
   {
@@ -1442,6 +1596,16 @@
     "status": "⬜"
   },
   {
+    "feature": "CSS animation-duration",
+    "example": "animation-duration:.5s,2s",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "CatalogLab.html",
+    "evidence": "CatalogLab.html",
+    "status": "⬜"
+  },
+  {
     "feature": "CSS transform",
     "example": "transform:translateY(-5px)",
     "build": "source scan",
@@ -1684,6 +1848,36 @@
   {
     "feature": "selector header h1",
     "example": "header h1",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "CatalogLab.html",
+    "evidence": "CatalogLab.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector main[data-theme=ice] header h1",
+    "example": "main[data-theme=ice] header h1",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "CatalogLab.html",
+    "evidence": "CatalogLab.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector main[data-theme=ice] #cards",
+    "example": "main[data-theme=ice] #cards",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "CatalogLab.html",
+    "evidence": "CatalogLab.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector main[data-theme=ice] #dot",
+    "example": "main[data-theme=ice] #dot",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -3272,6 +3466,16 @@
     "status": "⬜"
   },
   {
+    "feature": "CSS pointer-events",
+    "example": "pointer-events:none",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppCharacter.html",
+    "evidence": "ChipAppCharacter.html",
+    "status": "⬜"
+  },
+  {
     "feature": "CSS font-style",
     "example": "font-style:normal",
     "build": "source scan",
@@ -3302,8 +3506,8 @@
     "status": "⬜"
   },
   {
-    "feature": "selector /* плиты (только внутри data-static) */\n.box",
-    "example": "/* плиты (только внутри data-static) */\n.box",
+    "feature": "selector /* плиты (только внутри data-static) */\r\n.box",
+    "example": "/* плиты (только внутри data-static) */\r\n.box",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -3512,8 +3716,8 @@
     "status": "⬜"
   },
   {
-    "feature": "selector /* динамические элементы */\n.t",
-    "example": "/* динамические элементы */\n.t",
+    "feature": "selector /* динамические элементы */\r\n.t",
+    "example": "/* динамические элементы */\r\n.t",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -3874,6 +4078,26 @@
   {
     "feature": "selector #addAddition:disabled",
     "example": "#addAddition:disabled",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppCharacter.html",
+    "evidence": "ChipAppCharacter.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #gearPage",
+    "example": "#gearPage",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppCharacter.html",
+    "evidence": "ChipAppCharacter.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #gearPage>*",
+    "example": "#gearPage>*",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -4402,6 +4626,16 @@
     "status": "⬜"
   },
   {
+    "feature": "selector #cash::-webkit-slider-thumb",
+    "example": "#cash::-webkit-slider-thumb",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppClub.html",
+    "evidence": "ChipAppClub.html",
+    "status": "⬜"
+  },
+  {
     "feature": "attr fill-opacity",
     "example": "fill-opacity=\".6\"",
     "build": "source scan",
@@ -4414,6 +4648,26 @@
   {
     "feature": "CSS border-left",
     "example": "border-left:3px solid #ff3fa8",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppInventory.html",
+    "evidence": "ChipAppInventory.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector /* плиты (только внутри data-static) */\n.box",
+    "example": "/* плиты (только внутри data-static) */\n.box",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppInventory.html",
+    "evidence": "ChipAppInventory.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector /* динамические элементы */\n.t",
+    "example": "/* динамические элементы */\n.t",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -5572,6 +5826,26 @@
     "status": "⬜"
   },
   {
+    "feature": "selector #subPage",
+    "example": "#subPage",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppQuests.html",
+    "evidence": "ChipAppQuests.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #subPage>*",
+    "example": "#subPage>*",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppQuests.html",
+    "evidence": "ChipAppQuests.html",
+    "status": "⬜"
+  },
+  {
     "feature": "selector .qhist",
     "example": ".qhist",
     "build": "source scan",
@@ -6512,8 +6786,28 @@
     "status": "⬜"
   },
   {
-    "feature": "selector /* режим приложения: шапка приложения, путь, подсказки */\n#deskarea,#apparea",
-    "example": "/* режим приложения: шапка приложения, путь, подсказки */\n#deskarea,#apparea",
+    "feature": "selector /* режим приложения: шапка приложения, путь, подсказки */\n#deskarea",
+    "example": "/* режим приложения: шапка приложения, путь, подсказки */\n#deskarea",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipHome.html",
+    "evidence": "ChipHome.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #deskarea>*",
+    "example": "#deskarea>*",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipHome.html",
+    "evidence": "ChipHome.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #deskarea,#apparea",
+    "example": "#deskarea,#apparea",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -6774,6 +7068,26 @@
   {
     "feature": "selector input,select",
     "example": "input,select",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Controls.html",
+    "evidence": "Controls.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector input[type=range]::-webkit-slider-thumb",
+    "example": "input[type=range]::-webkit-slider-thumb",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Controls.html",
+    "evidence": "Controls.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector input[type=checkbox]:checked",
+    "example": "input[type=checkbox]:checked",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -8034,16 +8348,6 @@
   {
     "feature": "CSS zoom",
     "example": "zoom:2",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "SpadeDoor.html",
-    "evidence": "SpadeDoor.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "CSS pointer-events",
-    "example": "pointer-events:none",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
