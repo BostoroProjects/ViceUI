@@ -10,6 +10,7 @@ namespace ViceEmporium.ViceUI
     {
         public string[] dialogs;
         Transform modal;
+        RectTransform context;
         GameObject previous,shield;
         void BlockBehind(Transform panel){
             if(!shield){
@@ -45,6 +46,10 @@ namespace ViceEmporium.ViceUI
             if(string.IsNullOrEmpty(id)) return;
             var r=Find(id) as RectTransform;
             if(!r) return;
+            if(show && e.button==PointerEventData.InputButton.Right){
+                if(context && context!=r) context.gameObject.SetActive(false);
+                context=r;
+            }
             r.gameObject.SetActive(show);
             if(!show) return;
             var parent=(RectTransform)r.parent;
@@ -85,6 +90,11 @@ namespace ViceEmporium.ViceUI
             if(c.spec.link?.StartsWith("#")==true) Find(c.spec.link.Substring(1))?.GetComponentInChildren<Selectable>()?.Select();
         }
         public void Close(){
+            if(context && context.gameObject.activeSelf){
+                context.gameObject.SetActive(false);
+                context=null;
+                return;
+            }
             if(!modal) return;
             modal.gameObject.SetActive(false);
             modal=null;
@@ -102,7 +112,10 @@ namespace ViceEmporium.ViceUI
             if(e.type!=EventType.KeyDown || !EventSystem.current) return;
             var selected=EventSystem.current.currentSelectedGameObject;
             if(selected && !selected.transform.IsChildOf(transform)) return;
-            if(e.keyCode==KeyCode.Escape) foreach(var drag in GetComponentsInChildren<ViceDragTarget>()) drag.CancelDrag();
+            if(e.keyCode==KeyCode.Escape){
+                foreach(var drag in GetComponentsInChildren<ViceDragTarget>()) drag.CancelDrag();
+                if(context && context.gameObject.activeSelf) Close();
+            }
             if(e.keyCode==KeyCode.Tab){Tab(e.shift);e.Use();}
         }
     }

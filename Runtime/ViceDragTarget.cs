@@ -17,15 +17,29 @@ namespace ViceEmporium.ViceUI
         IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
         string origin;
+        int pointer;
+        RectTransform viewport;
+        Rect bounds;
+        ScrollRect scroll;
+        PointerEventData gesture;
+        bool scrolling;
+        public bool Dragging=>origin!=null;
+        bool Valid=>Row && Row.Id==origin && Row.ActionButton && Row.ActionButton.IsInteractable()
+            && Owner==receiver && viewport && viewport.rect==bounds;
         IViceRowActions receiver;
-        public void CancelDrag() => Finish(null);
+        public void CancelDrag(){
+            if(scrolling && scroll) scroll.OnEndDrag(gesture);
+            scrolling=false;
+            gesture=null;
+            Finish(null);
+        }
         void OnDisable()=>CancelDrag();
         void Finish(ViceBindings target)
         {
             if(origin==null) return;
             var owner=receiver;
             var source=Row;
-            bool valid=source && source.Id==origin && source.ActionButton.IsInteractable();
+            bool valid=Valid;
             origin=null;
             receiver=null;
             owner?.FinishDrag(source,valid?target:null);
@@ -44,7 +58,24 @@ namespace ViceEmporium.ViceUI
         }
         public void OnBeginDrag(PointerEventData e)
         {
-            if(e.button!=PointerEventData.InputButton.Left || !Row.ActionButton.IsInteractable()) return;
+            if(Dragging || scrolling || e.button!=PointerEventData.InputButton.Left) return;
+            scroll=GetComponentInParent<ScrollRect>();
+            pointer=e.pointerId;
+            gesture=e;
+            // Vertical swipes scroll. Start sideways to pick up a row in a vertical list.
+            var delta=e.position-e.pressPosition;
+            if(scroll && scroll.isActiveAndEnabled && (scroll.vertical && Mathf.Abs(delta.y)>Mathf.Abs(delta.x)
+                || !Row.ActionButton.IsInteractable())){
+                scrolling=true;
+                e.eligibleForClick=false;
+                scroll.OnBeginDrag(e);
+                return;
+            }
+            if(!Row.ActionButton.IsInteractable() || Owner==null || Row.Id==null) return;
+            if(scroll) scroll.StopMovement();
+            viewport=scroll && scroll.viewport ? scroll.viewport : transform.root as RectTransform;
+            if(!viewport) viewport=(RectTransform)transform;
+            bounds=viewport.rect;
             e.eligibleForClick=false;
             origin=Row.Id;
             receiver=Owner;
@@ -52,11 +83,19 @@ namespace ViceEmporium.ViceUI
         }
         public void OnDrag(PointerEventData e)
         {
-            if(origin==null || e.button!=PointerEventData.InputButton.Left) return;
-            if(Row.Id!=origin){CancelDrag();return;}
+            if(pointer!=e.pointerId || e.button!=PointerEventData.InputButton.Left) return;
+            if(scrolling && scroll){scroll.OnDrag(e);return;}
+            if(!Dragging) return;
+            if(!Valid){CancelDrag();return;}
+            gesture=e;
             receiver?.Drag(Row,e.position,false);
-            var scroll=GetComponentInParent<ScrollRect>();
-            if(!scroll || !scroll.viewport || !scroll.vertical) return;
+            }
+        void LateUpdate()
+        {
+            if(!Dragging) return;
+            if(!Valid){CancelDrag();return;}
+            if(!scroll || !scroll.viewport || !scroll.content || !scroll.vertical) return;
+            var e=gesture;
             if(RectTransformUtility.ScreenPointToLocalPointInRectangle(scroll.viewport,e.position,e.pressEventCamera,out var p)){
                 var r=scroll.viewport.rect;
                 float extent=scroll.content.rect.height-r.height;
@@ -69,12 +108,12 @@ namespace ViceEmporium.ViceUI
         public void OnDrop(PointerEventData e)
         {
             if(e.button!=PointerEventData.InputButton.Left || !e.pointerDrag || !Row.ActionButton.IsInteractable()) return;
-            if(e.pointerDrag.TryGetComponent<ViceDragTarget>(out var from) && from.Owner==Owner)
+            if(e.pointerDrag.TryGetComponent<ViceDragTarget>(out var from) && from.pointer==e.pointerId && from.Owner==Owner && from!=this)
                 from.Finish(Row);
         }
         public void OnEndDrag(PointerEventData e)
         {
-            if(e.button==PointerEventData.InputButton.Left) CancelDrag();
+            if(e.pointerId==pointer && e.button==PointerEventData.InputButton.Left) CancelDrag();
         }
     }
 }

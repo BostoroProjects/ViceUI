@@ -93,6 +93,13 @@ namespace ViceEmporium.ViceUI.Editor
                 handle.sizeDelta=new Vector2(20,10);
                 slider.targetGraphic=handle.gameObject.AddComponent<Image>();
                 slider.targetGraphic.color=gold;
+                if(n.spec?.thumbSize>0){
+                    float size=n.spec.thumbSize;
+                    slider.targetGraphic.color=n.spec.thumb;
+                    track.offsetMin=new Vector2(size/2,0);
+                    track.offsetMax=-track.offsetMin;
+                    handle.sizeDelta=new Vector2(size,size-n.h);
+                }
                 slider.fillRect=fill;
                 slider.handleRect=handle;
                 slider.minValue=n.min;
@@ -161,7 +168,15 @@ namespace ViceEmporium.ViceUI.Editor
                     input.text=n.value;
                     ((TMP_Text)input.placeholder).text=n.placeholder;
                     input.customCaretColor=true;
-                    input.caretColor=gold;
+                    input.caretColor=n.spec?.caret??gold;
+                    if(n.spec?.inset?.Length==4){
+                        var pad=n.spec.inset;
+                        input.textViewport.offsetMin=new Vector2(pad[0],pad[1]);
+                        input.textViewport.offsetMax=new Vector2(-pad[2],-pad[3]);
+                        var hint=(TMP_Text)input.placeholder;
+                        hint.fontStyle=FontStyles.Normal;
+                        hint.alignment=input.textComponent.alignment;
+                    }
                     control=input;
                 }
             }

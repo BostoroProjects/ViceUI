@@ -1526,6 +1526,10 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
     optionValues:el.options?[...el.options].map(o=>o.value):[],
     mask:el.options?[...el.options].reduce((m,o,i)=>o.selected?m|(1<<i):m,0):0,
     accent:s.accentColor==='auto'?color('rgb(255, 63, 168)'):color(s.accentColor),
+    caret:control?color(s.caretColor==='auto'?s.color:s.caretColor):undefined,
+    inset:control?[s.paddingLeft,s.paddingBottom,s.paddingRight,s.paddingTop].map(x=>parseFloat(x)+parseFloat(s.borderTopWidth)):undefined,
+    thumb:control&&s.getPropertyValue('--vice-thumb').trim()?color(s.getPropertyValue('--vice-thumb').trim()):undefined,
+    thumbSize:control?parseFloat(s.getPropertyValue('--vice-thumb-size'))||0:0,
     hint:el.matches('input,textarea')?color(getComputedStyle(el,'::placeholder').color):undefined,
     row:el.options?color(getComputedStyle(el.options[0]).color):undefined,
     rowBg:el.options?color(getComputedStyle(el.options[0]).backgroundColor):undefined,
@@ -2195,7 +2199,7 @@ try{
  // Palettes may change colours and atlas pixels but not layout, behaviour or text.
  function compatible(a,b){
   if(a.spec||b.spec){
-   const behavior=({skins,labels,accent,hint,row,rowBg,...rest}={})=>rest;
+   const behavior=({skins,labels,accent,caret,thumb,hint,row,rowBg,...rest}={})=>rest;
    if(JSON.stringify(behavior(a.spec))!==JSON.stringify(behavior(b.spec)))throw Error(variant+' changes control behaviour on '+a.id);
   }
   const ignore=new Set(['spec','ink','bg','tile','children','states','hoverFrames','atlasWidth','atlasHeight','tiles','meta']);

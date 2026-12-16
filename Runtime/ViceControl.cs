@@ -26,7 +26,9 @@ namespace ViceEmporium.ViceUI
             public bool required,readOnly,multiple,close,validate;
             public string[] optionValues,panels;
             public string tabPanel,context,tooltip;
-            public Color accent,hint,row,rowBg;
+            public Color accent,hint,row,rowBg,caret,thumb;
+            public float thumbSize;
+            public float[] inset;
             public ViceSkinState[] skins;
             public LabelStyle[] labels;
         }
@@ -37,9 +39,9 @@ namespace ViceEmporium.ViceUI
         public void ApplyTheme(int index){
             if(themes==null || index>=themes.Length) return;
             spec=themes[index];
-            if(Native is TMP_InputField input) input.placeholder.color=spec.hint;
+            if(Native is TMP_InputField input){input.placeholder.color=spec.hint;input.caretColor=spec.caret;}
             if(Native is Toggle toggle) toggle.graphic.color=spec.accent;
-            if(Native is Slider slider) slider.fillRect.GetComponent<Image>().color=spec.accent;
+            if(Native is Slider slider){slider.fillRect.GetComponent<Image>().color=spec.accent;if(spec.thumbSize>0) slider.targetGraphic.color=spec.thumb;}
             if(Native is TMP_Dropdown menu){
                 menu.itemText.color=spec.row;
                 menu.template.GetComponent<Image>().color=spec.rowBg.a>0?spec.rowBg:spec.skins[0].bg;
@@ -141,6 +143,13 @@ namespace ViceEmporium.ViceUI
             Action?.Invoke(this);
             Confirmed?.Invoke(this);
         }
+        bool wasAvailable;
+        void LateUpdate(){
+            if(Native && wasAvailable!=Native.IsInteractable()){
+                down=false;
+                Paint();
+            }
+        }
         void OnEnable()=>Paint();
         void OnDisable(){ hover=down=focus=false; }
         public void OnPointerClick(PointerEventData e){
@@ -151,11 +160,12 @@ namespace ViceEmporium.ViceUI
         public void OnDeselect(BaseEventData e){focus=down=false;Paint();}
         public void OnPointerEnter(PointerEventData e){hover=true;Paint();if(Available) Form?.Popup(spec.tooltip,e,true);}
         public void OnPointerExit(PointerEventData e){hover=false;Paint();Form?.Popup(spec.tooltip,e,false);}
-        public void OnPointerDown(PointerEventData e){down=true;Paint();}
+        public void OnPointerDown(PointerEventData e){down=Available && e.button==PointerEventData.InputButton.Left;Paint();}
         public void OnPointerUp(PointerEventData e){down=false;Paint();}
         public void Paint()
         {
             if(spec==null) return;
+            wasAvailable=Native.IsInteractable();
             int state=!Native.IsInteractable()?4:down&&hover?2:Native is ViceButton b && b.Latched?5:focus?3:hover?1:0;
             if(captions!=null && spec.labels!=null) for(int i=0;i<captions.Length && i<spec.labels.Length;i++)
                 if(captions[i]) captions[i].color=spec.labels[i].colors[state];

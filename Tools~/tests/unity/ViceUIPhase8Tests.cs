@@ -121,6 +121,74 @@ static class ViceUIPhase8Tests
                 camera.targetTexture=null;rt.Release();
             }
             Check(clicks==3 && cancels==3,"exactly once on reopen");
+            var field=(TMP_InputField)f["alias"].Native;
+            field.ForceLabelUpdate();
+            field.textComponent.ForceMeshUpdate();
+            field.selectionAnchorPosition=1;
+            field.selectionFocusPosition=3;
+            field.selectionStringAnchorPosition=1;
+            field.selectionStringFocusPosition=3;
+            Check(field.selectionStringFocusPosition==3 && field.selectionStringAnchorPosition==1,"TMP cursor and selection");
+            var append=typeof(TMP_InputField).GetMethod("Append",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance,null,new[]{typeof(string)},null);
+            append.Invoke(field,new object[]{"аб"});
+            Check(field.text=="Ёабк" && field.stringPosition==3,"TMP Cyrillic replacement via paste path: "+field.text);
+            Check(field.textViewport.offsetMin.x==20,"CSS input padding");
+            Check(((Slider)f["gain"].Native).handleRect.sizeDelta.x==30,"CSS thumb width");
+            f["yes"].gameObject.GetComponentInParent<ViceForm>(true);
+            f["apply"].Native.Select();
+            Submit("apply");
+            var axis=new AxisEventData(es){moveDir=MoveDirection.Right,moveVector=Vector2.right};
+            ExecuteEvents.Execute(f["yes"].gameObject,axis,ExecuteEvents.moveHandler);
+            Check(es.currentSelectedGameObject==f["no"].gameObject,"gamepad move right in dialog");
+            ExecuteEvents.Execute(es.currentSelectedGameObject,data,ExecuteEvents.cancelHandler);
+            Check(es.currentSelectedGameObject==f["apply"].gameObject,"gamepad cancel");
+            var pointer=new PointerEventData(es);
+            var apply=f["apply"].gameObject;
+            ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerEnterHandler);
+            ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerDownHandler);
+            ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerExitHandler);
+            ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerUpHandler);
+            Check(clicks==4,"release outside");
+            var host=new GameObject("rows",typeof(RectTransform),typeof(Phase8Owner)).GetComponent<Phase8Owner>();
+            var rect=(RectTransform)host.transform;
+            ViceBindings Row(string id){
+                var go=new GameObject(id,typeof(RectTransform),typeof(Button),typeof(ViceBindings),typeof(ViceDragTarget));
+                go.transform.SetParent(rect,false);
+                var r=go.GetComponent<ViceBindings>();
+                r.Configure(Array.Empty<ViceBindings.Field>(),id);
+                return r;
+            }
+            var source=Row("first");var dest=Row("second");
+            pointer.pointerDrag=source.gameObject;
+            void Begin()=>ExecuteEvents.Execute(source.gameObject,pointer,ExecuteEvents.beginDragHandler);
+            void End()=>ExecuteEvents.Execute(source.gameObject,pointer,ExecuteEvents.endDragHandler);
+            void Drop()=>ExecuteEvents.Execute(dest.gameObject,pointer,ExecuteEvents.dropHandler);
+            Begin();pointer.pointerId=9;Drop();End();
+            Check(host.ends==0,"ignore second pointer");
+            pointer.pointerId=-1;Drop();End();
+            Check(host.ends==1 && host.destination=="second","drop once");
+            Begin();End();
+            Check(host.ends==2 && host.destination==null,"release outside list");
+            Begin();source.SetKey("new",null);Drop();End();
+            Check(host.ends==3 && host.destination==null && host.source=="first","cancel before reuse");
+            Begin();rect.sizeDelta+=Vector2.one;Drop();End();
+            Check(host.ends==4 && host.destination==null,"resize cancels transfer");
+            Begin();source.gameObject.SetActive(false);End();
+            Check(host.ends==5 && host.destination==null,"removal cancels transfer");
+            source.gameObject.SetActive(true);
+            var scroll=host.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport=rect;scroll.content=(RectTransform)source.transform;
+            scroll.content.sizeDelta=new Vector2(100,600);
+            scroll.horizontal=false;
+            pointer.position=new Vector2(2,40);
+            Begin();End();
+            Check(host.ends==5 && !pointer.eligibleForClick,"vertical swipe scrolls");
+            scroll.verticalNormalizedPosition=.5f;
+            pointer.position=new Vector2(12,0);Begin();
+            pointer.position=new Vector2(0,-49);
+            source.SendMessage("LateUpdate");
+            Check(scroll.verticalNormalizedPosition<.5f,"stationary edge scroll");
+            End();
             Finish(null);
         }catch(Exception ex){Finish(ex);}
     }
@@ -132,4 +200,13 @@ static class ViceUIPhase8Tests
         if(EditorApplication.isPlaying) EditorApplication.ExitPlaymode();
         EditorApplication.Exit(report.ok?0:2);
     }
+}
+
+public class Phase8Owner : MonoBehaviour, IViceRowActions {
+    public int ends;
+    public string source,destination;
+    public void Hover(ViceBindings row,bool inside){}
+    public void Context(ViceBindings row,Vector2 position){}
+    public void Drag(ViceBindings row,Vector2 position,bool begin){}
+    public void FinishDrag(ViceBindings a,ViceBindings b){ends++;source=a.Id;destination=b?.Id;}
 }
