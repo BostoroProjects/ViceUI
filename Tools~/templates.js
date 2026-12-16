@@ -41,9 +41,23 @@
     props.id=use.id;
     substitute(block,props);
     if(!root.id)root.id=use.id;
-    const slots=block.querySelectorAll('slot');
-    if(slots.length>1||(!slots.length&&use.childElementCount))throw Error('Expected a single slot in '+key);
-    if(slots.length)slots[0].replaceWith(...use.childNodes);
+    root.dataset.viceComponent=key;
+    const slots=new Map();
+    for(const slot of block.querySelectorAll('slot')){
+     const name=slot.name||'';
+     if(slots.has(name))throw Error('Duplicate slot '+name+' in '+key);
+     slots.set(name,slot);
+    }
+    const assigned=new Map();
+    for(const child of [...use.childNodes]){
+     if(child.nodeType!==1 && (child.nodeType!==3||!child.textContent.trim()))continue;
+     const name=child.getAttribute?.('slot')||'';
+     if(!slots.has(name))throw Error('Unknown slot '+name+' in '+key);
+     child.removeAttribute?.('slot');
+     if(!assigned.has(name))assigned.set(name,[]);
+     assigned.get(name).push(child);
+    }
+    for(const [name,slot] of slots)slot.replaceWith(...(assigned.get(name)||slot.childNodes));
     expand(block,[...stack,key]);
     use.replaceWith(block);
    }

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · plain HTML: a second card added in HTML only</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+* { box-sizing: border-box }
+body { margin: 0; font-family: Play }
+.shop { min-height: 100vh; padding: clamp(12px, 3vw, 64px); background: #160e21; color: white }
+header { display: flex; align-items: center; justify-content: space-between }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px }
+article { padding: 1.25rem; border-radius: 16px; background: #372344 }
+button { font: inherit; color: white; background: #722050; transition: transform .15s, background-color .2s }
+button:hover { background: #b32a78; transform: translateY(-2px) }
+@media (max-width: 1600px) { header { flex-wrap: wrap } .cards { gap: 40px } }
+</style></head><body>
+<main class="shop">
+  <header><h1>Магазин</h1><button id="close">Закрыть</button></header>
+  <section class="cards">
+    <article>
+      <h2>Куртка</h2>
+      <p>Цена <strong data-field="price">120</strong> монет</p>
+      <button id="buy">Купить</button>
+    </article>
+    <article>
+      <h2>Шляпа</h2>
+      <p>Цена <strong data-field="price2">80</strong> монет</p>
+      <button id="buy2">Купить</button>
+    </article>
+  </section>
+</main>
+</body></html>

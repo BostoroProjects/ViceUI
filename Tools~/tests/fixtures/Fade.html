@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · group opacity drawn as one layer</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:40px;background:#000}
+/* A faded card: its badge must cover the card, not show the card through it. */
+.card{position:relative;width:400px;height:200px;opacity:.5;background:#ff0000}
+.badge{position:absolute;left:100px;top:50px;width:200px;height:100px;background:#0000ff}
+</style></head><body>
+<main><div class="card" id="card"><div class="badge" id="badge"></div></div></main>
+</body></html>

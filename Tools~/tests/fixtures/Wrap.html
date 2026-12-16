@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · wrapping flex rows: basis, grow, align-content, wrap-reverse</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:40px;background:#151018}
+/* Tags wrap onto lines; each grows from a 160 px basis; the lines sit in the middle of a fixed-height box. */
+.tags{display:flex;flex-wrap:wrap;gap:10px 12px;align-content:center;height:220px;margin-bottom:24px;background:#221a2b}
+.tags span{flex:1 0 160px;padding:8px 12px;background:#3a3046}
+/* The same lines from the bottom up: wrap-reverse, the lines kept together at the start (the bottom). */
+.stack{display:flex;flex-wrap:wrap-reverse;gap:8px;align-content:flex-start;align-items:flex-start;height:200px;background:#221a2b}
+.stack div{width:300px;height:50px;background:#4b2e5c}
+.stack div.tall{height:80px}
+</style></head><body>
+<main>
+ <div class="tags" id="tags"><span id="t1">Одежда</span><span id="t2">Обувь</span><span id="t3">Шляпы</span><span id="t4">Перчатки</span><span id="t5">Шарфы</span><span id="t6">Очки</span><span id="t7">Сумки</span><span id="t8">Ремни</span><span id="t9">Часы</span><span id="t10">Кольца</span><span id="t11">Серьги</span><span id="t12">Браслеты</span></div>
+ <div class="stack" id="stack"><div id="s1"></div><div id="s2" class="tall"></div><div id="s3"></div><div id="s4"></div><div id="s5"></div><div id="s6"></div><div id="s7" class="tall"></div></div>
+</main>
+</body></html>

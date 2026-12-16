@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · phase 6 acceptance: sidebar, catalog, nested grid, table, sticky row</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:24px;background:#151018}
+.app{display:grid;height:1032px;grid-template-columns:280px 1fr;grid-template-rows:auto 1fr auto;
+ grid-template-areas:"head head" "side body" "foot foot";gap:16px}
+.head{grid-area:head;padding:12px 20px;background:#2a1f33}
+.head h1{margin:0;font-size:32px;font-weight:normal}
+.side{grid-area:side;padding:12px;background:#221a2b}
+.side button{display:block;width:100%;min-height:44px;margin:0 0 8px;padding:8px 12px;font:inherit;text-align:left;color:#eee;background:#3a3046;border:0}
+.side button:hover{background:#5a4a66}
+.filters{margin-top:16px;padding:10px;background:#2c2236}
+.filters p{margin:0 0 6px}
+.body{grid-area:body;padding:16px;background:#1d1724;overflow:hidden}
+.foot{grid-area:foot;padding:10px 20px;background:#2a1f33}
+.catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));grid-auto-rows:auto;gap:12px;margin-bottom:20px}
+.card{display:grid;grid-template-columns:64px 1fr;grid-template-rows:auto auto;grid-template-areas:"icon name" "icon price";column-gap:12px;padding:10px;background:#2c2236}
+.icon{grid-area:icon;height:64px;background:#4b2e5c}
+.card h3{grid-area:name;margin:0;font-size:20px;font-weight:normal}
+.card p{grid-area:price;margin:0;color:#c9b}
+.body h2{margin:0 0 10px;font-size:24px;font-weight:normal}
+.wrap{height:220px;overflow-y:auto;background:#221a2b}
+table{width:100%;table-layout:fixed;border-spacing:2px}
+th,td{padding:6px 10px;text-align:left;background:#2c2236}
+th{position:sticky;top:0;background:#372344;font-weight:bold}
+th.price{width:160px}
+</style></head><body>
+<main>
+ <div class="app" id="app">
+  <header class="head" id="head"><h1 id="title" data-loc="shop.title">Лавка</h1></header>
+  <nav class="side" id="side">
+   <button id="all" data-loc="nav.all">Все товары</button><button id="hats" data-loc="nav.hats">Шляпы</button><button id="shoes" data-loc="nav.shoes">Обувь</button>
+   <div class="filters" id="filters"><p id="f1" data-loc="filter.cheap">Дешевле 50</p><p id="f2" data-loc="filter.new">Новинки</p></div>
+  </nav>
+  <section class="body" id="body">
+   <div class="catalog" id="catalog" data-list="cards"><article class="card" data-row="c1" id="c1"><div class="icon" id="c1-icon"></div><h3 id="c1-name" data-field="name">Куртка</h3><p id="c1-price" data-field="price">120 ¢</p></article><article class="card" data-row="c2" id="c2"><div class="icon" id="c2-icon"></div><h3 id="c2-name" data-field="name">Шляпа</h3><p id="c2-price" data-field="price">45 ¢</p></article><article class="card" data-row="c3" id="c3"><div class="icon" id="c3-icon"></div><h3 id="c3-name" data-field="name">Перчатки</h3><p id="c3-price" data-field="price">30 ¢</p></article><article class="card" data-row="c4" id="c4"><div class="icon" id="c4-icon"></div><h3 id="c4-name" data-field="name">Ботинки</h3><p id="c4-price" data-field="price">210 ¢</p></article><article class="card" data-row="c5" id="c5"><div class="icon" id="c5-icon"></div><h3 id="c5-name" data-field="name">Шарф</h3><p id="c5-price" data-field="price">25 ¢</p></article></div>
+   <h2 id="pricesTitle" data-loc="prices.title">Прайс</h2>
+   <div class="wrap" id="wrap"><table id="prices">
+    <thead><tr id="hr"><th id="h1" data-loc="prices.item">Товар</th><th id="h2" class="price" data-loc="prices.price">Цена</th></tr></thead>
+    <tbody id="rows" data-list="rows"><tr data-row="r1" id="r1"><td id="n1" data-field="name">Куртка</td><td id="p1" data-field="price">120</td></tr><tr data-row="r2" id="r2"><td id="n2" data-field="name">Шляпа</td><td id="p2" data-field="price">45</td></tr><tr data-row="r3" id="r3"><td id="n3" data-field="name">Перчатки</td><td id="p3" data-field="price">30</td></tr><tr data-row="r4" id="r4"><td id="n4" data-field="name">Ботинки</td><td id="p4" data-field="price">210</td></tr><tr data-row="r5" id="r5"><td id="n5" data-field="name">Шарф</td><td id="p5" data-field="price">25</td></tr><tr data-row="r6" id="r6"><td id="n6" data-field="name">Очки</td><td id="p6" data-field="price">80</td></tr></tbody></table></div>
+  </section>
+  <footer class="foot" id="foot"><span id="note" data-loc="shop.note">Цены в монетах клуба</span></footer>
+ </div>
+</main>
+</body></html>

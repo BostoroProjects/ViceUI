@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · relayout, long text</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#120a18;color:#f3e6ff;font:18px/24px Play}
+main{width:1920px;height:1080px;position:relative}
+#row{position:absolute;left:40px;top:40px;width:1100px;display:flex;gap:12px;align-items:center}
+.chip{padding:6px 12px;border:1px solid #ff3fa8;font:18px/24px Play;white-space:nowrap}
+#chipB{font-weight:bold;letter-spacing:1px}
+#column{position:absolute;left:40px;top:200px;width:360px;display:flex;flex-direction:column;gap:8px}
+.desc{font:16px/22px Play;padding:4px 8px;border-left:2px solid #e9b25c}
+/* A footer row aligned to the end whose labels keep a minimum width (the chip's hints), and a card
+   column centred on both axes whose name wraps (the chip's application card). */
+#end{position:absolute;left:40px;top:120px;width:600px;height:40px;display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.hint{min-width:76px;font:15px Play;letter-spacing:.45px}
+#card{position:absolute;left:700px;top:200px;width:202px;height:184px;display:flex;flex-direction:column;justify-content:center;align-items:center;border:3px solid #d4a155}
+#cardName{width:180px;font:bold 18px/29px Play;text-align:center}
+#cardSub{width:180px;margin-top:4px;font:15px/26px Play;text-align:center}
+</style></head><body>
+<main id="relayout">
+ <div id="row" data-layout>
+  <span id="chipA" class="chip">Очень длинная подпись кнопки</span>
+  <span id="chipB" class="chip">Сосед</span>
+  <span id="chipC" class="chip">Третий</span>
+ </div>
+ <div id="column" data-layout>
+  <div id="desc" class="desc">Длинное описание, которое переносится на несколько строк внутри колонки шириной 360 пикселей и сдвигает следующий блок вниз.</div>
+  <div id="after" class="desc">Следующий блок</div>
+ </div>
+ <div id="end" data-layout>
+  <span id="endA" class="hint">ВЫБРАТЬ ЛЮБОЕ ПРИЛОЖЕНИЕ</span>
+  <span id="endB" class="hint">ЗАКРЫТЬ</span>
+ </div>
+ <div id="card" data-layout>
+  <b id="cardName">ПРОГРЕССИЯ МАНЬЯЧКА</b>
+  <small id="cardSub">Карта технологий</small>
+ </div>
+</main>
+</body></html>

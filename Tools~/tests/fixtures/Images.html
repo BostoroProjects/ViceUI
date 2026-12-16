@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · images: object-fit, object-position, SVG</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:40px;background:#14101a}
+.row{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:24px}
+.frame{width:220px;height:140px;background:#2a2238}
+img.fit{width:220px;height:140px;display:block;background:#2a2238}
+#fill{object-fit:fill}
+#contain{object-fit:contain}
+#cover{object-fit:cover}
+#none{object-fit:none}
+#scaledown{object-fit:scale-down}
+#pos{object-fit:cover;object-position:right 10px top 0}
+#tallcover{object-fit:cover;object-position:50% 80%}
+#tallcontain{object-fit:contain;object-position:left center}
+#svgimg{width:96px;height:96px}
+#svgbig{width:180px;height:120px;object-fit:contain}
+#inline{width:120px;height:120px}
+#bgimg{width:300px;height:120px;background:#1d2a3a url(Assets/ViceUITests/icon.png) no-repeat 20px 50%/48px 48px;border-radius:10px}
+#avatar{width:96px;height:96px;border-radius:50%;object-fit:cover}
+</style></head><body>
+<main>
+ <div class="row">
+  <img class="fit" id="fill" src="Assets/ViceUITests/wide.png" alt="">
+  <img class="fit" id="contain" src="Assets/ViceUITests/wide.png" alt="">
+  <img class="fit" id="cover" src="Assets/ViceUITests/wide.png" alt="">
+  <img class="fit" id="none" src="Assets/ViceUITests/wide.png" alt="">
+  <img class="fit" id="scaledown" src="Assets/ViceUITests/icon.png" alt="">
+  <img class="fit" id="pos" src="Assets/ViceUITests/wide.png" alt="">
+ </div>
+ <div class="row">
+  <img class="fit" id="tallcover" src="Assets/ViceUITests/tall.jpg" alt="">
+  <img class="fit" id="tallcontain" src="Assets/ViceUITests/tall.jpg" alt="">
+  <img id="svgimg" src="Assets/ViceUITests/star.svg" alt="">
+  <img id="svgbig" src="Assets/ViceUITests/star.svg" alt="">
+  <svg id="inline" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="#58f0d4" stroke-width="8"/><path d="M30 50h40" stroke="#ff2d95" stroke-width="6"/></svg>
+  <div id="bgimg"></div>
+  <img id="avatar" src="Assets/ViceUITests/tall.jpg" alt="" data-field="avatar">
+ </div>
+</main></body></html>

@@ -20,12 +20,13 @@ namespace ViceEmporium.ViceUI
         public void Set(string theme)
         {
             int index=Array.IndexOf(names,theme);
-            if(index<0) throw new ArgumentException("Unknown Vice UI theme "+theme);
+            if(index<0) throw new ArgumentException("Unknown Vice UI theme "+theme+". Declare it in data-themes and rebuild. Available: "+string.Join(", ",names));
             if(index==active)return;
             // Include inactive panels and pooled rows created since the last change.
             GetComponentsInChildren(true,targets);
             foreach(var target in targets) target.Apply(index);
             targets.Clear();
+            foreach(var c in GetComponentsInChildren<ViceControl>(true)) c.ApplyTheme(index);
             active=index;
         }
     }

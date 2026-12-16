@@ -15,6 +15,20 @@ namespace ViceEmporium.ViceUI
             public ViceTransform.Pose pose;
         }
 
+        [System.Serializable] public class Channel
+        {
+            public float seconds,delay;
+            public bool steps;
+            public float[] samples;
+            public float At(float elapsed){
+                if(elapsed<delay) return 0;
+                if(seconds<=0 || elapsed>=seconds+delay) return 1;
+                float x=(elapsed-delay)/seconds*(samples.Length-1);
+                int i=Mathf.Min((int)x,samples.Length-2);
+                return steps?samples[i]:Mathf.Lerp(samples[i],samples[i+1],x-i);
+            }
+        }
+        public Channel[] channels;
         [SerializeField] Look[] looks;
         [SerializeField] ViceTransform affine;
         ViceTransform.Pose fromPose;
@@ -97,13 +111,37 @@ namespace ViceEmporium.ViceUI
                 (state==SelectionState.Normal || state==SelectionState.Highlighted);
             float end=state==SelectionState.Highlighted?1:0;
             if(!fade) hoverProgress=0;
-            if (instant || !Application.isPlaying || !isActiveAndEnabled || (seconds<=0 && delay<=0))
+            if (ViceMotion.ReducedMotion || instant || !Application.isPlaying || !isActiveAndEnabled || (seconds<=0 && delay<=0))
             {
                 if(fade) SampleHover(end);
                 else if(targetGraphic is RawImage raw)raw.uvRect=target.uv;
                 Apply(target,1,transform.localScale,group.alpha,targetGraphic.color);
             }
-            else tween=StartCoroutine(Blend(target,fade,end));
+            else tween=StartCoroutine(channels?.Length==4?BlendChannels(target,fade,end):Blend(target,fade,end));
+        }
+
+        System.Collections.IEnumerator BlendChannels(Look target,bool fade,float end)
+        {
+            float duration=0;
+            foreach(var channel in channels) duration=Mathf.Max(duration,channel.seconds+channel.delay);
+            var scale=transform.localScale;
+            var alpha=group.alpha;
+            var color=targetGraphic.color;
+            var ink=label?label.color:Color.white;
+            float start=hoverProgress;
+            for(float t=0;;t+=Time.unscaledDeltaTime){
+                float move=channels[0].At(t),bg=channels[2].At(t);
+                if(affine) affine.Apply(ViceTransform.Pose.Lerp(fromPose,target.pose,move));
+                else transform.localScale=Vector3.Lerp(scale,new Vector3(target.sx,target.sy,1),move);
+                group.alpha=Mathf.Lerp(alpha,target.alpha,channels[1].At(t));
+                if(fade) SampleHover(Mathf.Lerp(start,end,bg));
+                else if(targetGraphic is RawImage raw){ if(t>=channels[2].delay) raw.uvRect=target.uv; }
+                else targetGraphic.color=Color.Lerp(color,target.bg,bg);
+                if(label) label.color=Color.Lerp(ink,target.ink,channels[3].At(t));
+                if(t>=duration) break;
+                yield return null;
+            }
+            tween=null;
         }
 
         System.Collections.IEnumerator Blend(Look target,bool fade,float end)

@@ -6,7 +6,8 @@ namespace ViceEmporium.ViceUI
     {
         [System.Serializable] public struct Frame { public float x,y,sx,sy,alpha; public ViceTransform.Pose pose; }
         [SerializeField] ViceTransform affine;
-        [System.Serializable] public class Track { public Frame[] frames; public float seconds,delay; public bool loop,reverse,alternate,backwards,forwards,paused; public int repeats; }
+        [System.Serializable] public class Track : Clock { public Frame[] frames; public Clock opacityClock; }
+        [System.Serializable] public class Clock { public float seconds,delay; public bool loop,reverse,alternate,backwards,forwards,paused; public int repeats; }
         [SerializeField] Track track;
         [SerializeField] CanvasGroup group;
         [SerializeField] Vector2 origin;
@@ -17,7 +18,30 @@ namespace ViceEmporium.ViceUI
         [SerializeField] Rect initialUV;
         [SerializeField] ViceTransform.Pose initialPose;
         bool restored;
-        public float Duration=>track.loop?float.PositiveInfinity:Mathf.Max(0,track.delay+track.seconds*Mathf.Max(1,track.repeats));
+        public static bool ReducedMotion {get;set;}
+        public float Position {get;private set;}
+        public bool Paused {get;private set;}
+        public void Pause()=>Paused=true;
+        public void Resume()=>Paused=false;
+        public void Restart(){
+            StopAllCoroutines();
+            Paused=false;
+            Seek(0);
+            if(isActiveAndEnabled && !managed && Application.isPlaying) StartCoroutine(Play());
+        }
+        static float Length(Clock c)=>c.loop?float.PositiveInfinity:Mathf.Max(0,c.delay+c.seconds*Mathf.Max(1,c.repeats));
+        bool Independent=>track.opacityClock!=null && track.opacityClock.seconds>0;
+        public float Duration=>Independent?Mathf.Max(Length(track),Length(track.opacityClock)):Length(track);
+        public void ChangeTrack(Track value){
+            if(value?.frames==null || value.frames.Length<2)return;
+            track=value;
+            restored=false;
+            Seek(Position);
+            if(isActiveAndEnabled && !managed && Application.isPlaying){
+                StopAllCoroutines();
+                StartCoroutine(Play());
+            }
+        }
         public void Manage()=>managed=true;
 
         public void ConfigurePaint(UnityEngine.UI.RawImage image,Rect[] tiles)
@@ -39,20 +63,17 @@ namespace ViceEmporium.ViceUI
         void OnEnable()
         {
             if(!Application.isPlaying||managed||track==null)return;
-            if(track.paused) Seek(0);
-            else StartCoroutine(Play());
+            Paused=track.paused;
+            Seek(0);
+            StartCoroutine(Play());
         }
         void OnDisable()=>StopAllCoroutines();
         System.Collections.IEnumerator Play()
         {
-            float elapsed=0;
-            while(elapsed<Duration)
-            {
-                Seek(elapsed);
+            while(Position<Duration){
                 yield return null;
-                elapsed+=Time.unscaledDeltaTime;
+                if(!Paused) Seek(Mathf.Min(Duration,Position+Time.unscaledDeltaTime));
             }
-            Seek(Duration);
         }
 
         void Restore()
@@ -71,19 +92,27 @@ namespace ViceEmporium.ViceUI
 
         public void Seek(float seconds)
         {
-            int repeats=Mathf.Max(1,track.repeats);
-            float local=seconds-track.delay;
-            bool ended=!track.loop && seconds>=Duration;
-            if((local<0&&!track.backwards)||(ended&&!track.forwards&&track.repeats>0))
-            {
-                Restore();
-                return;
-            }
-            float cycle=Mathf.Max(0,local)/track.seconds;
+            Position=seconds;
+            float t=Progress(track,seconds);
+            if(t<0) Restore(); else Sample(t);
+            if(!Independent)return;
+            float fade=Progress(track.opacityClock,seconds);
+            var frames=track.frames;
+            float pos=Mathf.Clamp01(fade)*(frames.Length-1);
+            int i=Mathf.Min((int)pos,frames.Length-2);
+            group.alpha=fade<0?initialAlpha:Mathf.Lerp(frames[i].alpha,frames[i+1].alpha,pos-i);
+        }
+
+        static float Progress(Clock c,float seconds)
+        {
+            int repeats=Mathf.Max(1,c.repeats);
+            float local=seconds-c.delay;
+            bool ended=ReducedMotion || !c.loop && seconds>=Length(c);
+            if(!ReducedMotion && (local<0&&!c.backwards || ended&&!c.forwards&&c.repeats>0)) return -1;
+            float cycle=Mathf.Max(0,local)/c.seconds;
             int index=ended?repeats-1:Mathf.FloorToInt(cycle);
             float t=ended?1:cycle-index;
-            if(track.reverse^(track.alternate&&(index&1)!=0))t=1-t;
-            Sample(t);
+            return c.reverse^(c.alternate&&(index&1)!=0)?1-t:t;
         }
 
         public void Sample(float progress)

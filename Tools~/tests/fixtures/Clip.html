@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · plain overflow: clipped row, scroll list, clipped box</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}body{margin:0;font-family:Play;color:#fff}
+main{min-height:100vh;background:#151018;padding:40px}
+.row{display:flex;gap:10px;width:300px;overflow:hidden;background:#333}
+.row div{flex:none;width:120px;height:40px;background:#722050}
+.list{display:flex;flex-direction:column;height:120px;width:300px;overflow-y:auto;background:#222}
+.list div{flex:none;height:40px;border-bottom:1px solid #444}
+.box{width:200px;height:30px;overflow:hidden;white-space:nowrap}
+.box div{width:400px;height:30px;background:#b32a78}
+</style></head><body>
+<main>
+ <div class="row"><div></div><div></div><div></div></div>
+ <div class="list"><div>Один</div><div>Два</div><div>Три</div><div>Четыре</div><div>Пять</div></div>
+ <section class="box"><div></div></section>
+</main></body></html>

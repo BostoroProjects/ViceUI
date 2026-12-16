@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · plain tags: lists with markers, mixed text, table, pre</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+body{margin:0;font-family:Play;color:#eee}
+main{padding:32px;min-height:100vh;box-sizing:border-box;background:#151018}
+table{border-collapse:collapse}td,th{border:1px solid #666;padding:4px 8px}
+pre{font-family:Play;background:#222;padding:8px}
+hr{border:0;border-top:2px solid #b32a78}
+</style></head><body>
+<main>
+ <h1>Заголовок</h1>
+ <p>Обычный текст с <a>ссылкой</a> и <b>жирным</b>.</p>
+ <ul><li>Один</li><li>Два <b>жирно</b></li></ul>
+ <ol start="3"><li>Первый<ul style="list-style-type:'- '"><li>Вложенный</li></ul></li><li>Второй</li></ol>
+ <ul style="list-style-position:inside"><li>Внутри</li></ul>
+ <ul style="list-style-type:georgian"><li>Без маркера</li></ul>
+ <div>Цена <b>12</b><button id="buy">Купить</button></div>
+ <dl><dt>Срок</dt><dd>3 дня</dd></dl>
+ <hr>
+ <figure><figcaption>Подпись</figcaption></figure>
+ <pre>let x = 1;
+x += 2;</pre>
+ <table><thead><tr><th>Товар</th><th>Цена</th></tr></thead>
+  <tbody><tr><td>Куртка</td><td>120</td></tr><tr><td colspan="2">Итого</td></tr></tbody></table>
+</main>
+</body></html>

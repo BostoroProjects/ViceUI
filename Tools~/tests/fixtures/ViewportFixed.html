@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Vice UI · fixed composition with @media on width and height</title>
+<style>
+/* A fixed 1920x1080 composition. Width and height of the window change the panel independently;
+   data-widths is not used, so profiles come from these rules. */
+*{box-sizing:border-box;margin:0;padding:0;border:none;font:inherit;color:inherit;white-space:nowrap}
+main{position:relative;width:1920px;height:1080px;background:#160d1e;color:#f4e7fa;font:24px sans-serif}
+#panel{position:absolute;left:160px;top:140px;width:1600px;height:600px;background:#2f1a32}
+#label{position:absolute;left:24px;top:20px;width:600px;height:40px}
+@media (min-aspect-ratio:2/1){#panel{left:60px;width:1800px}}
+@media (min-height:900px) and (max-aspect-ratio:3/2){#panel{top:60px;height:900px}}
+</style></head><body><main id="probe">
+<section id="panel"><span id="label">Panel</span></section>
+</main></body></html>

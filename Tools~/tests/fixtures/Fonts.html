@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · fonts and text layout</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-Regular.ttf)}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-Medium.ttf);font-weight:500}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-SemiBold.ttf);font-weight:600}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-Bold.ttf);font-weight:700}
+@font-face{font-family:"Chakra Petch";src:url(fonts/ChakraPetch-Italic.ttf);font-style:italic}
+@font-face{font-family:Russo;src:url(fonts/RussoOne-Regular.ttf)}
+/* The original chip falls back to Play Regular for every weight. */
+@font-face{font-family:PlayFallback;src:url(fonts/Play-Regular.ttf);font-weight:100 900}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#120a18;color:#f3e6ff;font:18px/26px Play}
+main{width:1920px;height:1080px;position:relative;display:grid;grid-template-columns:repeat(4,460px);gap:10px 12px;align-content:start;padding:14px}
+main>*{background:#21162b}
+.chakra{font-family:"Chakra Petch",Play}
+.orig{font-family:"Chakra Petch",PlayFallback}
+#playBold,#chakraBold,#origBold,#mixBold{font-weight:bold}
+#chakraMedium{font-weight:500}#chakraSemi{font-weight:600}#chakraItalic{font-style:italic}
+#russo{font:34px/44px Russo}
+#tiny{font-size:12px;line-height:16px}#title34{font:bold 34px/48px Play}#title46{font:bold 46px/62px Play}#huge{font:70px/90px Russo}
+#arrows{font-family:Play,"Chakra Petch"}
+#spaced1{letter-spacing:1px}#spaced3{letter-spacing:3px;font-weight:500}
+#words{word-spacing:6px}
+#centered{text-align:center;letter-spacing:2px}#right{text-align:right;letter-spacing:2px}
+#para{width:420px;line-height:26px}
+#breaks{line-height:24px}
+#normalLine{line-height:normal}
+#nbsp{width:180px}
+#longWord{width:300px;overflow:hidden}
+#anywhere{width:300px;overflow-wrap:anywhere}
+#breakAll{width:200px;word-break:break-all}
+#ellipsis{width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#clamp{width:300px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:24px}
+#upper{text-transform:uppercase}#lower{text-transform:lowercase}#capital{text-transform:capitalize}
+#under{text-decoration:underline}#strike{text-decoration:line-through}
+#pre{white-space:pre}#preLine{white-space:pre-line}#preWrap{white-space:pre-wrap;width:300px}
+#button{height:56px;display:flex;align-items:center;justify-content:center;font:bold 20px/28px Play;border:2px solid #ff3fa8;padding:0 18px}
+#padded{padding:9px 14px 5px 22px;border-left:3px solid #e9b25c}
+#lang{font-family:"Chakra Petch",Play;font-weight:600}
+:lang(ru) #lang{font-family:Play;font-weight:bold}
+#rich{width:440px}#rich em{color:#e9b25c}#rich u{color:#ff3fa8}
+#bound b{color:#e9b25c}
+</style></head><body>
+<main id="fonts" data-langs="en de">
+<div id="play">Gear 12,5 % — Straße ÄÖÜ</div>
+<div id="playBold">Gear 12,5 % — Straße ÄÖÜ</div>
+<div id="chakra" class="chakra">Gear 12,5 % — Straße ÄÖÜ</div>
+<div id="chakraMedium" class="chakra">Gear 12,5 % — Straße</div>
+<div id="chakraSemi" class="chakra">Gear 12,5 % — Straße</div>
+<div id="chakraBold" class="chakra">Gear 12,5 % — Straße</div>
+<div id="chakraItalic" class="chakra">Gear 12,5 % — Straße</div>
+<div id="russo">Gear 12,5 % — Russo</div>
+<div id="mix" class="chakra">ЧИП / Gear 12,5 % — Straße</div>
+<div id="mixBold" class="chakra">ЧИП / Gear 12,5 % — Straße</div>
+<div id="origBold" class="orig">ЧИП / Gear 12,5 % — Straße</div>
+<div id="symbols">Ёё ₽ € $ £ ½ ¼ … № «» “” × ° ±</div>
+<div id="arrows">→ Gear ← ↑ ↓ Enter</div>
+<div id="tiny">Мелкий текст 12/16 · small text</div>
+<div id="title34">ЧИП 34/48</div>
+<div id="title46">ПРИЛОЖЕНИЯ</div>
+<div id="huge">ЧИП 70</div>
+<div id="spaced1">ПРОГРЕССИЯ 1px</div>
+<div id="spaced3" class="chakra">INVENTORY 3px</div>
+<div id="words">Слова с увеличенным интервалом</div>
+<div id="centered">ПО ЦЕНТРУ</div>
+<div id="right">СПРАВА</div>
+<div id="para">Длинный абзац переносится по словам внутри блока шириной 420 пикселей, сохраняя интервал строк 26 пикселей и шрифт Play.</div>
+<div id="breaks">Первая строка<br>Вторая строка<br>Третья</div>
+<div id="normalLine">line-height: normal — Ёё</div>
+<div id="nbsp">Цена 12&nbsp;500&nbsp;₽ и ещё 7&nbsp;300&nbsp;₽ сверху</div>
+<div id="longWord">Donaudampfschifffahrtsgesellschaftskapitän</div>
+<div id="anywhere">Donaudampfschifffahrtsgesellschaftskapitän</div>
+<div id="breakAll">Kurze Wörter brechen überall um</div>
+<div id="ellipsis">Очень длинное название модуля в одну строку</div>
+<div id="clamp">Описание предмета занимает больше двух строк и обрезается многоточием на второй строке</div>
+<div id="upper">Straße und Größe</div>
+<div id="lower">ГРОМКИЙ Текст</div>
+<div id="capital">hello world of fonts</div>
+<div id="under">Подчёркнутый текст</div>
+<div id="strike">Зачёркнутый текст</div>
+<div id="pre">a   b    c</div>
+<div id="preLine">Первая   строка
+вторая    строка</div>
+<div id="preWrap">Пробелы   сохраняются   и   строки   переносятся   тоже</div>
+<button id="button">ВЫБРАТЬ</button>
+<div id="padded">Отступы и рамка</div>
+<div id="lang">Язык · Language</div>
+<div id="rich">Цена: <strong>12 500 ₽</strong> за <em>день</em>, <u>подчёркнуто</u> и <s>зачёркнуто</s><br><small>мелко</small> H<sub>2</sub>O и x<sup>2</sup> — конец строки</div>
+<div id="bound">Осталось <b data-field="count">12</b> из <span data-loc="ui.total">20</span> попыток</div>
+<div id="richChain" class="chakra">ЧИП <strong>Gear</strong> — <em>Straße</em></div>
+</main>
+</body></html>

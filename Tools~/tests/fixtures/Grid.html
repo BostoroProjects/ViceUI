@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · placed grids: areas, fr rows, nested grids</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:24px;background:#151018}
+/* The page: a header and a footer across, a sidebar and the body between them; the body row takes what is left. */
+.app{display:grid;height:1000px;grid-template-columns:260px 1fr;grid-template-rows:auto 1fr auto;
+ grid-template-areas:"head head" "side body" "foot foot";gap:16px}
+.head{grid-area:head;padding:12px 20px;background:#2a1f33}
+.head h1{margin:0;font-size:32px;font-weight:normal}
+.side{grid-area:side;padding:12px;background:#221a2b}
+.side button{display:block;width:100%;height:44px;margin:0 0 8px;font:inherit;color:#eee;background:#3a3046;border:0}
+.body{grid-area:body;padding:16px;background:#1d1724}
+.foot{grid-area:foot;padding:10px 20px;background:#2a1f33}
+/* The catalog flows cards into as many 220 px columns as fit; each card is a grid of its own (icon beside name and price). */
+.catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));grid-auto-rows:auto;gap:12px}
+.card{display:grid;grid-template-columns:64px 1fr;grid-template-rows:auto auto;grid-template-areas:"icon name" "icon price";
+ column-gap:12px;padding:10px;background:#2c2236}
+.icon{grid-area:icon;height:64px;background:#4b2e5c}
+.card h3{grid-area:name;margin:0;font-size:20px;font-weight:normal}
+.card p{grid-area:price;margin:0;color:#c9b}
+</style></head><body>
+<main>
+ <div class="app" id="app">
+  <header class="head" id="head"><h1 id="title">Лавка</h1></header>
+  <nav class="side" id="side"><button id="all">Все</button><button id="hats">Шляпы</button><button id="shoes">Обувь</button></nav>
+  <section class="body" id="body"><div class="catalog" id="catalog" data-list="cards"><article class="card" data-row="c1" id="c1"><div class="icon" id="c1-icon"></div><h3 id="c1-name" data-field="name">Куртка</h3><p id="c1-price" data-field="price">120 ¢</p></article><article class="card" data-row="c2" id="c2"><div class="icon" id="c2-icon"></div><h3 id="c2-name" data-field="name">Шляпа</h3><p id="c2-price" data-field="price">45 ¢</p></article><article class="card" data-row="c3" id="c3"><div class="icon" id="c3-icon"></div><h3 id="c3-name" data-field="name">Перчатки</h3><p id="c3-price" data-field="price">30 ¢</p></article><article class="card" data-row="c4" id="c4"><div class="icon" id="c4-icon"></div><h3 id="c4-name" data-field="name">Ботинки</h3><p id="c4-price" data-field="price">210 ¢</p></article><article class="card" data-row="c5" id="c5"><div class="icon" id="c5-icon"></div><h3 id="c5-name" data-field="name">Шарф</h3><p id="c5-price" data-field="price">25 ¢</p></article></div></section>
+  <footer class="foot" id="foot"><span id="note">5 товаров</span></footer>
+ </div>
+</main>
+</body></html>

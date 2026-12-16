@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · shadows, glow and neon</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;font-weight:700;src:url(fonts/Play-Bold.ttf)}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.3 Play;color:#eee}
+main{min-height:100vh;padding:60px;background:#120d18}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:60px 70px}
+.card{height:130px;padding:18px;border-radius:14px;background:#231a33}
+#multi{box-shadow:0 2px 4px rgba(0,0,0,.6),0 12px 28px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.08)}
+#inset{box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 -12px 24px rgba(0,0,0,.6)}
+#neon{border:2px solid #ff2d95;box-shadow:0 0 6px #ff2d95,0 0 22px rgba(255,45,149,.7),inset 0 0 14px rgba(255,45,149,.45)}
+#offset{box-shadow:14px 10px 0 -4px #58f0d4}
+#drop{background:#ffb000;border-radius:50% 10px;filter:drop-shadow(6px 8px 6px rgba(0,0,0,.7))}
+#glowbox{background:#1b2c66;box-shadow:0 0 40px 6px rgba(88,140,255,.55)}
+.label{font-size:34px;line-height:1.2}
+#title{color:#fff;text-shadow:0 3px 0 #000}
+#glow{color:#ffe6f4;text-shadow:0 0 4px #ff2d95,0 0 14px #ff2d95,0 0 28px rgba(255,45,149,.8)}
+#soft{color:#58f0d4;text-shadow:4px 4px 6px rgba(0,0,0,.9)}
+</style></head><body>
+<main><div class="grid">
+ <div class="card" id="multi"></div>
+ <div class="card" id="inset"></div>
+ <div class="card" id="neon"></div>
+ <div class="card" id="offset"></div>
+ <div class="card" id="drop"></div>
+ <div class="card" id="glowbox"></div>
+ <span class="label" id="title" data-field="title">Заголовок</span>
+ <span class="label" id="glow" data-field="glow">НЕОН</span>
+ <span class="label" id="soft" data-field="soft">Мягкая тень</span>
+</div></main>
+</body></html>

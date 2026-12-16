@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · font errors</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:RussoWoff;src:url(fonts/RussoOne-Regular.woff) format("woff")}
+@font-face{font-family:Russo;src:url(fonts/RussoOne-Regular.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font:18px/26px Play;color:#fff;background:#111}
+main{width:1920px;height:1080px;position:relative;display:flex;flex-direction:column;gap:8px;padding:20px;align-items:flex-start}
+#system{font-family:Arial,sans-serif}
+#woff{font-family:RussoWoff}
+#glyph{font-family:Play}
+#fakeBold{font-family:Russo;font-weight:bold}
+#overflow{width:120px;overflow:hidden}
+</style></head><body>
+<main id="invalid">
+<div id="system">System font text</div>
+<div id="woff">WOFF font</div>
+<div id="glyph">Enter ⏎ key</div>
+<div id="fakeBold">Bold Russo</div>
+<div id="overflow">Donaudampfschifffahrt</div>
+</main>
+</body></html>

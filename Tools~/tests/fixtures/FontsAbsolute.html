@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Fonts under page-wide rules</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+main{width:640px;height:360px;position:relative;background:#160d1e;color:#f6ebff;font:24px/34px Play}
+/* Rules that reach every element, also the probes the compiler inserts to measure text. */
+main *{position:absolute}
+main span{color:#ff50ad;font-size:40px}
+#plain{left:20px;top:20px;width:400px;height:34px}
+#flex{left:20px;top:80px;width:400px;height:60px;display:flex;align-items:center;font-size:30px;line-height:40px}
+</style></head><body><main id="abs">
+<div id="plain">Базовая линия</div>
+<div id="flex">Во флексе</div>
+</main></body></html>

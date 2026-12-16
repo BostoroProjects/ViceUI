@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ViceUI · block flow laid out again in Unity</title>
+<style>
+@font-face{font-family:Play;src:url(fonts/Play-Regular.ttf)}
+@font-face{font-family:Play;src:url(fonts/Play-Bold.ttf);font-weight:bold}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.4 Play;color:#eee}
+main{min-height:100vh;padding:40px 60px;background:#151018}
+h1{margin:0 0 24px;font-size:40px}
+p{margin:16px 0;width:700px}
+section{margin:32px 0;padding:12px;background:#2a1f33}
+section div{margin:8px 0;height:30px;background:#722050}
+footer{margin-top:20px;padding:10px;background:#372344}
+</style></head><body>
+<main>
+ <h1>Заголовок</h1>
+ <p id="text">Длинный абзац, который занимает несколько строк, потому что в нём много слов и он не помещается в ширину семисот пикселей ни при каком шрифте, который мы здесь используем для проверки.</p>
+ <section id="box"><div></div><div></div></section>
+ <footer id="foot">Подвал</footer>
+</main>
+</body></html>
