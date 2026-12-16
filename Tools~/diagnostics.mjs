@@ -22,6 +22,18 @@ export function autoIds(){
   if(sized(main.style))fixed=true;
   if(!fixed){main.dataset.fit='adaptive';main.setAttribute('data-vice-fit','')}
  }
+ for(const b of main.querySelectorAll('button[aria-pressed]:not([data-toggle])')){
+  b.setAttribute('data-states',''); b.setAttribute('data-toggle','');
+ }
+ for(const d of main.querySelectorAll('details')){
+  const summary=d.querySelector(':scope>summary');
+  if(!summary)continue;
+  if(!d.open)for(const body of d.children)if(body!==summary)body.setAttribute('data-hidden','');
+  d.open=true;
+ }
+ for(const dialog of main.querySelectorAll('dialog:not([open])')){
+  dialog.setAttribute('data-hidden','');dialog.open=true;
+ }
  const made=[];
  const SKIP=['SCRIPT','TEMPLATE','STYLE','LINK','META','NOSCRIPT'];
  const INLINE=['SPAN','STRONG','B','EM','I','U','S','SMALL','SUB','SUP','BR','MARK','CODE','DEL','INS','Q','ABBR','DFN','KBD','SAMP','VAR','CITE','TIME','DATA','A','BDI','BDO','WBR'];
@@ -380,7 +392,7 @@ export function audit(){
    if(rule.cssRules)scan(rule.cssRules);
   }
  })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
- const known='bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-svg vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='context tooltip interaction close open bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-svg vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();
@@ -406,9 +418,14 @@ export function audit(){
   // Sticky is carried inside a scroll view (data-vice-scroll) for a top offset; elsewhere only its place is.
   const stickyOk=css.position==='sticky'&&el.parentElement?.closest('[data-vice-scroll]')&&css.top!=='auto'&&css.bottom==='auto';
   if(css.position==='sticky'&&!stickyOk||(css.position==='fixed'&&!adaptive))warn('VUI022','position','Only the initial rectangle is exported. Use a separate anchored group');
-  if(el.matches('button,input,select')&&css.pointerEvents==='none')warn('VUI023','pointer-events','Use disabled to block control input in Unity');
-  if(el.matches('a[href],textarea,iframe,video,canvas,[contenteditable="true"]'))warn('VUI024',el.localName,'No native behaviour for this element. Use button, input or select');
-  if(el.matches('[data-static],input,select'))return;
+  if(el.matches('[role=tab]')&&!document.getElementById(el.getAttribute('aria-controls')))error('VUI083','aria-controls','Tab needs a panel id');
+  if(el.matches('input,textarea,select')&&css.appearance!=='none')
+   warn('VUI080','appearance','Native uGUI control parts replace browser chrome. Set appearance:none and specify background, color and accent-color. Range handles and dropdown rows use the native template.');
+  if(el.matches('a[href]:not([href^="#"])'))warn('VUI081','href','External navigation requires an explicit game action. Subscribe to ViceControl.Action.');
+  if(el.matches('label[for]')&&!el.control)error('VUI082','for','Unknown label target '+el.htmlFor);
+  if(el.matches('button,input,select,textarea')&&css.pointerEvents==='none')warn('VUI023','pointer-events','Use disabled to block control input in Unity');
+  if(el.matches('iframe,video,canvas,[contenteditable="true"]'))warn('VUI024',el.localName,'No native behaviour for this element. Use button, input or select');
+  if(el.matches('[data-static],input,select,textarea'))return;
   if([...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())){
    if(css.writingMode!=='horizontal-tb')warn('VUI025','writing-mode','Use horizontal text or bake decorative lettering with data-static');
    if(css.textAlign==='justify')warn('VUI026','text-align','Use left, center or right for native text');

@@ -136,3 +136,20 @@ Decorations under an ancestor with `clip-path`, `mask`, `filter`, `opacity`, `tr
 - Preview 4: flex auto margins, nested live rows sized by their content, `Tools~/compare.mjs` (pixel comparison of frame pairs), `Tools~/tests/fixtures/Flex*.html` and `ViceUIPhase4Tests`.
 - Preview 3: exact text and fonts (JSON format 3, see *Fonts and text*), `ViceText`, content-sized flex items and auto-height containers in fixed screens, boxes sized by their text, vertically centred button text, font diagnostics VUI040–VUI047, `Tools~/tests/text.test.mjs`. Rows cloned at runtime keep their template's language and profile. The compiler accepts `flow-start`/`flow-end`, which some Chrome builds report for `flex-start`/`flex-end`.
 - Preview 2: independent window width and height, `@media` profiles, the adaptive mode, the window matrix and JSON format 2 (see *Window size, area and scale*). The compiler drives Chrome over the DevTools protocol with an exact viewport instead of `--dump-dom`, which reported a viewport 200 px shorter than requested.
+
+## Forms and events (preview)
+
+Use a stable id on each action. A main with inputs, selects, textareas, links, summary or data-open receives ViceForm. Add data-interaction for a buttons-only screen. Attach one EventSystem with Navigate, Submit and Cancel in the scene. Tab and Shift+Tab use ViceForm.Tab(backwards). Use the same call from the input actions if the platform does not send IMGUI key events.
+
+```csharp
+var form = screen.GetComponent<ViceForm>();
+form["alias"].Set("Ёжик"); // silent
+form["alias"].Changed += c => ShowError(c.Error);
+form["apply"].Action += c => { if (form.Validate()) Save(); };
+form["apply"].Confirmed += OnConfirm;
+form["apply"].Cancelled += OnCancel;
+```
+
+Subscribe once per instance. Value is a string (invariant numbers, true/false toggles, option value for select, a bit mask for multiple up to 31 options). Set(value,true) emits Changed when the stored value changes. External href is available as spec.link only. Use data-open="panel" and a data-hidden role="dialog" panel with data-close buttons for an unconditional modal. A label uses for. Use role="tab" with aria-controls for sibling tab buttons. data-tooltip and data-context reference initially hidden panels positioned inside their parent.
+
+Native control parts use the first option style, accent and placeholder colours, a uniform outline and background states. Custom browser thumbs, individual borders, the browser multi-row presentation, parent focus-within rules and nested states are not reproduced in full. Device-specific keyboard routing, clipboard, gamepad, drag and popup placement still need manual verification. Run node Tools~/tests/forms.test.mjs. For Unity copy the compiled FormLab files to Input/phase8 and Tools~/tests/unity/ViceUIPhase8Tests.cs to Assets/Editor in the isolated test project, then execute ViceUIPhase8Tests.Run.

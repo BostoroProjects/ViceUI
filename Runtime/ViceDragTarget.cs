@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
 namespace ViceEmporium.ViceUI
@@ -15,6 +16,20 @@ namespace ViceEmporium.ViceUI
     public sealed class ViceDragTarget : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
+        string origin;
+        IViceRowActions receiver;
+        public void CancelDrag() => Finish(null);
+        void OnDisable()=>CancelDrag();
+        void Finish(ViceBindings target)
+        {
+            if(origin==null) return;
+            var owner=receiver;
+            var source=Row;
+            bool valid=source && source.Id==origin && source.ActionButton.IsInteractable();
+            origin=null;
+            receiver=null;
+            owner?.FinishDrag(source,valid?target:null);
+        }
         ViceBindings Row => GetComponent<ViceBindings>();
         IViceRowActions Owner => GetComponentInParent<IViceRowActions>();
         public void OnPointerEnter(PointerEventData e)
@@ -31,21 +46,35 @@ namespace ViceEmporium.ViceUI
         {
             if(e.button!=PointerEventData.InputButton.Left || !Row.ActionButton.IsInteractable()) return;
             e.eligibleForClick=false;
-            Owner?.Drag(Row,e.position,true);
+            origin=Row.Id;
+            receiver=Owner;
+            receiver?.Drag(Row,e.position,true);
         }
         public void OnDrag(PointerEventData e)
         {
-            if(e.button==PointerEventData.InputButton.Left) Owner?.Drag(Row,e.position,false);
+            if(origin==null || e.button!=PointerEventData.InputButton.Left) return;
+            if(Row.Id!=origin){CancelDrag();return;}
+            receiver?.Drag(Row,e.position,false);
+            var scroll=GetComponentInParent<ScrollRect>();
+            if(!scroll || !scroll.viewport || !scroll.vertical) return;
+            if(RectTransformUtility.ScreenPointToLocalPointInRectangle(scroll.viewport,e.position,e.pressEventCamera,out var p)){
+                var r=scroll.viewport.rect;
+                float extent=scroll.content.rect.height-r.height;
+                if(extent>0 && p.x>=r.xMin && p.x<=r.xMax){
+                    float dy=p.y>r.yMax-24?1:p.y<r.yMin+24?-1:0;
+                    scroll.verticalNormalizedPosition=Mathf.Clamp01(scroll.verticalNormalizedPosition+dy*360*Time.unscaledDeltaTime/extent);
+                }
+            }
         }
         public void OnDrop(PointerEventData e)
         {
             if(e.button!=PointerEventData.InputButton.Left || !e.pointerDrag || !Row.ActionButton.IsInteractable()) return;
             if(e.pointerDrag.TryGetComponent<ViceDragTarget>(out var from) && from.Owner==Owner)
-                Owner?.FinishDrag(from.Row,Row);
+                from.Finish(Row);
         }
         public void OnEndDrag(PointerEventData e)
         {
-            if(e.button==PointerEventData.InputButton.Left) Owner?.FinishDrag(Row,null);
+            if(e.button==PointerEventData.InputButton.Left) CancelDrag();
         }
     }
 }

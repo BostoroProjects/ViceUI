@@ -59,12 +59,12 @@ namespace ViceEmporium.ViceUI.Editor
 
         static void Control(Node n,RectTransform r,TMP_FontAsset font)
         {
-            var accent=new Color32(255,63,168,255);
+            var accent=n.spec?.accent??new Color32(255,63,168,255);
             var gold=new Color32(233,178,92,255);
             var bg=r.gameObject.AddComponent<Image>();
             bg.color=n.bg;
             Selectable control;
-            if (n.control=="checkbox")
+            if (n.control=="checkbox" || n.control=="radio")
             {
                 var toggle=r.gameObject.AddComponent<Toggle>();
                 var mark=Rect("Check",r,r.gameObject.scene);
@@ -78,7 +78,7 @@ namespace ViceEmporium.ViceUI.Editor
                 toggle.isOn=n.@checked;
                 control=toggle;
             }
-            else if (n.control=="range")
+            else if (n.control=="range" || n.control=="meter" || n.control=="progress")
             {
                 var slider=r.gameObject.AddComponent<Slider>();
                 var track=Rect("Track",r,r.gameObject.scene);
@@ -97,7 +97,12 @@ namespace ViceEmporium.ViceUI.Editor
                 slider.handleRect=handle;
                 slider.minValue=n.min;
                 slider.maxValue=n.max;
-                slider.wholeNumbers=n.step==1;
+                slider.wholeNumbers=n.step==1 && n.min==Mathf.Round(n.min);
+                if(n.control!="range"){
+                    handle.gameObject.SetActive(false);
+                    slider.wholeNumbers=false;
+                    track.offsetMin=track.offsetMax=Vector2.zero;
+                }
                 slider.value=float.Parse(n.value,CultureInfo.InvariantCulture);
                 control=slider;
             }
@@ -121,9 +126,11 @@ namespace ViceEmporium.ViceUI.Editor
                     var menu=obj.GetComponent<TMP_Dropdown>();
                     menu.ClearOptions();
                     menu.AddOptions(n.options.ToList());
-                    menu.value=n.index;
+                    menu.MultiSelect=n.spec?.multiple==true;
+                    menu.value=menu.MultiSelect?n.spec.mask:n.index;
                     menu.RefreshShownValue();
-                    menu.itemText.color=new Color32(35,21,41,255);
+                    menu.itemText.color=n.spec?.row??new Color32(35,21,41,255);
+                    if(n.spec!=null) menu.template.GetComponent<Image>().color=n.spec.rowBg.a>0?n.spec.rowBg:n.bg;
                     var arrow=(RectTransform)obj.transform.Find("Arrow");
                     arrow.GetComponent<Image>().enabled=false;
                     foreach(int sign in new[]{-1,1})
@@ -143,6 +150,14 @@ namespace ViceEmporium.ViceUI.Editor
                 {
                     var input=obj.GetComponent<TMP_InputField>();
                     input.richText=false;
+                    input.readOnly=n.spec?.readOnly==true;
+                    if(n.spec?.maxLength>0) input.characterLimit=n.spec.maxLength;
+                    if(n.control=="textarea") {
+                        input.lineType=TMP_InputField.LineType.MultiLineNewline;
+                        input.textComponent.alignment=TextAlignmentOptions.TopLeft;
+                    }
+                    if(n.control=="password") input.inputType=TMP_InputField.InputType.Password;
+                    if(n.spec!=null) input.placeholder.color=n.spec.hint;
                     input.text=n.value;
                     ((TMP_Text)input.placeholder).text=n.placeholder;
                     input.customCaretColor=true;
@@ -151,6 +166,18 @@ namespace ViceEmporium.ViceUI.Editor
                 }
             }
             control.interactable=!n.disabled;
+            if(n.spec!=null)
+            {
+                control.transition=Selectable.Transition.None;
+                var view=control.gameObject.AddComponent<ViceControl>();
+                view.spec=n.spec;
+                view.surface=bg;
+                if(control.transform!=r) control.GetComponent<Image>().color=Color.clear;
+                var edge=r.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                edge.useGraphicAlpha=false;
+                view.edge=edge;
+                view.Paint();
+            }
         }
 
     }

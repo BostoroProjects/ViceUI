@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vice-form-'));
+const file=path.join(dir,'Probe.html');
+function probe(body){
+ fs.writeFileSync(file,'<!doctype html><html><head><style>*{margin:0}main{width:1920px;height:1080px}input,textarea{appearance:none;width:100px;height:40px}</style></head><body><main>'+body+'</main></body></html>');
+ const r=spawnSync(process.execPath,[fileURLToPath(new URL('../viceui.mjs',import.meta.url)),file,dir,'build','--json'],{encoding:'utf8',windowsHide:true});
+ if(r.status)console.log(r.stdout.slice(-500));return JSON.parse(r.stdout);
+}
+try{
+ assert.equal(probe('<input type="number" min="-1" step=".25" required><textarea maxlength="8"></textarea>').ok,true);
+ const data=JSON.parse(fs.readFileSync(path.join(dir,'Probe.json')));
+ assert.equal(data.children[0].spec.step,.25);
+ assert.equal(data.children[1].spec.maxLength,8);
+ for(const [body,msg] of [['<input type="radio">','group name'],['<input type="number" step="-2">','positive'],['<button data-open="gone">X</button>','unknown data-open'],['<label for="absent">X</label>','VUI082']]){
+  const result=probe(body);
+  assert(!result.ok && JSON.stringify(result.issues).includes(msg),JSON.stringify(result.issues));
+ }
+ console.log('Form export and four invalid variants OK');
+}finally{fs.rmSync(dir,{recursive:true,force:true})}

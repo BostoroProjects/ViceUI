@@ -185,7 +185,8 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    forwards:['both','forwards'].includes(t.fill),paused,frames});
   a.cancel();
  }
- const buttons=[...screen.querySelectorAll('button')];
+ const buttons=[...screen.querySelectorAll('button,a[href],summary')];
+ const order=new Map([...screen.querySelectorAll('button,a[href],summary,input,textarea,select')].map((el,i)=>[el,i]));
  const delays=new Map(buttons.map(b=>[b,parseFloat(getComputedStyle(b).transitionDelay)]));
  const curves=new Map(buttons.map(b=>[b,getComputedStyle(b).transitionTimingFunction.split(/,(?![^(]*\))/)[0]]));
  const durations=new Map(buttons.map(b=>[b,Math.max(...getComputedStyle(b).transitionDuration.split(',').map(v=>parseFloat(v)))]));
@@ -193,6 +194,8 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
  // :focus-visible is the keyboard and gamepad focus, the focus state of a game button.
  (function states(list){
   for(const rule of list){
+   if(rule.selectorText&&/:(valid|invalid|checked)\b/.test(rule.selectorText))
+    rule.selectorText=rule.selectorText.replace(/:(valid|invalid|checked)\b/g,(_,key)=>':is(:where(:not([data-vice-probe])):'+key+',[data-vice-'+key+'])');
    if(rule.selectorText&&/:(hover|focus|focus-visible|active|disabled)(?![-\w])/.test(rule.selectorText))
     rule.selectorText=rule.selectorText.replace(/:(hover|focus-visible|focus|active|disabled)(?![-\w])/g,(m,k)=>'[data-vice-state="'+(k==='focus-visible'?'focus':k)+'"]');
    if(rule.cssRules)states(rule.cssRules);
@@ -321,7 +324,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
  const draws=el=>{const cs=getComputedStyle(el);
   return el.matches('img,svg,canvas,video')||cs.backgroundColor.replace(/\s/g,'')!=='rgba(0,0,0,0)'||cs.backgroundImage!=='none'||
    cs.borderImageSource!=='none'||[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())};
- for(const c of screen.querySelectorAll('button,input,select,textarea')){
+ for(const c of screen.querySelectorAll('button,a[href],summary,input,select,textarea')){
   if(c.closest('[data-vice-invisible]'))continue;
   const q=c.getBoundingClientRect();
   const cs=getComputedStyle(c);
@@ -652,10 +655,15 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   // An absolutely positioned box (a menu, a tooltip) may hang outside its parent: uGUI draws it there unmasked.
   const hangs=['absolute','fixed'].includes(s.position);
   if(!r.width||!r.height||!clipped&&!hangs&&(r.left<parent.left-.51||r.top<parent.top-.51||r.right>parent.right+.51||(!scroll&&r.bottom>parent.bottom+.51)))fail('outside parent or empty');
-  const control=el.tagName==='SELECT'?'select':el.tagName==='INPUT'?el.type:'';
-  if(control&&!['select','text','range','checkbox'].includes(control))fail('unsupported control');
-  if(control==='range'&&el.step&&!['1','any'].includes(el.step))fail('range step must be 1 or any');
-  if(control==='select'&&(el.multiple||!el.options.length))fail('select requires a single choice and at least one option');
+  const control=el.matches('select,textarea,progress,meter')?el.localName:el.tagName==='INPUT'?el.type:'';
+  if(control&&!['progress','meter','select','textarea','search','password','number','radio','text','range','checkbox'].includes(control))fail('unsupported control '+control);
+  if(['range','number'].includes(control)){
+   if(el.step&&el.step!=='any'&&!(Number(el.step)>0))fail('step must be positive or any');
+   if(el.max&&el.min&&+el.max<+el.min)fail('max must be >= min');
+  }
+  if(control==='select'&&(!el.options.length||el.multiple&&el.options.length>31))fail('select requires options, up to 31 for multiple');
+  if(control==='radio'&&!el.name)fail('radio requires a group name');
+  if(el.dataset.open&&!screen.querySelector('#'+CSS.escape(el.dataset.open)))fail('unknown data-open target '+el.dataset.open);
   if(tracks.has(el)&&(el.hasAttribute('data-states')||el.parentElement?.hasAttribute('data-flow')))fail('animate an inner wrapper instead');
   const flow=el.hasAttribute('data-flow')?(s.flexDirection==='column'?'column':'row'):'';
   if(flow&&s.display!=='flex')fail('data-flow needs a flex container');
@@ -1232,7 +1240,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   }
   // A button swaps one graphic between its state tiles: they share pads and slicing (the union of all states).
   let shared=null;
-  if(adaptive&&el.tagName==='BUTTON'&&el.hasAttribute('data-states')&&!fx&&decorated){
+  if(adaptive&&buttons.includes(el)&&el.hasAttribute('data-states')&&!fx&&decorated){
    const list=[];
    for(const variant of ['normal','hover','active','focus','disabled',...(toggle?['latched']:[])]){
     const copy=el.cloneNode(false);
@@ -1341,7 +1349,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    return part;
   }
   if(paints.has(el)) paints.get(el).forEach((style,i)=>paintFrames.push(bake(style,i)));
-  if(el.tagName==='BUTTON'&&el.hasAttribute('data-states')){
+  if(buttons.includes(el)&&el.hasAttribute('data-states')){
    for(const variant of ['normal','hover','active','focus','disabled',...(toggle?['latched']:[])]){
     const copy=el.cloneNode(false);
     copy.removeAttribute('data-vice-local');
@@ -1445,10 +1453,38 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    // An overlay scroll bar for the view: scrollbar-width (none, thin, auto) and scrollbar-color (thumb track).
    scrollbar:scroller&&s.scrollbarWidth!=='none'?(()=>{const c=s.scrollbarColor==='auto'?[]:s.scrollbarColor.match(/rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+/gi)||[];
     const rgba=v=>{const m=(v||'').match(/[\d.]+/g);return m?{r:m[0]/255,g:m[1]/255,b:m[2]/255,a:m[3]===undefined?1:+m[3]}:null};
-    return {width:s.scrollbarWidth==='thin'?6:10,thumb:rgba(c[0])||{r:1,g:1,b:1,a:.35},track:rgba(c[1])||{r:0,g:0,b:0,a:0}}})():undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:el.tagName==='BUTTON',image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
+    return {width:s.scrollbarWidth==='thin'?6:10,thumb:rgba(c[0])||{r:1,g:1,b:1,a:.35},track:rgba(c[1])||{r:0,g:0,b:0,a:0}}})():undefined,nextTheme,z,pin,text,timeline,paused:el.dataset.timeline==='paused',replay,toggle,latched:toggle&&el.getAttribute('aria-pressed')==='true',transitionDelay:delays.get(el)||0,typography,typeStyle,font,textLayout,runs,unfiltered,filterButton:toggles[0]?.id,affine,pose:affine?(transforms.get(el)||identity):undefined,paintFrames,hoverFrames,clip,layoutRule,itemRule,button:buttons.includes(el),image,tile,alpha:+s.opacity,states,duration:durations.get(el)||0,track:tracks.get(el),flow,list,
    repeat,row,field,loc,drag,upper:el.hasAttribute('data-upper'),hidden:el.hasAttribute('data-hidden'),
-   gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:!!el.disabled,
-   value:el.value||'',checked:!!el.checked,placeholder:el.placeholder||'',min:+el.min||0,max:el.max?+el.max:100,step:el.step==='any'?0:+el.step||1,
+   gapX:parseFloat(s.columnGap)||0,gapY:parseFloat(s.rowGap)||0,control,disabled:el.matches(':disabled,progress,meter'),
+   interaction:el===screen&&(el.hasAttribute('data-interaction')||!!screen.querySelector('input,textarea,select,a[href],summary,[data-open]'))||undefined,
+   dialogs:el===screen?[...el.querySelectorAll('dialog,[role=dialog]')].map(d=>d.id):undefined,
+   binding:el.matches('label[for]')?el.htmlFor:'',
+   spec:control||buttons.includes(el)&&(screen.hasAttribute('data-interaction')||screen.querySelector('input,textarea,select,a[href],summary,[data-open]'))?{
+    id:el.id,kind:control||el.localName,group:el.name||'',required:!!el.required,readOnly:!!el.readOnly,
+    minLength:el.minLength,maxLength:el.maxLength,low:el.min||'',high:el.max||'',base:+el.min||(!el.min&&+el.getAttribute('value'))||0,
+    step:el.step==='any'?0:+el.step||1,multiple:!!el.multiple,tab:el.tabIndex,order:order.get(el),
+    panels:el.matches('summary')?[...el.parentElement.children].filter(c=>c!==el).map(c=>c.id):[],
+    tabPanel:el.matches('[role=tab]')?el.getAttribute('aria-controls'):'',
+    context:el.dataset.context||'',tooltip:el.dataset.tooltip||'',
+    link:el.getAttribute('href')||'',open:el.dataset.open||'',close:el.hasAttribute('data-close'),
+    optionValues:el.options?[...el.options].map(o=>o.value):[],
+    mask:el.options?[...el.options].reduce((m,o,i)=>o.selected?m|(1<<i):m,0):0,
+    accent:s.accentColor==='auto'?color('rgb(255, 63, 168)'):color(s.accentColor),
+    hint:el.matches('input,textarea')?color(getComputedStyle(el,'::placeholder').color):undefined,
+    row:el.options?color(getComputedStyle(el.options[0]).color):undefined,
+    rowBg:el.options?color(getComputedStyle(el.options[0]).backgroundColor):undefined,
+    skins:control?Array.from({length:20},(_,i)=>{
+     const state=['','hover','active','focus','disabled'][i%5];
+     el.setAttribute('data-vice-probe','');
+     el.setAttribute(i%10>=5?'data-vice-invalid':'data-vice-valid','');
+     if(i>=10)el.setAttribute('data-vice-checked','');
+     el.setAttribute('data-vice-state',state);
+     const skin={bg:color(s.backgroundColor),ink:color(s.color),edge:color(s.borderTopColor),width:parseFloat(s.borderTopWidth)};
+     for(const key of ['state','probe','invalid','valid','checked'])el.removeAttribute('data-vice-'+key);
+     return skin;
+    }):undefined
+   }:undefined,
+   value:el.value==null?'':String(el.value),checked:!!el.checked,placeholder:el.placeholder||'',min:+el.min||0,max:el.max?+el.max:100,step:el.step==='any'?0:+el.step||1,
    options:el.options?Array.from(el.options,o=>o.text):[],index:el.selectedIndex||0,
    x:r.left-parent.left,y:r.top-parent.top,w:r.width,h:r.height,bg:color(s.backgroundColor),ink:color(s.color),size:parseFloat(s.fontSize),
    family:font?font.families[0]:s.fontFamily.split(',')[0].replace(/["']/g,''),spacing:parseFloat(s.letterSpacing)||0,wrap:s.whiteSpace!='nowrap'&&s.whiteSpace!=='pre',bold:+s.fontWeight>=600,align:typeStyle?typeStyle.align:s.textAlign,

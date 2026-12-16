@@ -63,6 +63,7 @@ namespace ViceEmporium.ViceUI
 #endif
         public void SetKey(string id,Action<string> onClick)
         {
+            if(itemId!=id && TryGetComponent<ViceDragTarget>(out var drag)) drag.CancelDrag();
             itemId=id;
             callback=onClick;
             if (listening || !action) return;

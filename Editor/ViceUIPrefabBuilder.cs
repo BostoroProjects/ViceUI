@@ -63,7 +63,10 @@ namespace ViceEmporium.ViceUI.Editor
             public string[] themes;
             public bool nextTheme;
             public float transitionDelay;
-            public string flow,control,value,placeholder;
+            public string flow,control,value,placeholder,binding;
+            public ViceControl.Spec spec;
+            public bool interaction;
+            public string[] dialogs;
             public string repeat,row,field,loc;
             public bool upper,hidden,drag;
             public string[] options;
@@ -306,6 +309,7 @@ namespace ViceEmporium.ViceUI.Editor
 
         static void Emit(Node n, Transform parent, Func<string,bool,TMP_FontAsset> resolveFont, Texture2D atlas)
         {
+            if(string.IsNullOrEmpty(n.spec?.id)) n.spec=null; // JsonUtility materializes absent nested classes.
             var r = Rect(n.id,parent,parent.gameObject.scene);
             r.pivot = new Vector2(0,1);
             r.anchorMin = r.anchorMax = parent.GetComponent<Canvas>() ? Vector2.one * .5f : r.pivot;
@@ -370,6 +374,12 @@ namespace ViceEmporium.ViceUI.Editor
             }
             if (animated) r.gameObject.AddComponent<ViceMotion>().Configure(n.track,opacity);
             if (n.clip) r.gameObject.AddComponent<RectMask2D>();
+            if (!string.IsNullOrEmpty(n.binding))
+            {
+                var link=r.gameObject.AddComponent<ViceLabel>();
+                link.target=n.binding;
+                n.block=true;
+            }
             if (!string.IsNullOrEmpty(n.control)) { Control(n,r,resolveFont(n.family,n.bold)); return; }
             Graphic graphic=null;
             // Gradients painted at the runtime size; the baked tile (borders, shadows, outline) is an overlay above them.
@@ -530,6 +540,7 @@ namespace ViceEmporium.ViceUI.Editor
             {
                 Button btn=interactive ? r.gameObject.AddComponent<ViceButton>() : r.gameObject.AddComponent<Button>();
                 btn.interactable=!n.disabled;
+                if(n.spec!=null) btn.gameObject.AddComponent<ViceControl>().spec=n.spec;
                 if(n.drag) r.gameObject.AddComponent<ViceDragTarget>();
                 btn.targetGraphic=graphic;
                 var c=btn.colors;
@@ -689,6 +700,7 @@ namespace ViceEmporium.ViceUI.Editor
                 }
                 root.gameObject.AddComponent<GraphicRaycaster>();
                 Emit(data,root,resolveFont,atlas);
+                if(data.interaction) root.gameObject.AddComponent<ViceForm>().dialogs=data.dialogs??Array.Empty<string>();
                 var main=(RectTransform)root.Find(data.id);
                 if (adaptive) { main.pivot=Vector2.one*.5f; Stretch(main); }
                 BindFields(root,data);
