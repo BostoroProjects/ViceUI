@@ -199,7 +199,10 @@ export function pageText(){
    for(const n of node.childNodes){
     if(n.nodeType===3){
      const owner=n.parentElement;
-     for(const c of n.data){
+     // JSON ranges feed String.slice and C# Substring: both index UTF-16 code units.
+     const value=n.data;
+     for(let i=0;i<value.length;i++){
+      const c=value[i];
       if(keep){emit(c,owner);continue}
       if(c==='\n'&&preLine){pending=null;emit('\n',owner);continue}
       if(c===' '||c==='\t'||c==='\n'||c==='\r'){if(!lineStart&&!pending)pending=owner;continue}
@@ -214,7 +217,8 @@ export function pageText(){
   const out=[];
   for(let i=0;i<chars.length;i++){
    const owner=chars[i].owner;
-   if(owner===el||chars[i].c==='\n')continue;
+   // A bound multiline span must remain one replaceable field, including its breaks.
+   if(owner===el||(chars[i].c==='\n'&&!owner.dataset.field&&!owner.dataset.loc))continue;
    const last=out.at(-1);
    if(last&&last.el===owner&&last.end===i){last.end=i+1;continue}
    out.push({el:owner,start:i,end:i+1});

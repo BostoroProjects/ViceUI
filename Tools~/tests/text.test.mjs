@@ -2,6 +2,8 @@
 // inline formatting, languages and the diagnostics for broken fonts.
 //   node Tools~/tests/text.test.mjs [output directory]
 import {spawnSync} from 'node:child_process';
+import {launch} from '../chrome.mjs';
+import {pageText} from '../text.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,6 +62,24 @@ check(rich.runs.find(r=>r.tag==='strong').font.faces[0].file==='Play-Bold.ttf','
 check(rich.runs.find(r=>r.tag==='u').decoration==='underline','underline run');
 const bound=nodes.get('bound');
 check(bound.runs.some(r=>r.field==='count')&&bound.runs.some(r=>r.loc==='ui.total'),'bound runs');
+// Match String.slice and Unity Substring after supplementary characters. Exercise Chrome's
+// real DOM without requiring an emoji glyph in the fixture fonts.
+const browser=await launch();
+try{
+ const page=await browser.open('data:text/html,<!doctype html><body><div><b></b><span></span></div></body>',{width:800,height:600});
+ const probe=await page.evaluate('('+function(viceText){
+  const el=document.querySelector('div'),[item,unit]=el.children;
+  el.style.whiteSpace='pre-line';
+  el.prepend(document.createTextNode('\u{1f680}'));
+  item.dataset.field='item';item.textContent='1\n2';
+  unit.dataset.loc='unit';unit.textContent='kg';
+  const {text,runs}=viceText.runs(el);
+  return {browser:el.innerText,text,parts:runs.map(r=>[r.field||r.loc,r.start,r.end,text.slice(r.start,r.end)])};
+ }+')((('+pageText.toString()+')()))');
+ await page.close();
+ check(probe.browser===probe.text,'rich text with supplementary characters');
+ assert.deepEqual(probe.parts,[['item',2,5,'1\n2'],['unit',5,7,'kg']]);checks++;
+}finally{await browser.close()}
 // Languages: :lang() rules give other faces.
 const lang=nodes.get('lang');
 check(json.languages.join()==='en,de'&&lang.langs.length===2&&lang.langs[0].font.faces[0].file==='ChakraPetch-SemiBold.ttf','language fonts');

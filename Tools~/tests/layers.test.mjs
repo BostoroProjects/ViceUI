@@ -43,5 +43,23 @@ try{
  assert.equal(veiled.ok,true,JSON.stringify(veiled.issues));
  assert.ok(veiled.issues.some(i=>i.code==='VUI069'&&i.id==='veil'),JSON.stringify(veiled.issues.map(i=>[i.code,i.id])));
  assert.equal(nodes(JSON.parse(fs.readFileSync(path.join(work,'out','Veiled.json'),'utf8'))).get('veil').block,undefined);
- console.log('Layers OK — z-index and stacking contexts, click areas (block, inert), group opacity drawn as one layer (flatten), transparent overlays reported (VUI069)');
+ // CSS glow compensation may use an opaque ancestor through a clear anchor, never
+ // through a gradient, a partially opaque panel or a sibling intersecting the halo.
+ const glow=variant('GlowBackdrops',`<!doctype html><html><head><style>
+ *{margin:0}main{width:900px;height:240px;background:#12111b;position:relative}
+ section{position:absolute;top:70px;width:110px;height:80px}
+ article{width:110px;height:80px;background:#351c32;box-shadow:0 0 20px #ff38979a}
+ </style></head><body><main id="root">
+ <section style="left:60px"><article id="clear"></article></section>
+ <section style="left:260px;background:linear-gradient(red,blue)"><article id="gradient"></article></section>
+ <section style="left:460px;background:rgba(20,30,40,.5)"><article id="translucent"></article></section>
+ <section style="left:660px;top:60px;background:#ff00ff"></section>
+ <section style="left:660px"><article id="overlap"></article></section>
+ </main></body></html>`);
+ const g=compile(glow);
+ assert.equal(g.ok,true,JSON.stringify(g.issues));
+ const glows=nodes(JSON.parse(fs.readFileSync(path.join(work,'out','GlowBackdrops.json'),'utf8')));
+ assert.deepEqual(glows.get('clear').tile.backdrop,{r:18/255,g:17/255,b:27/255,a:1});
+ for(const id of ['gradient','translucent','overlap'])assert.notEqual(glows.get(id).tile.backdrop?.a,1,id);
+ console.log('Layers OK — stacking contexts, click areas, opacity, overlays, shadow backdrops');
 }finally{fs.rmSync(work,{recursive:true,force:true})}

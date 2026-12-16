@@ -154,6 +154,149 @@
     "evidence": "phase3-results.json"
   },
   {
+    "feature": "font-size",
+    "example": "font-size:12px",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "initial TMP size matches CSS on Fonts",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "no automatic sizing: TMP size equals the CSS size",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "line-height",
+    "example": "font:18px/26px Play",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "initial baseline, 45 Fonts labels",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "first baseline within 0.05 px of Chrome",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "white-space",
+    "example": "white-space:pre-line",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "set normal, pre-line and pre values",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "white-space on values",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "text-transform",
+    "example": "text-transform:uppercase",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "runtime Straße, Greek sigma and capitalization",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "text-transform on values: ß → SS, capitalize, lowercase Σ",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "data-shrink",
+    "example": "data-shrink",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "short, overflowing and restored values",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "boxes sized by their text follow longer and shorter values (left, right, centre, flex items, auto height); data-shrink only when a value does not fit",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": ":lang",
+    "example": ":lang(ru) #lang",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "ru, en, de and cloned label",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "language fonts: :lang(ru) Play Bold, en and de Chakra Petch SemiBold",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "language switch",
+    "example": "Fonts.html #lang",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "live instance, language and text restored",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "Play Mode: change text and language on a live instance",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "sub",
+    "example": "H<sub>2</sub>O",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "subscript baseline and size",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "inline formatting: strong, em, u, s, small, sub, sup in one label",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "sup",
+    "example": "x<sup>2</sup>",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "superscript baseline",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "inline formatting: strong, em, u, s, small, sub, sup in one label",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "data-field",
+    "example": "<b data-field=\"count\">12</b>",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "replace number and retain bold face",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "bound parts of formatted text",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "data-loc",
+    "example": "<span data-loc=\"ui.total\">20</span>",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "localize with literal markup",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "bound parts of formatted text",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "text escaping",
+    "example": "<b>x</b>",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "runtime data, plain and rich labels",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "values are never TMP markup",
+    "evidence": "phase3-results.json"
+  },
+  {
+    "feature": "inline white-space",
+    "example": "white-space:break-spaces",
+    "build": "synthetic runs → ViceText in Unity",
+    "runtime": "six modes and adjacent fields after clearing",
+    "limit": "",
+    "status": "✅",
+    "phase": 3,
+    "test": "inline bindings inherit white-space and preserve adjacent fields",
+    "evidence": "phase3-results.json"
+  },
+  {
     "feature": "margin-left",
     "example": "margin-left:auto",
     "build": "Chrome → JSON → uGUI",
@@ -163,6 +306,83 @@
     "phase": 4,
     "test": "longer texts at runtime: the nested row widens, the bars keep to the link (margin-left:auto), the rule shrinks (FlexLong.json)",
     "evidence": "phase4-results.json"
+  },
+  {
+    "feature": "display",
+    "example": "display:contents",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "children become flex items",
+    "limit": "",
+    "status": "✅",
+    "phase": 6,
+    "test": "as built (Inline-0.json)",
+    "evidence": "phase6-results.json"
+  },
+  {
+    "feature": "align-items",
+    "example": "align-items:baseline",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "baseline row after value change",
+    "limit": "",
+    "status": "✅",
+    "phase": 6,
+    "test": "a longer number and tag (Inline-value.json)",
+    "evidence": "phase6-results.json"
+  },
+  {
+    "feature": "aspect-ratio",
+    "example": "aspect-ratio:16 / 9",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "initial width and height",
+    "limit": "",
+    "status": "✅",
+    "phase": 6,
+    "test": "as built (Sizes-0.json)",
+    "evidence": "phase6-results.json"
+  },
+  {
+    "feature": "vw",
+    "example": "width:30vw",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "resize to 2560×1080",
+    "limit": "",
+    "status": "✅",
+    "phase": 6,
+    "test": "a 2560×1080 window: 30vw and clamp() follow, the toast keeps to the corner (Sizes-2560.json)",
+    "evidence": "phase6-results.json"
+  },
+  {
+    "feature": "position",
+    "example": "position:fixed",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "scroll to the end",
+    "limit": "",
+    "status": "✅",
+    "phase": 6,
+    "test": "the list scrolled to its end: the fixed toast stays (Sizes-scroll.json)",
+    "evidence": "phase6-results.json"
+  },
+  {
+    "feature": "grid-auto-flow",
+    "example": "grid-auto-flow:dense",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "restore hidden tiles",
+    "limit": "",
+    "status": "✅",
+    "phase": 6,
+    "test": "tiles shown again (Dense-0.json)",
+    "evidence": "phase6-results.json"
+  },
+  {
+    "feature": "@container",
+    "example": "Container.html",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "initial narrow panel",
+    "limit": "",
+    "status": "✅",
+    "phase": 6,
+    "test": "1920×1080: the panel is 900 px inside, cards in a column, the hint shown (Container-0.json)",
+    "evidence": "phase6-results.json"
   },
   {
     "feature": "display",
@@ -251,6 +471,17 @@
     "phase": 6,
     "test": "the texture: the badge covers the card (blue, not purple)",
     "evidence": "phase6-results.json"
+  },
+  {
+    "feature": "deep mask hierarchy",
+    "example": "Deep.json shape.gradient",
+    "build": "synthetic format 3 JSON → uGUI",
+    "runtime": "14 levels and peer node retained",
+    "limit": "",
+    "status": "✅",
+    "phase": 7,
+    "test": "deep child hierarchy retains mask gradient and sibling",
+    "evidence": "phase7-results.json"
   },
   {
     "feature": "border-radius",
@@ -1575,16 +1806,6 @@
     "status": "⬜"
   },
   {
-    "feature": "CSS align-items",
-    "example": "align-items:center",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "CatalogLab.html",
-    "evidence": "CatalogLab.html",
-    "status": "⬜"
-  },
-  {
     "feature": "CSS accent-color",
     "example": "accent-color:#ff3897",
     "build": "source scan",
@@ -2105,8 +2326,28 @@
     "status": "⬜"
   },
   {
-    "feature": "attr data-widths",
-    "example": "data-widths=\"1280 2560\"",
+    "feature": "attr data-match-mode",
+    "example": "data-match-mode=\"linear\"",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "attr data-min-scale",
+    "example": "data-min-scale=\"0\"",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "attr data-range",
+    "example": "data-range=\"960x540 3840x2160\"",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2167,16 +2408,6 @@
   {
     "feature": "attr style",
     "example": "style=\"height:6px\"",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Chip.html",
-    "evidence": "Chip.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "attr data-shrink",
-    "example": "data-shrink=\"0.55\"",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2285,8 +2516,8 @@
     "status": "⬜"
   },
   {
-    "feature": "CSS white-space",
-    "example": "white-space:nowrap",
+    "feature": "CSS justify-content",
+    "example": "justify-content:center",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2295,8 +2526,18 @@
     "status": "⬜"
   },
   {
-    "feature": "CSS place-items",
-    "example": "place-items:center",
+    "feature": "CSS max-width",
+    "example": "max-width:1760px",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "CSS max-height",
+    "example": "max-height:980px",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2317,36 +2558,6 @@
   {
     "feature": "CSS margin-right",
     "example": "margin-right:10px",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Chip.html",
-    "evidence": "Chip.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "CSS line-height",
-    "example": "line-height:normal",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Chip.html",
-    "evidence": "Chip.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "CSS font-size",
-    "example": "font-size:15px",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Chip.html",
-    "evidence": "Chip.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "CSS justify-content",
-    "example": "justify-content:center",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2386,7 +2597,7 @@
   },
   {
     "feature": "CSS animation-timing-function",
-    "example": "animation-timing-function:cubic-bezier(.33,.67,.67,1)",
+    "example": "animation-timing-function:steps(1,end)",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2397,6 +2608,16 @@
   {
     "feature": "CSS transform-origin",
     "example": "transform-origin:0 100%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "CSS inset",
+    "example": "inset:0",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2425,8 +2646,8 @@
     "status": "⬜"
   },
   {
-    "feature": "CSS inset",
-    "example": "inset:0",
+    "feature": "CSS box-shadow",
+    "example": "box-shadow:0 0 6px #ff3fa880,inset 0 0 10px #ff3fa840",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2435,8 +2656,8 @@
     "status": "⬜"
   },
   {
-    "feature": "CSS box-shadow",
-    "example": "box-shadow:0 0 6px #ff3fa880,inset 0 0 10px #ff3fa840",
+    "feature": "CSS padding-right",
+    "example": "padding-right:16px",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2475,8 +2696,18 @@
     "status": "⬜"
   },
   {
-    "feature": "selector /* UI Toolkit draws rgb(22,12,30) and rgb(58,36,30) of Chip.uss as blue 29 (its gamma vertex colours, measured with\n   «play parity calibrate»: 16 of 256 levels move by one, 30 is one of them). These fills come from the atlas, which\n   keeps the exact value, so the copy asks for 29 to show what the original shows. */\n#rim",
+    "feature": "selector /* UI Toolkit draws rgb(22,12,30) and rgb(58,36,30) of Chip.uss as blue 29 (its gamma vertex colours, measured with\n   «play parity calibrate»: 16 of 256 levels move by one, 30 is one of them). These fills come from the atlas, which\n   keeps the exact value, so the copy asks for 29 to show what the original shows. */\n#projection",
     "example": "/* UI Toolkit draws rgb(22,12,30) and rgb(58,36,30) of Chip.uss as blue 29 (its gamma vertex colours",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #rim",
+    "example": "#rim",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2895,8 +3126,8 @@
     "status": "⬜"
   },
   {
-    "feature": "selector 31%",
-    "example": "31%",
+    "feature": "selector 30.76923077%",
+    "example": "30.76923077%",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2905,8 +3136,8 @@
     "status": "⬜"
   },
   {
-    "feature": "selector 61.54%",
-    "example": "61.54%",
+    "feature": "selector 61.53846154%",
+    "example": "61.53846154%",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2915,8 +3146,8 @@
     "status": "⬜"
   },
   {
-    "feature": "selector 68%",
-    "example": "68%",
+    "feature": "selector 62.5%",
+    "example": "62.5%",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2925,8 +3156,138 @@
     "status": "⬜"
   },
   {
-    "feature": "selector 76%",
-    "example": "76%",
+    "feature": "selector 65%",
+    "example": "65%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 67.5%",
+    "example": "67.5%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 70%",
+    "example": "70%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 72.5%",
+    "example": "72.5%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 75%",
+    "example": "75%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 77.5%",
+    "example": "77.5%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 80%",
+    "example": "80%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 82.5%",
+    "example": "82.5%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 85%",
+    "example": "85%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 87.5%",
+    "example": "87.5%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 90%",
+    "example": "90%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 92.5%",
+    "example": "92.5%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 95%",
+    "example": "95%",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector 97.5%",
+    "example": "97.5%",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2965,8 +3326,8 @@
     "status": "⬜"
   },
   {
-    "feature": "selector 31%,61.54%",
-    "example": "31%,61.54%",
+    "feature": "selector 30.76923077%,61.53846154%",
+    "example": "30.76923077%,61.53846154%",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -2985,18 +3346,8 @@
     "status": "⬜"
   },
   {
-    "feature": "selector 31%,100%",
-    "example": "31%,100%",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Chip.html",
-    "evidence": "Chip.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "selector #rim",
-    "example": "#rim",
+    "feature": "selector 20%,75%",
+    "example": "20%,75%",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -3017,6 +3368,26 @@
   {
     "feature": "selector #longRay",
     "example": "#longRay",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #rayFill",
+    "example": "#rayFill",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector @media(min-height:1140px)",
+    "example": "@media(min-height:1140px)",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -3235,6 +3606,16 @@
     "status": "⬜"
   },
   {
+    "feature": "selector /* Chip.uss dense tiles keep their last right margin when wrapping. */\r\n#tiles",
+    "example": "/* Chip.uss dense tiles keep their last right margin when wrapping. */\r\n#tiles",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
+    "status": "⬜"
+  },
+  {
     "feature": "selector @media(max-width:1500px)",
     "example": "@media(max-width:1500px)",
     "build": "source scan",
@@ -3255,18 +3636,18 @@
     "status": "⬜"
   },
   {
-    "feature": "attr data-reference",
-    "example": "data-reference=\"1920x1080\"",
+    "feature": "selector #rim,#window",
+    "example": "#rim,#window",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
-    "test": "ChipAppCharacter.html",
-    "evidence": "ChipAppCharacter.html",
+    "test": "Chip.html",
+    "evidence": "Chip.html",
     "status": "⬜"
   },
   {
-    "feature": "attr data-min-scale",
-    "example": "data-min-scale=\"0\"",
+    "feature": "attr data-reference",
+    "example": "data-reference=\"1920x1080\"",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -6255,6 +6636,36 @@
     "status": "⬜"
   },
   {
+    "feature": "selector #modalDim",
+    "example": "#modalDim",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppQuests.html",
+    "evidence": "ChipAppQuests.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #modalPlate",
+    "example": "#modalPlate",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppQuests.html",
+    "evidence": "ChipAppQuests.html",
+    "status": "⬜"
+  },
+  {
+    "feature": "selector #noteModal,#pagesModal",
+    "example": "#noteModal,#pagesModal",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "ChipAppQuests.html",
+    "evidence": "ChipAppQuests.html",
+    "status": "⬜"
+  },
+  {
     "feature": "selector .rtab::before",
     "example": ".rtab::before",
     "build": "source scan",
@@ -7085,6 +7496,16 @@
     "status": "⬜"
   },
   {
+    "feature": "CSS place-items",
+    "example": "place-items:center",
+    "build": "source scan",
+    "runtime": "—",
+    "limit": "No dedicated assertion",
+    "test": "Controls.html",
+    "evidence": "Controls.html",
+    "status": "⬜"
+  },
+  {
     "feature": "CSS overflow-y",
     "example": "overflow-y:auto",
     "build": "source scan",
@@ -7227,16 +7648,6 @@
   {
     "feature": "attr seed",
     "example": "seed=\"12\"",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Effects.html",
-    "evidence": "Effects.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "CSS max-width",
-    "example": "max-width:270px",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",
@@ -8587,16 +8998,6 @@
   {
     "feature": "tag br",
     "example": "<br>",
-    "build": "source scan",
-    "runtime": "—",
-    "limit": "No dedicated assertion",
-    "test": "Typography.html",
-    "evidence": "Typography.html",
-    "status": "⬜"
-  },
-  {
-    "feature": "CSS text-transform",
-    "example": "text-transform:uppercase",
     "build": "source scan",
     "runtime": "—",
     "limit": "No dedicated assertion",

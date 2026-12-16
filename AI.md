@@ -64,3 +64,11 @@ Positive fractional CSS iteration counts are supported up to 100000. For example
 On fixed pages with data-interaction, button pseudo-states are inferred from CSS. For appearance:none, range omits the automatic fill and select omits the chevron. Multi-select remains a TMP dropdown.
 
 For UI Toolkit reference panels use `data-match="0.5" data-match-mode="linear"`. The arithmetic blend reproduces PanelSettings. The default logarithmic mode reproduces CanvasScaler. Pinned keyframes animate inside a separate layout slot. Use pixel translations for these tracks.
+
+For a static opaque solid background that shifts colour in a linear Unity project, `data-slice="1"` stores the CSS fill in a 4×4 sRGB atlas tile. Leave it off fills that need runtime tinting.
+
+For a box-shadow inside a clear positioning wrapper the compiler can now retain an opaque ancestor colour for linear-space compensation. Do not rely on a single baked tint over changing or intersecting content. Compare a full frame as well as the halo at the target resolution.
+
+Use a nonempty data-field or data-loc key on an inline element with fallback text. A single bound span may contain preserved line breaks. Clearing and refilling adjacent values keeps DOM order. Run ranges use UTF-16 units, as in JavaScript slice and C# Substring; this does not imply a glyph exists in the selected font.
+
+The editor reads nested children separately from node styles so a deep wrapper does not silently truncate a gradient or a subtree. The importer rejects malformed children arrays and nesting beyond 128 levels; the dedicated Phase 7 fixture exercises 14 levels.

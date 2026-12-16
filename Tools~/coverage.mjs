@@ -7,13 +7,13 @@ const pkg=fileURLToPath(new URL('../',import.meta.url));
 const [resultDir,htmlDir]=process.argv.slice(2);
 if(!resultDir||!htmlDir)throw Error('node Tools~/coverage.mjs <directory of phaseN-results.json> <screen folder>');
 const rows=[],seen=new Set();
-function record(feature,example,phase,test,scope,limit=''){
+function record(feature,example,phase,test,scope,limit='',build='Chrome → JSON → uGUI'){
  const evidence='phase'+phase+'-results.json';
  const result=JSON.parse(fs.readFileSync(path.join(resultDir,evidence)));
  const cases=result.passed||result.checks.filter(c=>c.ok).map(c=>c.name);
  const found=cases.find(c=>c.includes(test));
  assert(result.ok && found,'No passing evidence for '+feature+' / '+test);
- rows.push({feature,example,build:'Chrome → JSON → uGUI',runtime:scope,limit,status:limit?'🟡':'✅',phase,test:found,evidence});
+ rows.push({feature,example,build,runtime:scope,limit,status:limit?'🟡':'✅',phase,test:found,evidence});
  seen.add(feature);
 }
 record('data-match','<main data-fit="adaptive" data-match="0.5">',1,'data-match .5','three viewport sizes');
@@ -30,7 +30,31 @@ record('main','<main><header>…</header></main>',5,'generated names','initial l
 record('strong','<strong data-field="price">120</strong>',5,'price from C#','change formatted price');
 record(':hover','button:hover{transform:translateY(-2px)}',5,'hover and press','button');
 record('font-family','font-family:Play',3,'every text uses','initial font');
+for(const [feature,example,check,scope] of [
+ ['font-size','font-size:12px','no automatic sizing','initial TMP size matches CSS on Fonts'],
+ ['line-height','font:18px/26px Play','first baseline within','initial baseline, 45 Fonts labels'],
+ ['white-space','white-space:pre-line','white-space on values','set normal, pre-line and pre values'],
+ ['text-transform','text-transform:uppercase','text-transform on values','runtime Straße, Greek sigma and capitalization'],
+ ['data-shrink','data-shrink','data-shrink only','short, overflowing and restored values'],
+ [':lang',':lang(ru) #lang','language fonts:','ru, en, de and cloned label'],
+ ['language switch','Fonts.html #lang','Play Mode: change text','live instance, language and text restored'],
+ ['sub','H<sub>2</sub>O','inline formatting: strong','subscript baseline and size'],
+ ['sup','x<sup>2</sup>','inline formatting: strong','superscript baseline'],
+ ['data-field','<b data-field="count">12</b>','bound parts of formatted text','replace number and retain bold face'],
+ ['data-loc','<span data-loc="ui.total">20</span>','bound parts of formatted text','localize with literal markup'],
+ ['text escaping','<b>x</b>','values are never TMP markup','runtime data, plain and rich labels']
+]) record(feature,example,3,check,scope);
+record('inline white-space','white-space:break-spaces',3,'inline bindings inherit','six modes and adjacent fields after clearing','','synthetic runs → ViceText in Unity');
 record('margin-left','margin-left:auto',4,'longer texts','text changes');
+for(const [feature,example,check,scope] of [
+ ['display','display:contents','as built (Inline-0.json)','children become flex items'],
+ ['align-items','align-items:baseline','a longer number and tag','baseline row after value change'],
+ ['aspect-ratio','aspect-ratio:16 / 9','as built (Sizes-0.json)','initial width and height'],
+ ['vw','width:30vw','30vw and clamp','resize to 2560×1080'],
+ ['position','position:fixed','fixed toast stays','scroll to the end'],
+ ['grid-auto-flow','grid-auto-flow:dense','tiles shown again','restore hidden tiles'],
+ ['@container','Container.html','cards in a column','initial narrow panel']
+]) record(feature,example,6,check,scope);
 for(const [prop,example,check,scope] of [
  ['display','display:block','Block.json as built','initial layout'],
  ['clamp','padding:clamp(12px,3vw,64px)','padding clamp','resize'],
@@ -40,6 +64,7 @@ for(const [prop,example,check,scope] of [
  ['z-index','z-index:5','13 probes','raycasts'],
  ['overflow','overflow:auto','wheel over','wheel'],
  ['opacity','opacity:.5','badge covers','group blending']])record(prop,example,6,check,scope);
+record('deep mask hierarchy','Deep.json shape.gradient',7,'deep child hierarchy','14 levels and peer node retained','','synthetic format 3 JSON → uGUI');
 record('border-radius','border-radius:50%',7,'Decor #ellipse','initial and enlarged','Baked corners, sampled sizes in Decor only');
 record('clip-path','clip-path:circle(45%)',7,'shapes cut hits','masked hits');
 for(const [feature,example,check,scope] of [

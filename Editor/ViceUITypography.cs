@@ -179,7 +179,7 @@ namespace ViceEmporium.ViceUI.Editor
 
         public static List<TextMeasure> MeasureTexts(GameObject root,string jsonPath)
         {
-            var data=JsonUtility.FromJson<Node>(System.IO.File.ReadAllText(jsonPath));
+            var data=ReadNode(System.IO.File.ReadAllText(jsonPath));
             var nodes=new Dictionary<string,Node>();
             void Index(Node n){ nodes[n.id]=n; foreach(var c in n.children??Array.Empty<Node>()) Index(c); }
             Index(data);

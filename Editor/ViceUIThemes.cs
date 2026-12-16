@@ -21,7 +21,7 @@ namespace ViceEmporium.ViceUI.Editor
                 if(!System.Text.RegularExpressions.Regex.IsMatch(theme,"^[a-z][a-z0-9-]*$"))
                     throw new Exception("Invalid theme id");
                 var key=name+"-"+theme;
-                var other=JsonUtility.FromJson<Node>(File.ReadAllText(Path.Combine(inputDirectory,key+".json")));
+                var other=ReadNode(File.ReadAllText(Path.Combine(inputDirectory,key+".json")));
                 variants.Add(other);
                 textures.Add(ImportAtlas(key,other,inputDirectory,outputDirectory));
             }

@@ -1132,7 +1132,8 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    if(w<=2*outset||h<=2*outset)fail('border-image-outset leaves no box');
    return {w,h,border,fill,outset};
   })();
-  const decorated=borderImage||composite||filtered||fx||flat||pseudo||bakedImage||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
+  // Explicit slicing also lets a plain fill use the sRGB atlas instead of a quantized UI vertex color.
+  const decorated=Number(el.dataset.slice)>0||borderImage||composite||filtered||fx||flat||pseudo||bakedImage||s.backgroundImage!='none'||s.boxShadow!='none'||s.borderRadius!='0px'||s.clipPath!='none'||s.maskImage!='none'||edges.some(e=>parseFloat(e));
   // Adaptive screens resize plain boxes (colour, borders, radius) at runtime. Nine-slicing
   // keeps their corners and border widths exact at every size, so it is applied automatically.
   // Cut corners: a clip-path polygon whose points sit at fixed px from the edges (8px 0,
@@ -1268,9 +1269,36 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    }
    const w=slice?2*slice+2:(box?box[0]:Math.ceil(r.width))+pads[1]+pads[3],h=slice?w:(box?box[1]:Math.ceil(r.height))+pads[0]+pads[2];
    // A glow baked for one backdrop must not be reused over a different colour.
-   const parentStyle=el.parentElement&&getComputedStyle(el.parentElement);
-   const backdrop=pad&&parentStyle&&parentStyle.backgroundImage==='none'&&parentStyle.opacity==='1'&&s.opacity==='1'
-    ?color(parentStyle.backgroundColor):null;
+   function glowBackdrop(){
+    if(!pad||s.opacity!=='1'||el===screen)return null;
+    // A transparent layout wrapper contributes no colour. Only reach through it if the
+    // glow is over an unambiguous opaque fill, not another panel, a mask or a gradient.
+    const left=r.left-pads[3],right=r.right+pads[1],top=r.top-pads[0],bottom=r.bottom+pads[2];
+    for(let child=el,p=el.parentElement;p;child=p,p=p.parentElement){
+     const st=getComputedStyle(p);
+     if(st.opacity!=='1'||st.backgroundImage!=='none'||!/^rgba?\(/.test(st.backgroundColor))return null;
+     const bg=color(st.backgroundColor);
+     if(child===el&&bg.a>0)return bg; // preserve the direct-parent path
+     if(st.boxShadow!=='none'||st.filter!=='none'||st.backdropFilter!=='none'||st.maskImage!=='none'||
+        st.clipPath!=='none'||st.mixBlendMode!=='normal'||st.borderRadius!=='0px'||st.transform!=='none'||
+        ['Top','Right','Bottom','Left'].some(side=>parseFloat(st['border'+side+'Width']))||
+        ['::before','::after'].some(pseudo=>!['none','normal'].includes(getComputedStyle(p,pseudo).content)))return null;
+     for(const other of p.childNodes){
+      if(other===child)continue;
+      if(other.nodeType===3&&other.data.trim())return null;
+      if(other.nodeType!==1||other.dataset.viceCopy)continue;
+      const b=other.getBoundingClientRect();
+      if(b.width&&b.height&&b.left<right&&b.right>left&&b.top<bottom&&b.bottom>top)return null;
+     }
+     if(bg.a>0){
+      const b=p.getBoundingClientRect();
+      return bg.a===1&&st.backgroundClip==='border-box'&&b.left<=left&&b.right>=right&&b.top<=top&&b.bottom>=bottom?bg:null;
+     }
+     if(p===screen)return null;
+    }
+    return null;
+   }
+   const backdrop=glowBackdrop();
    const key=fx?JSON.stringify([w,h,pad,backdrop,paintStyle(s),s.background,s.mask,s.clipPath,s.borderRadius,...edges]):composite||bakedImage||flat||pseudo||s.backgroundImage!='none'||s.maskImage!='none'||s.clipPath!='none'?id+':'+variant:
     JSON.stringify([w,h,pads,slice,backdrop,s.filter,s.backgroundColor,s.backgroundClip,s.borderRadius,s.boxShadow,s.outline,s.outlineOffset,...edges]);
    const unique=key.startsWith(id+':');

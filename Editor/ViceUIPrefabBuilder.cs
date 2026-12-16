@@ -46,7 +46,7 @@ namespace ViceEmporium.ViceUI.Editor
             public bool button, bold;
             public float x,y,w,h,size;
             public Color ink,bg;
-            public Node[] children;
+            [NonSerialized] public Node[] children;
             public int[] widths;
             public ViceResponsive.Box[] boxes;
             public ViceResponsive.Box pin;
@@ -126,6 +126,73 @@ namespace ViceEmporium.ViceUI.Editor
         [Serializable] class Picture { public string fit; public ViceBackgroundPaint.Len x, y; public float[] inset; public ViceBackgroundPaint.Len[] radii; }
         [Serializable] class Tile { public int x,y,w,h,pad,slice; public int[] border,pads; public bool repeat; public Color backdrop; public string key; }
 #pragma warning restore CS0649
+        // JsonUtility truncates a recursive Node graph at its serialization depth limit.
+        // Read the compiler's children arrays separately so each node gets the full depth
+        // budget for its own styles, gradients and tracks. All values still use JsonUtility.
+        static Node ReadNode(string json)
+        {
+            int pos=0;
+            void SkipSpace()
+            {
+                while(pos<json.Length && char.IsWhiteSpace(json[pos])) pos++;
+            }
+            bool Take(char c)
+            {
+                SkipSpace();
+                if(pos>=json.Length || json[pos]!=c) return false;
+                pos++;
+                return true;
+            }
+            Exception Invalid()=>new FormatException($"Invalid ViceUI node or children at character {pos}.");
+            Node Read(int depth)
+            {
+                if(depth>128) throw new FormatException("ViceUI layout exceeds 128 nested levels.");
+                if(!Take('{')) throw Invalid();
+                int start=pos-1,nesting=1,cut=-1,resume=-1;
+                Node[] children=Array.Empty<Node>();
+                const string key="\"children\"";
+                while(pos<json.Length && nesting>0)
+                {
+                    char c=json[pos++];
+                    if(c=='{' || c=='[') nesting++;
+                    else if(c=='}' || c==']') nesting--;
+                    else if(c=='"')
+                    {
+                        // Skip complete strings, including escaped quotes, brackets and braces in text.
+                        int token=pos-1;
+                        while(pos<json.Length && json[pos]!='"')
+                        {
+                            if(json[pos]=='\\') pos++;
+                            pos++;
+                        }
+                        if(pos>=json.Length) throw Invalid();
+                        pos++;
+                        if(nesting!=1 || pos-token!=key.Length || string.CompareOrdinal(json,token,key,0,key.Length)!=0 || !Take(':')) continue;
+                        if(cut>=0 || !Take('[')) throw Invalid();
+                        cut=pos;
+                        if(!Take(']'))
+                        {
+                            var list=new List<Node>();
+                            do { list.Add(Read(depth+1)); } while(Take(','));
+                            if(!Take(']')) throw Invalid();
+                            children=list.ToArray();
+                        }
+                        resume=pos-1;
+                    }
+                }
+                if(nesting!=0) throw Invalid();
+                string body=children.Length==0 ? json.Substring(start,pos-start)
+                    : json.Substring(start,cut-start)+json.Substring(resume,pos-resume);
+                var node=JsonUtility.FromJson<Node>(body);
+                node.children=children;
+                return node;
+            }
+            var root=Read(0);
+            SkipSpace();
+            if(pos!=json.Length) throw Invalid();
+            return root;
+        }
+
         static RectTransform Rect(string name, Transform parent, Scene scene)
         {
             var obj = new GameObject(name, typeof(RectTransform));
@@ -672,7 +739,7 @@ namespace ViceEmporium.ViceUI.Editor
             resolveFont ??= (_,_) => TMP_Settings.defaultFontAsset
                 ? TMP_Settings.defaultFontAsset
                 : throw new InvalidOperationException("Import TMP Essentials or supply a TMP font resolver.");
-            var data = JsonUtility.FromJson<Node>(File.ReadAllText(Path.Combine(inputDirectory,name+".json")));
+            var data = ReadNode(File.ReadAllText(Path.Combine(inputDirectory,name+".json")));
             if (data.format>Format)
                 throw new Exception($"{name}.json uses Vice UI format {data.format}; this importer reads formats 1–{Format}. Update the ViceUI package.");
             buildFormat=data.format;

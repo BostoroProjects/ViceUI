@@ -47,6 +47,7 @@ static class ViceUIPhase7Tests
         try
         {
             Sprites("Assets/ViceUITests");
+            Try("deep child hierarchy retains mask gradient and sibling", DeepTree);
             var refs = JsonUtility.FromJson<Refs>(File.ReadAllText("Input/phase7/refs.json")).refs;
             foreach (var screen in refs.Select(r => r.screen).Distinct()) Screen(screen, refs.Where(r => r.screen == screen).ToArray());
         }
@@ -55,6 +56,22 @@ static class ViceUIPhase7Tests
         report.finished = DateTime.Now.ToString("s");
         File.WriteAllText(Path.Combine(Output, "phase7-results.json"), JsonUtility.ToJson(report, true));
         EditorApplication.Exit(report.ok ? 0 : 1);
+    }
+
+    static string DeepTree()
+    {
+        // Keep the key string, quotes and braces in payloads distinct from the child array.
+        string leaf = @"{""id"":""leaf"",""image"":"""",""text"":"""",""alpha"":1,""w"":64,""h"":64,""children"":[],""shape"":{""kind"":""box"",""leaf"":true,""gradient"":{""layers"":[{""type"":""linear"",""stops"":[{""c"":{""r"":1,""g"":0.5,""b"":0.25,""a"":1},""pct"":10}]}]}}}";
+        for(int i=0;i<13;i++)
+            leaf="{\"id\":\"group"+i+"\",\"image\":\"\",\"text\":\"\",\"alpha\":1,\"w\":64,\"h\":64,\"meta\":\"[\\\"children\\\"]}\",\"children\" : [ "+leaf+" ]}";
+        string json="{\"format\":3,\"id\":\"root\",\"image\":\"\",\"text\":\"\",\"alpha\":1,\"w\":64,\"h\":64,\"children\":["+leaf+",{\"id\":\"sibling\",\"image\":\"\",\"text\":\"\",\"alpha\":1,\"w\":4,\"h\":4,\"children\":[]}]}";
+        File.WriteAllText(Path.Combine(Output,"Deep.json"),json);
+        var prefab=ViceUIPrefabBuilder.Build("Deep",Output,Generated,Legacy);
+        var shape=prefab.GetComponentsInChildren<ViceShape>(true).Single(s=>s.name=="leaf");
+        var stop=shape.gradient.layers.Single().stops.Single();
+        if(stop.c!=new Color(1,.5f,.25f,1) || stop.pct!=10 || !prefab.transform.Find("root/sibling"))
+            throw new Exception("Deep gradient, node or sibling lost");
+        return "14 levels, colour and offset preserved";
     }
 
     static void Screen(string screen, Ref[] refs)

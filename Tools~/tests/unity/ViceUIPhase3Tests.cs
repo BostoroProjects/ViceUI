@@ -193,6 +193,37 @@ static class ViceUIPhase3Tests
                 Expect(pre.Label.text == "a   b", "pre [" + pre.Label.text + "]");
                 return "normal, pre-line and pre";
             });
+            Try("inline bindings inherit white-space and preserve adjacent fields", () =>
+            {
+                var go=new GameObject("Bound whitespace",typeof(RectTransform));
+                try
+                {
+                    go.SetActive(false);
+                    var label=go.AddComponent<TextMeshProUGUI>();
+                    var field=go.AddComponent<ViceText>();
+                    foreach(var mode in new[]{"normal","nowrap","pre-line","pre","pre-wrap","break-spaces"})
+                    {
+                        var runs=new[]{new ViceText.Run{start=0,end=1,field="item"},new ViceText.Run{start=2,end=3,loc="unit"}};
+                        field.Configure(label,Array.Empty<ViceText.Face>(),Array.Empty<ViceText.Box>(),"none",mode,
+                            "top",false,FontStyles.Normal,"x/y",runs);
+                        Expect(field.SetPart("item","a   b\n  c") && field.SetPart("unit","kg"),mode+" keys");
+                        string expected=mode=="normal"||mode=="nowrap"?"a b c":mode=="pre-line"?"a b\nc":"a   b\n  c";
+                        Expect(field.Source==expected+"/kg",mode+" ["+field.Source+"]");
+                    }
+                    var adjacent=new[]{new ViceText.Run{start=0,end=1,field="item"},new ViceText.Run{start=1,end=2,loc="unit"}};
+                    field.Configure(label,Array.Empty<ViceText.Face>(),Array.Empty<ViceText.Box>(),"none","normal",
+                        "top",false,FontStyles.Normal,"xy",adjacent);
+                    Expect(!field.SetPart("","bad") && !field.SetPart(null,"bad"),"missing key");
+                    Expect(field.SetPart("item","") && field.SetPart("unit","kg") && field.SetPart("item","12"),"adjacent keys");
+                    Expect(field.Source=="12kg" && label.text=="12kg","repopulated ["+field.Source+"]");
+                    Expect(field.SetPart("unit","") && field.SetPart("item","") && field.SetPart("unit","₽") &&
+                        field.SetPart("item","50") && field.Source=="50₽" && label.text=="50₽","both empty");
+                    const string value="Чип игрока 123";
+                    Expect(ReferenceEquals(value,ViceText.Collapse(value,"normal")),"clean label reused");
+                    return "six modes";
+                }
+                finally { Object.DestroyImmediate(go); }
+            });
             Try("values are never TMP markup", () =>
             {
                 var t = Text("play");

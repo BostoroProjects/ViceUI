@@ -172,16 +172,22 @@ namespace ViceEmporium.ViceUI
         // A bound part of a formatted text (data-field or data-loc on an inline element).
         public bool SetPart(string key,string value)
         {
-            if(runs==null) return false;
-            int index=Array.FindIndex(runs,r=>r.field==key || r.loc==key);
-            if(index<0) return false;
+            if(runs==null || string.IsNullOrEmpty(key)) return false;
+            int index=0;
+            while(index<runs.Length && runs[index].field!=key && runs[index].loc!=key) index++;
+            if(index==runs.Length) return false;
             var run=runs[index];
-            string text=Collapse(value??"",whiteSpace=="pre"||whiteSpace=="pre-wrap"?whiteSpace:"normal");
+            string text=Collapse(value??"",whiteSpace);
             int delta=text.Length-(run.end-run.start);
             source=source.Substring(0,run.start)+text+source.Substring(run.end);
             run.end+=delta;
-            for(int i=0;i<runs.Length;i++)
-                if(i!=index && runs[i].start>=run.start){ runs[i].start+=delta; runs[i].end+=delta; }
+            // Runs follow DOM order. An emptied field and its successor can share a start;
+            // updating the successor must not move the empty field past it.
+            for(int i=index+1;i<runs.Length;i++)
+            {
+                runs[i].start+=delta;
+                runs[i].end+=delta;
+            }
             Show();
             return true;
         }
@@ -536,9 +542,19 @@ namespace ViceEmporium.ViceUI
         // CSS white-space processing for values bound at runtime.
         public static string Collapse(string value,string space)
         {
+            // Most bound labels are already a single CSS line. Reuse the string in that case.
+            if(string.IsNullOrEmpty(value)) return "";
+            if(space=="pre" || space=="pre-wrap" || space=="break-spaces")
+                return value.Replace("\r\n","\n");
+            bool clean=value[0]!=' ' && value[value.Length-1]!=' ';
+            for(int i=0;clean && i<value.Length;i++)
+            {
+                char c=value[i];
+                clean=c!='\t' && c!='\n' && c!='\r' && !(c==' ' && i>0 && value[i-1]==' ');
+            }
+            if(clean) return value;
             switch(space)
             {
-                case "pre": case "pre-wrap": case "break-spaces": return value.Replace("\r\n","\n");
                 case "pre-line":
                 {
                     var lines=value.Replace("\r\n","\n").Split('\n');
@@ -547,9 +563,8 @@ namespace ViceEmporium.ViceUI
                 }
                 default:
                 {
-                    var lines=value.Replace("\r\n","\n").Split('\n');
                     // A bound value has no <br>; newlines are spaces in normal white-space.
-                    return CollapseSpaces(string.Join(" ",lines),true).Trim(' ');
+                    return CollapseSpaces(value,true).Trim(' ');
                 }
             }
         }
