@@ -50,6 +50,7 @@ static class ViceUIPhase8Tests
             var f=root.GetComponent<ViceForm>();
             var data=new BaseEventData(es);
             void Submit(string id)=>ExecuteEvents.Execute(f[id].gameObject,data,ExecuteEvents.submitHandler);
+            Check(root.GetComponent<Canvas>().vertexColorAlwaysGammaSpace,"preserve dark CSS vertex colors");
             Check(!f["offline"].Native.interactable && Mathf.Approximately(f["offline"].GetComponent<CanvasGroup>().alpha,.5f),"disabled CSS opacity on fixed page");
             Check(f["alias"].surface.rectTransform.offsetMin==Vector2.one*2,"inset CSS border");
             Check(!((Slider)f["gain"].Native).fillRect.GetComponent<Image>().enabled,"appearance none range");

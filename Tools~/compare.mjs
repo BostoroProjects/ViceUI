@@ -155,8 +155,8 @@ export function comparePair(frame,base,outDir,options={}){
    maxOffset:zs.length?Math.max(...zs.map(z=>spread(z.inkOffset))):0,
    maxBoxOffset:Math.max(0,...result.zones.filter(z=>z.kind===kind&&z.offset).map(z=>spread(z.offset)))};
  }
- // Layout: the visible content of every zone within one physical pixel (anti-aliasing can move an edge by one).
- result.layoutMatches=frame.regionOnly||!result.zones.length?null:result.zones.every(z=>!z.missing&&!z.inkMissing&&(!z.inkOffset||spread(z.inkOffset)<=1));
+ // Layout: both measured bounds and the visible content of every zone within one physical pixel (anti-aliasing can move an edge by one).
+ result.layoutMatches=frame.regionOnly||!result.zones.length?null:result.zones.every(z=>!z.missing&&!z.inkMissing&&spread(z.offset)<=1&&(!z.inkOffset||spread(z.inkOffset)<=1));
  if(!options.noImages){
   fs.mkdirSync(path.join(outDir,'diff'),{recursive:true});
   fs.mkdirSync(path.join(outDir,'crops'),{recursive:true});
