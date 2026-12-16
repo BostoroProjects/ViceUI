@@ -62,3 +62,5 @@ Use `<main data-fit="adaptive" data-match="0.5">` to match Unity's logarithmic w
 Positive fractional CSS iteration counts are supported up to 100000. For example, `animation: fade 2s linear -.5s 1.25 alternate both` finishes at 75% of the forward curve after two seconds. Independent opacity and transform animations still require disjoint properties and the same play state.
 
 On fixed pages with data-interaction, button pseudo-states are inferred from CSS. For appearance:none, range omits the automatic fill and select omits the chevron. Multi-select remains a TMP dropdown.
+
+For UI Toolkit reference panels use `data-match="0.5" data-match-mode="linear"`. The arithmetic blend reproduces PanelSettings. The default logarithmic mode reproduces CanvasScaler. Pinned keyframes animate inside a separate layout slot. Use pixel translations for these tracks.

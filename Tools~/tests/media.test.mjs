@@ -8,6 +8,8 @@ for(const [match,scale] of [[null,1],[0,2],[.5,Math.SQRT2],[1,1]]){
  const result=viewportFor([3840,1080],[1920,1080],0,0,match);
  assert(Math.abs(result.scale-scale)<1e-8);
 }
+assert.equal(viewportFor([3840,1080],[1920,1080],0,0,.5,true).scale,1.5);
+assert.equal(viewportFor([5120,1440],[1920,1080],0,0,.5,true).scale,2);
 const queries=[
  '(max-width: 1500px)','(min-width: 2300px)','(min-aspect-ratio: 2/1)','(max-aspect-ratio: 3/2)',
  '(min-height: 900px) and (max-aspect-ratio: 3/2)','(orientation: portrait)','(orientation: landscape)',

@@ -98,7 +98,7 @@ namespace ViceEmporium.ViceUI.Editor
             public bool legacy,safeArea;
             public Size reference;
             public float minScale,maxScale,match;
-            public bool useMatch;
+            public bool useMatch,linearMatch;
             public Size[] viewports;
             public string[] signatures;
             public ViceMediaRule[] media;
@@ -819,7 +819,7 @@ namespace ViceEmporium.ViceUI.Editor
             var reference=data.reference!=null && data.reference.w>0 ? new Vector2(data.reference.w,data.reference.h) : new Vector2(data.w,data.h);
             var responsive=root.gameObject.AddComponent<ViceResponsive>();
             responsive.Configure(adaptive?ViceResponsive.Fit.Adaptive:ViceResponsive.Fit.Fixed,main,reference,
-                data.minScale,data.maxScale,data.safeArea,widths,viewports,data.signatures,data.media,targets.ToArray(),data.useMatch?data.match:-1);
+                data.minScale,data.maxScale,data.safeArea,widths,viewports,data.signatures,data.media,targets.ToArray(),data.useMatch?data.match:-1,data.linearMatch);
             responsive.ApplyProfile(0);
         }
     }

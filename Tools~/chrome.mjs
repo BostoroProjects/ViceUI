@@ -94,8 +94,8 @@ export async function launch(browser=findBrowser()){
     await s('Emulation.setVirtualTimePolicy',{policy:'advance',budget:ms});
     await expired;
    },
-   async screenshot(){
-    const {data}=await s('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+   async screenshot(clip){
+    const {data}=await s('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false,...(clip?{clip}:{})});
     return Buffer.from(data,'base64');
    },
    async close(){

@@ -1,4 +1,7 @@
 <!doctype html><html><head><style>
 *{margin:0}main{width:100vw;height:100vh;position:relative}
 #pin{position:absolute;bottom:0;right:0;width:60px;height:32px;background:red}
+#pin{animation:unfold 1s linear both;transform-origin:left bottom}
+@keyframes unfold{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
+@media(max-width:1500px){#pin{right:12px;width:90px}}
 </style></head><body><main id="screen" data-fit="adaptive" data-match="0.5"><div id="pin"></div></main></body></html>

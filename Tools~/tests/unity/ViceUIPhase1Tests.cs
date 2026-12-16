@@ -120,6 +120,16 @@ static class ViceUIPhase1Tests
                 foreach(var size in new[]{new Vector2(3840,1080),new Vector2(960,1080),new Vector2(1920,1080)}){
                     var m=responsive.Simulate(size);
                     float want=Mathf.Sqrt(size.x/1920f*size.y/1080f);
+                    var motion=go.GetComponentInChildren<ViceMotion>();
+                    var slot=(RectTransform)motion.transform.parent.parent;
+                    var before=slot.anchoredPosition;
+                    motion.Seek(.5f);
+                    var pose=motion.GetComponent<ViceTransform>().Current;
+                    bool narrow=m.viewport.x<=1500;
+                    if(Mathf.Abs(pose.a-.75f)>.001f || !Mathf.Approximately(motion.GetComponent<CanvasGroup>().alpha,.5f)
+                        || slot.anchoredPosition!=before || Mathf.Abs(slot.rect.width-(narrow?90:60))>.01f
+                        || Mathf.Abs(slot.offsetMax.x-(narrow?-12:0))>.01f)
+                        throw new Exception("Anchored motion at "+size+" "+slot.rect+" "+slot.offsetMax+" "+pose.a);
                     if(Mathf.Abs(m.scale-want)>.0001f || (m.viewport-size/want).magnitude>.01f)
                         throw new Exception(size+" scale "+m.scale);
                 }

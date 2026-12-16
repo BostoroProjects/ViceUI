@@ -20,6 +20,8 @@ try{
   const result=probe(body);
   assert(!result.ok && JSON.stringify(result.issues).includes(msg),JSON.stringify(result.issues));
  }
+ const pinned=probe('<div id="pin"></div>','<style>main{width:100vw!important;height:100vh!important;position:relative}#pin{position:absolute;bottom:0;right:0;width:60px;height:32px;animation:slide 1s linear both}@keyframes slide{from{transform:translateX(50%)}to{transform:none}}</style>','data-fit="adaptive"');
+ assert(!pinned.ok && JSON.stringify(pinned.issues).includes('percentage translations'),JSON.stringify(pinned.issues));
  const badMatch=probe('<input>','','data-match="2"');
  assert(!badMatch.ok && JSON.stringify(badMatch.issues).includes('data-match'),JSON.stringify(badMatch.issues));
  const anim=probe('<div id="spin"></div>', '<style>#spin{width:20px;height:20px;animation:spin 2s linear -.5s 1.25 alternate both}@keyframes spin{from{opacity:0}to{opacity:1}}</style>');

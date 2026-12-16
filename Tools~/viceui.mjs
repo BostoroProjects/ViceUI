@@ -145,6 +145,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    px:ox/(size('width','Left','Right')||1),py:oy/(size('height','Top','Bottom')||1)};
  }
  const readMatrix=s=>new DOMMatrix(s.transform==='none'?'':s.transform);
+ const relativeMotion=new Set();
  const identity={a:1,b:0,c:0,d:1,tx:0,ty:0,px:.5,py:.5};
  // Sample the browser's interpolation, including timing functions and intermediate keys.
  for(const a of screen.getAnimations({subtree:true})){
@@ -167,6 +168,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    forwards:['both','forwards'].includes(timing.fill)});
   let opacityClock;
   for(const other of siblings){
+   if(keys(other).some(k=>/translate(?:X|Y|3d)?\([^)]*%/i.test(k.transform||'')))relativeMotion.add(el);
    const timing=other.effect.getTiming();
    if(other.playState!==main.playState)throw Error(el.id+': use the same play state or separate wrappers');
    if(JSON.stringify(timing)!==JSON.stringify(t)){
@@ -817,7 +819,10 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
   const context=el===screen||positioned&&s.zIndex!=='auto'||['fixed','sticky'].includes(s.position)||+s.opacity<1||
    s.transform!=='none'||s.filter!=='none'||s.isolation==='isolate'||s.mixBlendMode!=='normal';
   const placed=adaptive&&el!==screen&&['absolute','fixed'].includes(s.position);
-  if(placed&&!owner&&tracks.has(el))fail('an absolutely positioned element with keyframes needs a static wrapper in data-fit="adaptive"');
+  // Pinned motion uses an outer layout slot, so seeking cannot overwrite its anchors.
+  // Chrome bakes percentage translations to pixels; those depend on the live dimensions.
+  if(placed&&tracks.has(el)&&relativeMotion.has(el))
+   fail('animated percentage translations need a fixed-size inner wrapper');
   // position:fixed deeper in the page is placed against the screen (main fills the viewport) unless an ancestor with a
   // transform, filter or contain makes itself the containing block.
   const fixedDeep=placed&&s.position==='fixed'&&el.parentElement!==screen;
@@ -1440,7 +1445,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
    return {fit:s.objectFit,x:px,y:py,inset:inset.some(Boolean)?inset:undefined,radii:radii.some(v=>v.px>0||v.pct>0)?radii:undefined};
   })():undefined;
   const track=tracks.get(el);
-  const affine=transforms.has(el)||states.some(({pose:p})=>p.b||p.c||p.tx||p.ty||p.a<0||p.d<0||
+  const affine=!!(track&&placed)||transforms.has(el)||states.some(({pose:p})=>p.b||p.c||p.tx||p.ty||p.a<0||p.d<0||
    (p.a!==1&&p.px!==.5)||(p.d!==1&&p.py!==.5))||!!track?.frames.some(f=>f.pose.b||f.pose.c);
   if(affine&&(row||clip||el===screen))fail('transform an inner wrapper instead of main, a repeated root or data-clip');
   if(!affine&&track)for(const f of track.frames)delete f.pose;
@@ -1624,7 +1629,7 @@ function extract(paint,frozen,chunk,plan,liveBackgrounds=[]){
  layout.widths=adaptive?[]:[1920,...(screen.dataset.widths||'').split(/\s+/).filter(Boolean).map(Number)];
  if(layout.widths.some(w=>!Number.isInteger(w)||w<640||w>4096)||layout.widths.length>6)throw Error('Invalid data-widths');
  layout.themes=themes;
- layout.meta={fit,match:screen.getAttribute('data-match'),legacy:!!screen.dataset.widths,reference:screen.dataset.reference||'',minScale:screen.dataset.minScale||'',
+ layout.meta={fit,match:screen.getAttribute('data-match'),matchMode:screen.getAttribute('data-match-mode'),legacy:!!screen.dataset.widths,reference:screen.dataset.reference||'',minScale:screen.dataset.minScale||'',
   maxScale:screen.dataset.maxScale||'',range:screen.dataset.range||'',safeArea:screen.hasAttribute('data-safe-area'),media,viewport};
  const packed=adaptive?{w:0,h:0}:pack()||{w:0,h:0,overflow:true};
  layout.atlasWidth=packed.w;layout.atlasHeight=packed.h;layout.tiles=tiles.size;
@@ -2015,6 +2020,9 @@ try{
  const reference=adaptive&&meta.reference?size(meta.reference,'data-reference'):[1920,1080];
  if(reference[0]!==1920||reference[1]!==1080){report.profiles.pop();layout=await read(reference)}
  if(meta.match!=null&&(!adaptive||!meta.match.trim()))throw Error('main: data-match needs data-fit="adaptive" and a value from 0 to 1');
+ if(meta.matchMode!=null&&(meta.match==null||!['linear','logarithmic'].includes(meta.matchMode)))
+  throw Error('main: data-match-mode needs data-match and must be linear or logarithmic');
+ const linearMatch=meta.matchMode==='linear';
  const match=meta.match==null?null:number(meta.match,null,0,1,'data-match');
  const minScale=adaptive?number(meta.minScale,2/3,0,8,'data-min-scale'):0;   // 0 = no lower limit
  const maxScale=adaptive?number(meta.maxScale,0,0,16,'data-max-scale'):0;
@@ -2346,7 +2354,7 @@ try{
   const differs=boxes.some(b=>!same(b,boxes[0]));
   if((base.layouts&&nodes.length>1)||differs){
    if(root&&!adaptive)throw Error(base.id+': keep main and animated nodes fixed across profiles');
-   if(base.track&&differs)throw Error(base.id+': keep main and animated nodes fixed across profiles');
+   if(base.track&&differs&&!(base.affine&&base.pin?.pinned))throw Error(base.id+': keep main and animated nodes fixed across profiles');
    if(!root)base.boxes=boxes;
   }
   base.children=base.children.map((c,i)=>bind(nodes.map(n=>n.children[i]),false));
@@ -2393,7 +2401,7 @@ try{
  if(fontErrors.length)throw Error(fontErrors.length+' font error'+(fontErrors.length>1?'s':'')+': '+fontErrors.map(i=>i.code+' '+(i.id||'')).join(', '));
  const media=meta.media.map((m,i)=>({text:m.text,nodes:flatten(trees[i])}));
  Object.assign(layout,{format:FORMAT,version:VERSION,fit:meta.fit,legacy,
-  reference:{w:reference[0],h:reference[1]},minScale,maxScale,useMatch:match!=null,match:match??0,safeArea:meta.safeArea,
+  reference:{w:reference[0],h:reference[1]},minScale,maxScale,useMatch:match!=null,linearMatch,match:match??0,safeArea:meta.safeArea,
   viewports:viewports.map(([w,h])=>({w,h})),media,signatures:viewports.map(v=>signature(trees,...v))});
  delete layout.meta;
  if(mode==='build'){
@@ -2446,7 +2454,7 @@ try{
     (f.v.share*100).toFixed(2)+'% of pixels, up to '+f.v.worst+'/255): corners, patterns and angled or radial gradients distort');
   fs.writeFileSync(out+'/'+name+'.json',JSON.stringify(layout,null,2));
  }
- Object.assign(report,{ok:true,version:VERSION,format:FORMAT,fit:meta.fit,legacy,buttons,reference,minScale,maxScale,match,range,
+ Object.assign(report,{ok:true,version:VERSION,format:FORMAT,fit:meta.fit,legacy,buttons,reference,minScale,maxScale,match,linearMatch,range,
   safeArea:meta.safeArea,viewports:viewports,signatures:layout.signatures,media:layout.media,widths:layout.widths});
  if(!json)console.log(name,layout.w,layout.h,'buttons:',buttons,'atlas tiles:',layout.tiles,'profiles:',viewports.map(v=>v.join('x')).join(' '));
 }catch(e){

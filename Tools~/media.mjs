@@ -254,14 +254,14 @@ export function regions(trees,range,reference){
 // The single scale formula shared by the compiler, the editor and the game.
 //   s = clamp(min(areaW / refW, areaH / refH), minScale, maxScale)   (maxScale 0 = no limit)
 //   viewport = area / s   (CSS pixels)
-export function fitScale(area,reference,minScale,maxScale,match=null){
+export function fitScale(area,reference,minScale,maxScale,match=null,linearMatch=false){
  const w=area[0]/reference[0],h=area[1]/reference[1];
- let s=match==null?Math.min(w,h):w**(1-match)*h**match;
+ let s=match==null?Math.min(w,h):linearMatch?w*(1-match)+h*match:w**(1-match)*h**match;
  if(minScale>0)s=Math.max(s,minScale);
  if(maxScale>0)s=Math.min(s,maxScale);
  return s;
 }
-export function viewportFor(area,reference,minScale,maxScale,match=null){
- const s=fitScale(area,reference,minScale,maxScale,match);
+export function viewportFor(area,reference,minScale,maxScale,match=null,linearMatch=false){
+ const s=fitScale(area,reference,minScale,maxScale,match,linearMatch);
  return {scale:s,viewport:[area[0]/s,area[1]/s]};
 }
