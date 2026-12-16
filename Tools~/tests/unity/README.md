@@ -37,3 +37,14 @@ It then compares every box of the whole page with Chrome at 1920×1080, 2000×10
 `Flow.json` (row-reverse, column-reverse, CSS order) is compared as built, with a longer first item of the reversed row (`FlowLong.json`) and back.
 
 For the data-match check, run `node Tools~/viceui.mjs Tools~/tests/fixtures/Match.html <isolated-project>/Input build` before phase 1. The coverage generator requires this result. The phase 8 Mono heap delta is diagnostic only. It includes other runtime activity and is not an allocation count.
+
+## Standalone Basic sample
+
+Use a **separate** empty project matching the package's Unity version, with uGUI and TMP Essentials. Embed the package, copy `Samples~/Basic` to `Assets/Samples/Basic` and `Tools~/tests/unity/ViceBasicCheck.cs` to `Assets/Editor`. From the new project run:
+
+```
+node Packages/com.bostoroprojects.viceui/Tools~/viceui.mjs Assets/Samples/Basic/Basic.html Input build
+Unity -batchmode -projectPath . -executeMethod ViceBasicCheck.Run -logFile Logs/basic.log
+```
+
+Inspect `basic-result.txt` and the log. This Edit Mode check builds and instantiates the prefab without game resources, binds two rows, invokes a test listener on the Refresh button's onClick event, and checks keyed reuse, order, text, growth and hiding of spare rows. It does not simulate a pointer or test a Player build.
