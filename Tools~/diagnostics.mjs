@@ -109,7 +109,8 @@ export function autoBehaviour(){
   else if(v==='visible'&&pv==='hidden')el.setAttribute('data-vice-revealed','');
  }
  for(const el of main.querySelectorAll('[data-vice-invisible]'))el.style.setProperty('visibility','visible','important');
- if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
+ const autoLayout=main.hasAttribute('data-vice-fit')||main.hasAttribute('data-auto');
+ if(!autoLayout&&!main.hasAttribute('data-interaction'))return result;
  const STATE=/:(hover|focus|focus-visible|active|disabled)(?![-\w])/g;
  // A grid whose items are not simply flowed row by row (areas, explicit rows, lines, spans across rows, dense or
  // column flow): its items keep the cells Chrome resolved (itemRule.area).
@@ -132,6 +133,7 @@ export function autoBehaviour(){
    button.setAttribute('data-states','');button.setAttribute('data-vice-states','');result.states.push(button.id);
   }
  }
+ if(!autoLayout)return result;
  // Block flow: a block whose children are boxes stacked one under another (block, flex, grid, list items, loose text
  // already wrapped by autoIds) is laid out again as a column, with the spaces Chrome measured between them, so a
  // longer text or a hidden section moves what follows. Floats, inline content and tables keep their place.

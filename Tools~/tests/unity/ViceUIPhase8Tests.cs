@@ -50,6 +50,10 @@ static class ViceUIPhase8Tests
             var f=root.GetComponent<ViceForm>();
             var data=new BaseEventData(es);
             void Submit(string id)=>ExecuteEvents.Execute(f[id].gameObject,data,ExecuteEvents.submitHandler);
+            Check(!f["offline"].Native.interactable && Mathf.Approximately(f["offline"].GetComponent<CanvasGroup>().alpha,.5f),"disabled CSS opacity on fixed page");
+            Check(f["alias"].surface.rectTransform.offsetMin==Vector2.one*2,"inset CSS border");
+            Check(!((Slider)f["gain"].Native).fillRect.GetComponent<Image>().enabled,"appearance none range");
+            Check(!f["language"].transform.Find("Arrow").gameObject.activeSelf,"appearance none select");
             Check(f["pin"].GetComponent<TMP_InputField>().inputType==TMP_InputField.InputType.Password,"password");
             Check(f["notes"].GetComponent<TMP_InputField>().multiLine && f["locked"].GetComponent<TMP_InputField>().readOnly,"textarea and readonly");
             Check(f["tags"].Value=="5" && f["language"].Value=="ru","multi and single select");

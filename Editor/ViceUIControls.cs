@@ -87,7 +87,9 @@ namespace ViceEmporium.ViceUI.Editor
                 track.offsetMax=new Vector2(-10,0);
                 var fill=Rect("Fill",track,r.gameObject.scene);
                 Stretch(fill);
-                fill.gameObject.AddComponent<Image>().color=accent;
+                var fillImage=fill.gameObject.AddComponent<Image>();
+                fillImage.color=accent;
+                if(n.control=="range" && n.spec?.customAppearance==true) fillImage.enabled=false;
                 var handle=Rect("Handle",track,r.gameObject.scene);
                 handle.pivot=Vector2.one*.5f;
                 handle.sizeDelta=new Vector2(20,10);
@@ -140,7 +142,16 @@ namespace ViceEmporium.ViceUI.Editor
                     if(n.spec!=null) menu.template.GetComponent<Image>().color=n.spec.rowBg.a>0?n.spec.rowBg:n.bg;
                     var arrow=(RectTransform)obj.transform.Find("Arrow");
                     arrow.GetComponent<Image>().enabled=false;
-                    foreach(int sign in new[]{-1,1})
+                    if(n.spec?.customAppearance==true){
+                        arrow.gameObject.SetActive(false);
+                        var pad=n.spec.inset;
+                        if(pad?.Length==4){
+                            var caption=menu.captionText.rectTransform;
+                            caption.offsetMin=new Vector2(pad[0],pad[1]);
+                            caption.offsetMax=new Vector2(-pad[2],-pad[3]);
+                        }
+                    }
+                    else foreach(int sign in new[]{-1,1})
                     {
                         var stroke=Rect("Chevron",arrow,r.gameObject.scene);
                         stroke.anchorMin=stroke.anchorMax=stroke.pivot=Vector2.one*.5f;
@@ -186,9 +197,16 @@ namespace ViceEmporium.ViceUI.Editor
                 control.transition=Selectable.Transition.None;
                 var view=control.gameObject.AddComponent<ViceControl>();
                 view.spec=n.spec;
-                view.surface=bg;
+                // Outline grows outwards. Inset only its mesh, preserving the HTML hit box.
+                var surface=Rect("Control surface",r,r.gameObject.scene);
+                surface.SetAsFirstSibling();
+                Stretch(surface);
+                bg.color=Color.clear;
+                view.surface=surface.gameObject.AddComponent<Image>();
+                view.insetBorder=true;
+                view.surface.raycastTarget=false;
                 if(control.transform!=r) control.GetComponent<Image>().color=Color.clear;
-                var edge=r.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                var edge=surface.gameObject.AddComponent<UnityEngine.UI.Outline>();
                 edge.useGraphicAlpha=false;
                 view.edge=edge;
                 view.Paint();
