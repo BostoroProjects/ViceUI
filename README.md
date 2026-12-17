@@ -8,6 +8,8 @@ In Unity Package Manager, use **Add package from git URL** with `https://github.
 
 See [AI.md](AI.md) for the screen authoring and validation workflow.
 
+The [optional sRGB overlay](Documentation~/srgb-overlay.md) is a bounded URP/DX12 preview for eligible unmasked canvases. It is off unless a host explicitly enables it.
+
 ## Build the sample
 
 1. Import **Basic Screen** from the package's Samples tab and import TMP Essentials if needed.
