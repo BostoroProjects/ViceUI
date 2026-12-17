@@ -11,8 +11,11 @@ function record(feature,example,phase,test,scope,limit='',build='Chrome → JSON
  const evidence='phase'+phase+'-results.json';
  const result=JSON.parse(fs.readFileSync(path.join(resultDir,evidence)));
  const cases=result.passed||result.checks.filter(c=>c.ok).map(c=>c.name);
- const found=cases.find(c=>c.includes(test));
- assert(result.ok && found,'No passing evidence for '+feature+' / '+test);
+ const found=[].concat(test).map(needle=>{
+  const match=cases.find(c=>c.includes(needle));
+  assert(result.ok && match,'No passing evidence for '+feature+' / '+needle);
+  return match;
+ }).join('; ');
  rows.push({feature,example,build,runtime:scope,limit,status:limit?'🟡':'✅',phase,test:found,evidence});
  seen.add(feature);
 }
@@ -65,8 +68,8 @@ for(const [prop,example,check,scope] of [
  ['overflow','overflow:auto','wheel over','wheel'],
  ['opacity','opacity:.5','badge covers','group blending']])record(prop,example,6,check,scope);
 record('deep mask hierarchy','Deep.json shape.gradient',7,'deep child hierarchy','14 levels and peer node retained','','synthetic format 3 JSON → uGUI');
-record('border-radius','border-radius:50%',7,'Decor #ellipse','initial and enlarged','Baked corners, sampled sizes in Decor only');
-record('clip-path','clip-path:circle(45%)',7,'shapes cut hits','masked hits');
+record('border-radius','border-radius:60px / 30px',7,['Decor #ellipse at 900×120','Decor #ellipse at 1800×180'],'initial and enlarged','Baked corners, sampled sizes in Decor only');
+record('clip-path','clip-path:circle(50% at 50% 50%)',7,['Masks #round at 160×160','shapes cut hits'],'round mask and hit testing');
 for(const [feature,example,check,scope] of [
  ['input cursor','<input maxlength=16>','cursor and selection','TMP string offsets'],
  ['Cyrillic paste','<input>','replacement via paste','TMP Append, no system clipboard'],

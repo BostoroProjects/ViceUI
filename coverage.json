@@ -485,24 +485,24 @@
   },
   {
     "feature": "border-radius",
-    "example": "border-radius:50%",
+    "example": "border-radius:60px / 30px",
     "build": "Chrome → JSON → uGUI",
     "runtime": "initial and enlarged",
     "limit": "Baked corners, sampled sizes in Decor only",
     "status": "🟡",
     "phase": 7,
-    "test": "Decor #ellipse at 900×120",
+    "test": "Decor #ellipse at 900×120; Decor #ellipse at 1800×180",
     "evidence": "phase7-results.json"
   },
   {
     "feature": "clip-path",
-    "example": "clip-path:circle(45%)",
+    "example": "clip-path:circle(50% at 50% 50%)",
     "build": "Chrome → JSON → uGUI",
-    "runtime": "masked hits",
+    "runtime": "round mask and hit testing",
     "limit": "",
     "status": "✅",
     "phase": 7,
-    "test": "Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children)",
+    "test": "Masks #round at 160×160; Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children)",
     "evidence": "phase7-results.json"
   },
   {

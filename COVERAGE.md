@@ -48,8 +48,8 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ✅ | overflow | overflow:auto | Chrome → JSON → uGUI | wheel |  | wheel over the strip: a vertical turn scrolls the list, a sideways one the strip | phase6-results.json |
 | ✅ | opacity | opacity:.5 | Chrome → JSON → uGUI | group blending |  | the texture: the badge covers the card (blue, not purple) | phase6-results.json |
 | ✅ | deep mask hierarchy | Deep.json shape.gradient | synthetic format 3 JSON → uGUI | 14 levels and peer node retained |  | deep child hierarchy retains mask gradient and sibling | phase7-results.json |
-| 🟡 | border-radius | border-radius:50% | Chrome → JSON → uGUI | initial and enlarged | Baked corners, sampled sizes in Decor only | Decor #ellipse at 900×120 | phase7-results.json |
-| ✅ | clip-path | clip-path:circle(45%) | Chrome → JSON → uGUI | masked hits |  | Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children) | phase7-results.json |
+| 🟡 | border-radius | border-radius:60px / 30px | Chrome → JSON → uGUI | initial and enlarged | Baked corners, sampled sizes in Decor only | Decor #ellipse at 900×120; Decor #ellipse at 1800×180 | phase7-results.json |
+| ✅ | clip-path | clip-path:circle(50% at 50% 50%) | Chrome → JSON → uGUI | round mask and hit testing |  | Masks #round at 160×160; Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children) | phase7-results.json |
 | ✅ | input cursor | &lt;input maxlength=16> | Chrome → JSON → uGUI | TMP string offsets |  | TMP cursor and selection | phase8-results.json |
 | ✅ | Cyrillic paste | &lt;input> | Chrome → JSON → uGUI | TMP Append, no system clipboard |  | TMP Cyrillic replacement via paste path: Ёабк | phase8-results.json |
 | ✅ | input padding | input{padding:12px 18px} | Chrome → JSON → uGUI | initial text viewport |  | CSS input padding | phase8-results.json |
