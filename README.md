@@ -16,7 +16,7 @@ The [optional sRGB overlay](Documentation~/srgb-overlay.md) is a bounded URP/DX1
 2. Use Node.js and Chrome or Edge to compile the sample. On a machine with a different browser path, set `VICEUI_BROWSER` to the executable. For repeatable screenshot QA, set `VICEUI_CHROME_SOFTWARE=1` to opt into software rendering. Compare references captured with the same browser version and rendering mode; this does not change Unity rendering. Use the package's resolved directory for `<package>`.
 
    ```powershell
-   node "<package>/Tools~/viceui.mjs" "Assets/Samples/ViceUI/0.4.12/Basic Screen/Basic.html" "Temp/ViceUI"
+   node "<package>/Tools~/viceui.mjs" "Assets/Samples/ViceUI/0.5.0/Basic Screen/Basic.html" "Temp/ViceUI"
    ```
 
 3. In Edit Mode, select **Tools → Vice UI → Import compiled screen…** and open `Temp/ViceUI/Basic.json`. ViceUI writes the prefab and atlas under `Assets/ViceUI/Generated`. Instantiate the prefab in a scene with a configured EventSystem to interact with it.

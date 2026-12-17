@@ -133,6 +133,7 @@ namespace ViceEmporium.ViceUI
         void OnEnable()
         {
             canvas=GetComponent<Canvas>();
+            ViceSrgbSurface.RegisterLegacy(this);
             scaler=GetComponent<CanvasScaler>();
             lastArea=new Vector2(-1,-1);
             if (Application.isPlaying) LateUpdate();
