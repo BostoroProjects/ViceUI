@@ -32,8 +32,29 @@ static class ViceUIPhase9Tests
             GameObject Build()=>ViceUIPrefabBuilder.Build("CatalogLab","Input/phase9","Assets/ViceUI/Generated",Font);
             prefab=Build();
             string guid=AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab));
+            // A prefab GUID by itself does not protect references to the nested
+            // controls. Every serialized object must retain its local ID and path.
+            List<long> LocalIds(GameObject root)
+            {
+                var ids=new List<long>();
+                void Add(UnityEngine.Object obj)
+                {
+                    if(!obj || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(obj, out string asset, out long local) ||
+                        asset!=guid || local==0) throw new Exception("Invalid prefab reference: "+obj);
+                    ids.Add(local);
+                }
+                foreach(var t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    Add(t.gameObject);
+                    foreach(var c in t.GetComponents<Component>()) Add(c);
+                }
+                return ids;
+            }
+            var before=LocalIds(prefab);
             prefab=Build();
             Check(guid.Length>0 && guid==AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab)),"rebuild preserves GUID");
+            var after=LocalIds(prefab);
+            Check(before.Count>0 && System.Linq.Enumerable.SequenceEqual(before,after),"rebuild preserves all local IDs in hierarchy order");
             EditorSettings.enterPlayModeOptionsEnabled=true;
             EditorSettings.enterPlayModeOptions=EnterPlayModeOptions.DisableDomainReload|EnterPlayModeOptions.DisableSceneReload;
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);

@@ -123,6 +123,7 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ✅ | dialog focus return | FormLab #apply: SetActive(false) | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips hidden opener | phase8-results.json |
 | ✅ | dialog focus return | FormLab #apply: enabled=false | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips disabled native opener | phase8-results.json |
 | ✅ | dialog focus return | FormLab #apply: enabled=true | Chrome → JSON → uGUI | return to the opener after re-enabling |  | restored opener after re-enabling | phase8-results.json |
+| ✅ | prefab local IDs | CatalogLab.html | Chrome → JSON → uGUI | same ordered hierarchy and components after rebuild |  | rebuild preserves all local IDs in hierarchy order | phase9-results.json |
 | ✅ | notification | animation:arrive .5s | Chrome → JSON → uGUI | final frame |  | notice end | phase10-results.json |
 | ❌ | perspective | perspective:300px | compiler or Doctor | — | 2D transform functions only | inspect compiler | Tools~/viceui.mjs |
 | ❌ | rotateX | transform:rotateX(45deg) | compiler or Doctor | — | 3D transform is refused | inspect compiler | Tools~/viceui.mjs |

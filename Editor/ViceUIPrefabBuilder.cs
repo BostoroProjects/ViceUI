@@ -16,6 +16,102 @@ namespace ViceEmporium.ViceUI.Editor
 {
     public static partial class ViceUIPrefabBuilder
     {
+        // Unity matches children by name when overwriting a prefab. A second input, a
+        // transform wrapper or another decoration can therefore steal the first one's ID.
+        // If the shape is unchanged, match by the full hierarchy and component order.
+        static GameObject SaveGeneratedPrefab(GameObject root, string path)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            if (!File.Exists(path) || root.GetComponentsInChildren<Transform>(true).All(t => names.Add(t.name)))
+                return PrefabUtility.SaveAsPrefabAsset(root, path);
+
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var pairs = new Dictionary<Object, Object>();
+            bool Pair(Transform source, Transform target)
+            {
+                if (source.childCount != target.childCount || (source.parent && source.name != target.name)) return false;
+                if (PrefabUtility.IsAnyPrefabInstanceRoot(target.gameObject)) return false;
+                var a = source.GetComponents<Component>();
+                var b = target.GetComponents<Component>();
+                if (a.Length != b.Length) return false;
+                pairs.Add(source.gameObject, target.gameObject);
+                for (int i = 0; i < a.Length; i++)
+                {
+                    if (!a[i] || !b[i] || a[i].GetType() != b[i].GetType()) return false;
+                    pairs.Add(a[i], b[i]);
+                }
+                for (int i = 0; i < source.childCount; i++)
+                    if (!Pair(source.GetChild(i), target.GetChild(i))) return false;
+                return true;
+            }
+            if (!asset || asset.name != root.name || PrefabUtility.GetPrefabAssetType(asset) != PrefabAssetType.Regular)
+                return PrefabUtility.SaveAsPrefabAsset(root, path);
+
+            // A live Canvas and its controls have driven positions and scales. Copying
+            // their live values would bake the editor window size into the destination.
+            string scratch = AssetDatabase.GenerateUniqueAssetPath(Path.GetDirectoryName(path).Replace('\\','/') +
+                "/__ViceUIStage_" + Guid.NewGuid().ToString("N") + ".prefab");
+            bool touched = false;
+            try
+            {
+                var snapshot = PrefabUtility.SaveAsPrefabAsset(root, scratch);
+                if (!snapshot) throw new InvalidOperationException("Cannot stage " + path);
+                if (!Pair(snapshot.transform, asset.transform))
+                    return PrefabUtility.SaveAsPrefabAsset(root, path);
+                if (pairs.Values.Any(o => EditorUtility.IsDirty(o)))
+                    throw new InvalidOperationException("Save pending changes to " + path + " before rebuilding.");
+                foreach (var pair in pairs)
+                {
+                    using var source = new SerializedObject(pair.Key);
+                    using var target = new SerializedObject(pair.Value);
+                    var field = source.GetIterator();
+                    while (field.Next(true))
+                    {
+                        if (field.propertyType == SerializedPropertyType.ManagedReference)
+                            throw new NotSupportedException("Managed references in generated prefab " + path);
+                        if (field.propertyType != SerializedPropertyType.ObjectReference || field.propertyPath == "m_PrefabAsset") continue;
+                        var value = field.objectReferenceValue;
+                        if (!value) continue;
+                        if (pairs.TryGetValue(value, out var mapped)) field.objectReferenceValue = mapped;
+                        else if (AssetDatabase.GetAssetPath(value) == scratch)
+                            throw new InvalidOperationException("Unmapped prefab reference: " + field.propertyPath);
+                    }
+                    field = source.GetIterator();
+                    bool enter = true;
+                    while (field.Next(enter))
+                    {
+                        enter = false;
+                        if (pair.Key == snapshot && field.name == "m_Name") continue;
+                        switch (field.name)
+                        {
+                            case "m_CorrespondingSourceObject": case "m_PrefabInstance": case "m_PrefabAsset":
+                            case "m_GameObject": case "m_Script": case "m_Component": case "m_Father": case "m_Children":
+                                continue;
+                        }
+                        target.CopyFromSerializedPropertyIfDifferent(field);
+                    }
+                    if (!target.hasModifiedProperties) continue;
+                    touched = true;
+                    target.ApplyModifiedPropertiesWithoutUndo();
+                }
+                if (!touched) return asset;
+                var saved = PrefabUtility.SavePrefabAsset(asset, out bool success);
+                if (!success || !saved) throw new InvalidOperationException("Cannot update " + path);
+                return saved;
+            }
+            catch
+            {
+                // Never reimport a user's dirty prefab rejected by the guard above.
+                if (touched) AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                throw;
+            }
+            finally
+            {
+                if (File.Exists(scratch) && !AssetDatabase.DeleteAsset(scratch))
+                    Debug.LogWarning("Could not remove generated preview " + scratch);
+            }
+        }
+
 #pragma warning disable CS0649
         [Serializable] class Node
         {
@@ -793,7 +889,7 @@ namespace ViceEmporium.ViceUI.Editor
                 if(profiles>1 || adaptive) Responsive(data,root,main,atlas,adaptive);
                 configure?.Invoke(root.gameObject);
                 string path = $"{outputDirectory}/ViceUI_{name}.prefab";
-                var prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject,path);
+                var prefab = SaveGeneratedPrefab(root.gameObject,path);
                 if (!prefab) throw new Exception("Could not save "+path);
                 return prefab;
             }

@@ -1309,6 +1309,17 @@
     "evidence": "phase8-results.json"
   },
   {
+    "feature": "prefab local IDs",
+    "example": "CatalogLab.html",
+    "build": "Chrome → JSON → uGUI",
+    "runtime": "same ordered hierarchy and components after rebuild",
+    "limit": "",
+    "status": "✅",
+    "phase": 9,
+    "test": "rebuild preserves all local IDs in hierarchy order",
+    "evidence": "phase9-results.json"
+  },
+  {
     "feature": "notification",
     "example": "animation:arrive .5s",
     "build": "Chrome → JSON → uGUI",
