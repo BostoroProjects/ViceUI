@@ -61,6 +61,7 @@ const stamp=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
 const out=path.resolve(outRoot||path.join('output','ViceUI','matrix',stamp));
 fs.mkdirSync(out,{recursive:true});
 
+const settle=async page=>{ await page.evaluate('for(const a of document.getAnimations()){const t=a.effect&&a.effect.getComputedTiming();if(t&&isFinite(t.endTime)){a.pause();a.currentTime=t.endTime}}',false); };
 // Runs inside the page: actual viewport, rule results and rectangles of exported elements.
 function probe(texts){
  const main=document.querySelector('main');
@@ -108,7 +109,7 @@ try{
   }
   const adaptive=report.fit==='adaptive',reference=report.reference;
   const texts=report.media.map(m=>m.text),trees=texts.map(parseMedia);
-  Object.assign(screen,{fit:report.fit,legacy:report.legacy,reference,minScale:report.minScale,maxScale:report.maxScale,
+  Object.assign(screen,{fit:report.fit,legacy:report.legacy,reference,match:report.match,linearMatch:report.linearMatch,minScale:report.minScale,maxScale:report.maxScale,
    profiles:report.viewports,signatures:report.signatures,rules:texts});
   const file=path.join(tmp,name+'.html');
   fs.writeFileSync(file,pageHtml(source));
@@ -128,7 +129,7 @@ try{
    screen.sizes.push(entry);
    let viewport,scale;
    if(adaptive){
-    ({scale,viewport}=viewportFor([W,H],reference,report.minScale,report.maxScale));
+    ({scale,viewport}=viewportFor([W,H],reference,report.minScale,report.maxScale,report.match,report.linearMatch));
    }else{
     scale=Math.min(W/reference[0],H/reference[1]);
     viewport=[W,H];
@@ -145,7 +146,7 @@ try{
     // The layout is measured and shot settled: finite animations (an opening sequence) are paused at their end, so a
     // slow first page in the virtual time budget is not caught mid-animation, then the page draws one more frame
     // (while virtual time stands still the screenshot would read the previous one). Endless animations run on.
-    await page.evaluate('for(const a of document.getAnimations()){const t=a.effect&&a.effect.getComputedTiming();if(t&&isFinite(t.endTime)){a.pause();a.currentTime=t.endTime}}',false);
+    await settle(page);
     await page.advance(100);
     const data=await page.evaluate('('+probe+')('+JSON.stringify(texts)+')');
     entry.inner=[data.innerWidth,data.innerHeight];entry.chromeDpr=data.dpr;
@@ -163,8 +164,13 @@ try{
      await page.advance(100);
      entry.fitted={scale,offset:[ox,oy]};
     }
-    const png=await page.screenshot();
+    // Keep the CSS viewport at its measured integer size. Request the exact physical
+    // window from Chrome when fractional DPR rounds the backing surface differently.
+    const clip=adaptive&&(Math.round(vw*dpr)!==W||Math.round(vh*dpr)!==H)
+     ?{x:0,y:0,width:W/dpr,height:H/dpr,scale:1}:undefined;
+    const png=await page.screenshot(clip);
     entry.screenshot=[...pngSize(png)];
+    if(entry.screenshot[0]!==W||entry.screenshot[1]!==H)throw Error('Expected '+W+'x'+H+', got '+entry.screenshot.join('x'));
     entry.file=name+'-'+W+'x'+H+'.png';
     fs.writeFileSync(path.join(out,entry.file),png);
    }catch(e){entry.ok=false;entry.errors.push(e.message)}
@@ -173,12 +179,13 @@ try{
   }
   if(adaptive){
    // One live page: 1920x1080, narrow, ultrawide and back. The final state must equal the first.
-   const steps=[[1920,1080],[1024,768],[3840,1080],[1920,1080]].map(([W,H])=>({W,H,...viewportFor([W,H],reference,report.minScale,report.maxScale)}));
+   const steps=[[1920,1080],[1024,768],[3840,1080],[1920,1080]].map(([W,H])=>({W,H,...viewportFor([W,H],reference,report.minScale,report.maxScale,report.match,report.linearMatch)}));
    const page=await browser.open(url,{width:Math.round(steps[0].viewport[0]),height:Math.round(steps[0].viewport[1]),scale:steps[0].scale});
    try{
     const states=[];
     for(const st of steps){
      await page.resize(Math.round(st.viewport[0]),Math.round(st.viewport[1]),st.scale);
+     await settle(page);
      states.push(await page.evaluate('('+probe+')('+JSON.stringify(texts)+')'));
     }
     const a=states[0].nodes,b=states.at(-1).nodes;

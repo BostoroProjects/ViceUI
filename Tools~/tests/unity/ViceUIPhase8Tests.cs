@@ -50,6 +50,22 @@ static class ViceUIPhase8Tests
             var f=root.GetComponent<ViceForm>();
             var data=new BaseEventData(es);
             void Submit(string id)=>ExecuteEvents.Execute(f[id].gameObject,data,ExecuteEvents.submitHandler);
+            Check(root.GetComponent<Canvas>().vertexColorAlwaysGammaSpace,"preserve dark CSS vertex colors");
+            Check(!f["offline"].Native.interactable && Mathf.Approximately(f["offline"].GetComponent<CanvasGroup>().alpha,.5f),"disabled CSS opacity on fixed page");
+            Check(f["alias"].surface.rectTransform.offsetMin==Vector2.one*2,"inset CSS border");
+            Check(!((Slider)f["gain"].Native).fillRect.GetComponent<Image>().enabled,"appearance none range");
+            Check(!f["language"].transform.Find("Arrow").gameObject.activeSelf,"appearance none select");
+            var control=f["alias"];
+            int available=control.Available?1:0;
+            long Heap()=>UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            long initial=Heap();
+            var controlBytes=new byte[65536];
+            long calibration=Heap()-initial;
+            GC.KeepAlive(controlBytes);
+            long start=Heap();
+            for(int i=0;i<10000;i++) if(control.Available)available++;
+            long delta=Heap()-start;
+            Check(available==10001,"10000 availability checks, Mono heap delta "+delta+" B, 64 KiB calibration delta "+calibration+" B");
             Check(f["pin"].GetComponent<TMP_InputField>().inputType==TMP_InputField.InputType.Password,"password");
             Check(f["notes"].GetComponent<TMP_InputField>().multiLine && f["locked"].GetComponent<TMP_InputField>().readOnly,"textarea and readonly");
             Check(f["tags"].Value=="5" && f["language"].Value=="ru","multi and single select");
@@ -149,6 +165,35 @@ static class ViceUIPhase8Tests
             ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerExitHandler);
             ExecuteEvents.Execute(apply,pointer,ExecuteEvents.pointerUpHandler);
             Check(clicks==4,"release outside");
+            // The opener can become unavailable while data changes behind a dialog.
+            var opener=f["apply"];
+            void Reopen(){
+                opener.Native.Select();
+                Submit("apply");
+                Check(es.currentSelectedGameObject==f["yes"].gameObject,"reopened dialog focus");
+            }
+            void CancelWithFallback(string reason){
+                ExecuteEvents.Execute(f["yes"].gameObject,data,ExecuteEvents.cancelHandler);
+                var selected=es.currentSelectedGameObject;
+                Check(selected && selected!=apply && selected.TryGetComponent<ViceControl>(out var next) &&
+                    next.Available && next.spec.tab>=0,"focus skips "+reason+" opener");
+            }
+            Reopen();
+            opener.Native.interactable=false;
+            CancelWithFallback("non-interactable");
+            opener.Native.interactable=true;
+            Reopen();
+            apply.SetActive(false);
+            CancelWithFallback("hidden");
+            apply.SetActive(true);
+            Reopen();
+            opener.Native.enabled=false;
+            Check(!opener.Available,"disabled native selectable unavailable");
+            CancelWithFallback("disabled native");
+            opener.Native.enabled=true;
+            Reopen();
+            ExecuteEvents.Execute(f["yes"].gameObject,data,ExecuteEvents.cancelHandler);
+            Check(es.currentSelectedGameObject==apply,"restored opener after re-enabling");
             var host=new GameObject("rows",typeof(RectTransform),typeof(Phase8Owner)).GetComponent<Phase8Owner>();
             var rect=(RectTransform)host.transform;
             ViceBindings Row(string id){

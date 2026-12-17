@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using Box = ViceUIChromeBox;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -193,6 +194,37 @@ static class ViceUIPhase3Tests
                 Expect(pre.Label.text == "a   b", "pre [" + pre.Label.text + "]");
                 return "normal, pre-line and pre";
             });
+            Try("inline bindings inherit white-space and preserve adjacent fields", () =>
+            {
+                var go=new GameObject("Bound whitespace",typeof(RectTransform));
+                try
+                {
+                    go.SetActive(false);
+                    var label=go.AddComponent<TextMeshProUGUI>();
+                    var field=go.AddComponent<ViceText>();
+                    foreach(var mode in new[]{"normal","nowrap","pre-line","pre","pre-wrap","break-spaces"})
+                    {
+                        var runs=new[]{new ViceText.Run{start=0,end=1,field="item"},new ViceText.Run{start=2,end=3,loc="unit"}};
+                        field.Configure(label,Array.Empty<ViceText.Face>(),Array.Empty<ViceText.Box>(),"none",mode,
+                            "top",false,FontStyles.Normal,"x/y",runs);
+                        Expect(field.SetPart("item","a   b\n  c") && field.SetPart("unit","kg"),mode+" keys");
+                        string expected=mode=="normal"||mode=="nowrap"?"a b c":mode=="pre-line"?"a b\nc":"a   b\n  c";
+                        Expect(field.Source==expected+"/kg",mode+" ["+field.Source+"]");
+                    }
+                    var adjacent=new[]{new ViceText.Run{start=0,end=1,field="item"},new ViceText.Run{start=1,end=2,loc="unit"}};
+                    field.Configure(label,Array.Empty<ViceText.Face>(),Array.Empty<ViceText.Box>(),"none","normal",
+                        "top",false,FontStyles.Normal,"xy",adjacent);
+                    Expect(!field.SetPart("","bad") && !field.SetPart(null,"bad"),"missing key");
+                    Expect(field.SetPart("item","") && field.SetPart("unit","kg") && field.SetPart("item","12"),"adjacent keys");
+                    Expect(field.Source=="12kg" && label.text=="12kg","repopulated ["+field.Source+"]");
+                    Expect(field.SetPart("unit","") && field.SetPart("item","") && field.SetPart("unit","₽") &&
+                        field.SetPart("item","50") && field.Source=="50₽" && label.text=="50₽","both empty");
+                    const string value="Чип игрока 123";
+                    Expect(ReferenceEquals(value,ViceText.Collapse(value,"normal")),"clean label reused");
+                    return "six modes";
+                }
+                finally { Object.DestroyImmediate(go); }
+            });
             Try("values are never TMP markup", () =>
             {
                 var t = Text("play");
@@ -300,7 +332,7 @@ static class ViceUIPhase3Tests
             string Compare(string json)
             {
                 foreach (var id in new[] { "row", "column", "end", "card" }) LayoutRebuilder.ForceRebuildLayoutImmediate(Find(id));
-                var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+                var data = Box.Load(json);
                 var boxes = new Dictionary<string, Box>();
                 void Index(Box b) { boxes[b.id] = b; foreach (var c in b.children ?? Array.Empty<Box>()) Index(c); }
                 Index(data);
@@ -366,7 +398,7 @@ static class ViceUIPhase3Tests
             string Compare(string json)
             {
                 Canvas.ForceUpdateCanvases();
-                var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+                var data = Box.Load(json);
                 var boxes = new Dictionary<string, Box>();
                 void Index(Box b) { boxes[b.id] = b; foreach (var c in b.children ?? Array.Empty<Box>()) Index(c); }
                 Index(data);
@@ -451,10 +483,6 @@ static class ViceUIPhase3Tests
         finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
 
-#pragma warning disable CS0649
-    [Serializable] class Box { public string id; public float x, y, w, h; public Box[] children; }
-#pragma warning restore CS0649
-
     static Camera Camera(UnityEngine.SceneManagement.Scene scene, GameObject root)
     {
         var cam = new GameObject("Camera").AddComponent<Camera>();
@@ -497,9 +525,9 @@ static class ViceUIPhase3Tests
     static List<TextRow> Rows(GameObject root)
     {
         var rows = new List<TextRow>();
-        var json = JsonUtility.FromJson<Node>(File.ReadAllText("Input/Fonts.json"));
-        var expected = new Dictionary<string, Node>();
-        void Index(Node n) { expected[n.id] = n; foreach (var c in n.children ?? Array.Empty<Node>()) Index(c); }
+        var json = Box.Load("Input/Fonts.json");
+        var expected = new Dictionary<string, Box>();
+        void Index(Box n) { expected[n.id] = n; foreach (var c in n.children ?? Array.Empty<Box>()) Index(c); }
         Index(json);
         foreach (var m in ViceUIPrefabBuilder.MeasureTexts(root, "Input/Fonts.json"))
         {
@@ -538,18 +566,6 @@ static class ViceUIPhase3Tests
         string.Equals(unity.Replace(" ", " ").Trim(), chrome.Replace(" ", " ").Trim(), StringComparison.OrdinalIgnoreCase);
 
     static void Expect(bool ok, string message) { if (!ok) throw new Exception(message); }
-
-#pragma warning disable CS0649
-    [Serializable] class Node
-    {
-        public string id;
-        public float size;
-        public Node[] children;
-        public ViceUIFonts.Spec font;
-        public Style typeStyle;
-    }
-    [Serializable] class Style { public int lines; public string overflow, transform; }
-#pragma warning restore CS0649
 
     // ---------------------------------------------------------------- Play Mode
 

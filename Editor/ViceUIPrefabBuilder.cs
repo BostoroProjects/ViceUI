@@ -16,6 +16,102 @@ namespace ViceEmporium.ViceUI.Editor
 {
     public static partial class ViceUIPrefabBuilder
     {
+        // Unity matches children by name when overwriting a prefab. A second input, a
+        // transform wrapper or another decoration can therefore steal the first one's ID.
+        // If the shape is unchanged, match by the full hierarchy and component order.
+        static GameObject SaveGeneratedPrefab(GameObject root, string path)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            if (!File.Exists(path) || root.GetComponentsInChildren<Transform>(true).All(t => names.Add(t.name)))
+                return PrefabUtility.SaveAsPrefabAsset(root, path);
+
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var pairs = new Dictionary<Object, Object>();
+            bool Pair(Transform source, Transform target)
+            {
+                if (source.childCount != target.childCount || (source.parent && source.name != target.name)) return false;
+                if (PrefabUtility.IsAnyPrefabInstanceRoot(target.gameObject)) return false;
+                var a = source.GetComponents<Component>();
+                var b = target.GetComponents<Component>();
+                if (a.Length != b.Length) return false;
+                pairs.Add(source.gameObject, target.gameObject);
+                for (int i = 0; i < a.Length; i++)
+                {
+                    if (!a[i] || !b[i] || a[i].GetType() != b[i].GetType()) return false;
+                    pairs.Add(a[i], b[i]);
+                }
+                for (int i = 0; i < source.childCount; i++)
+                    if (!Pair(source.GetChild(i), target.GetChild(i))) return false;
+                return true;
+            }
+            if (!asset || asset.name != root.name || PrefabUtility.GetPrefabAssetType(asset) != PrefabAssetType.Regular)
+                return PrefabUtility.SaveAsPrefabAsset(root, path);
+
+            // A live Canvas and its controls have driven positions and scales. Copying
+            // their live values would bake the editor window size into the destination.
+            string scratch = AssetDatabase.GenerateUniqueAssetPath(Path.GetDirectoryName(path).Replace('\\','/') +
+                "/__ViceUIStage_" + Guid.NewGuid().ToString("N") + ".prefab");
+            bool touched = false;
+            try
+            {
+                var snapshot = PrefabUtility.SaveAsPrefabAsset(root, scratch);
+                if (!snapshot) throw new InvalidOperationException("Cannot stage " + path);
+                if (!Pair(snapshot.transform, asset.transform))
+                    return PrefabUtility.SaveAsPrefabAsset(root, path);
+                if (pairs.Values.Any(o => EditorUtility.IsDirty(o)))
+                    throw new InvalidOperationException("Save pending changes to " + path + " before rebuilding.");
+                foreach (var pair in pairs)
+                {
+                    using var source = new SerializedObject(pair.Key);
+                    using var target = new SerializedObject(pair.Value);
+                    var field = source.GetIterator();
+                    while (field.Next(true))
+                    {
+                        if (field.propertyType == SerializedPropertyType.ManagedReference)
+                            throw new NotSupportedException("Managed references in generated prefab " + path);
+                        if (field.propertyType != SerializedPropertyType.ObjectReference || field.propertyPath == "m_PrefabAsset") continue;
+                        var value = field.objectReferenceValue;
+                        if (!value) continue;
+                        if (pairs.TryGetValue(value, out var mapped)) field.objectReferenceValue = mapped;
+                        else if (AssetDatabase.GetAssetPath(value) == scratch)
+                            throw new InvalidOperationException("Unmapped prefab reference: " + field.propertyPath);
+                    }
+                    field = source.GetIterator();
+                    bool enter = true;
+                    while (field.Next(enter))
+                    {
+                        enter = false;
+                        if (pair.Key == snapshot && field.name == "m_Name") continue;
+                        switch (field.name)
+                        {
+                            case "m_CorrespondingSourceObject": case "m_PrefabInstance": case "m_PrefabAsset":
+                            case "m_GameObject": case "m_Script": case "m_Component": case "m_Father": case "m_Children":
+                                continue;
+                        }
+                        target.CopyFromSerializedPropertyIfDifferent(field);
+                    }
+                    if (!target.hasModifiedProperties) continue;
+                    touched = true;
+                    target.ApplyModifiedPropertiesWithoutUndo();
+                }
+                if (!touched) return asset;
+                var saved = PrefabUtility.SavePrefabAsset(asset, out bool success);
+                if (!success || !saved) throw new InvalidOperationException("Cannot update " + path);
+                return saved;
+            }
+            catch
+            {
+                // Never reimport a user's dirty prefab rejected by the guard above.
+                if (touched) AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                throw;
+            }
+            finally
+            {
+                if (File.Exists(scratch) && !AssetDatabase.DeleteAsset(scratch))
+                    Debug.LogWarning("Could not remove generated preview " + scratch);
+            }
+        }
+
 #pragma warning disable CS0649
         [Serializable] class Node
         {
@@ -46,7 +142,7 @@ namespace ViceEmporium.ViceUI.Editor
             public bool button, bold;
             public float x,y,w,h,size;
             public Color ink,bg;
-            public Node[] children;
+            [NonSerialized] public Node[] children;
             public int[] widths;
             public ViceResponsive.Box[] boxes;
             public ViceResponsive.Box pin;
@@ -97,7 +193,8 @@ namespace ViceEmporium.ViceUI.Editor
             public string fit;
             public bool legacy,safeArea;
             public Size reference;
-            public float minScale,maxScale;
+            public float minScale,maxScale,match;
+            public bool useMatch,linearMatch;
             public Size[] viewports;
             public string[] signatures;
             public ViceMediaRule[] media;
@@ -125,6 +222,73 @@ namespace ViceEmporium.ViceUI.Editor
         [Serializable] class Picture { public string fit; public ViceBackgroundPaint.Len x, y; public float[] inset; public ViceBackgroundPaint.Len[] radii; }
         [Serializable] class Tile { public int x,y,w,h,pad,slice; public int[] border,pads; public bool repeat; public Color backdrop; public string key; }
 #pragma warning restore CS0649
+        // JsonUtility truncates a recursive Node graph at its serialization depth limit.
+        // Read the compiler's children arrays separately so each node gets the full depth
+        // budget for its own styles, gradients and tracks. All values still use JsonUtility.
+        static Node ReadNode(string json)
+        {
+            int pos=0;
+            void SkipSpace()
+            {
+                while(pos<json.Length && char.IsWhiteSpace(json[pos])) pos++;
+            }
+            bool Take(char c)
+            {
+                SkipSpace();
+                if(pos>=json.Length || json[pos]!=c) return false;
+                pos++;
+                return true;
+            }
+            Exception Invalid()=>new FormatException($"Invalid ViceUI node or children at character {pos}.");
+            Node Read(int depth)
+            {
+                if(depth>128) throw new FormatException("ViceUI layout exceeds 128 nested levels.");
+                if(!Take('{')) throw Invalid();
+                int start=pos-1,nesting=1,cut=-1,resume=-1;
+                Node[] children=Array.Empty<Node>();
+                const string key="\"children\"";
+                while(pos<json.Length && nesting>0)
+                {
+                    char c=json[pos++];
+                    if(c=='{' || c=='[') nesting++;
+                    else if(c=='}' || c==']') nesting--;
+                    else if(c=='"')
+                    {
+                        // Skip complete strings, including escaped quotes, brackets and braces in text.
+                        int token=pos-1;
+                        while(pos<json.Length && json[pos]!='"')
+                        {
+                            if(json[pos]=='\\') pos++;
+                            pos++;
+                        }
+                        if(pos>=json.Length) throw Invalid();
+                        pos++;
+                        if(nesting!=1 || pos-token!=key.Length || string.CompareOrdinal(json,token,key,0,key.Length)!=0 || !Take(':')) continue;
+                        if(cut>=0 || !Take('[')) throw Invalid();
+                        cut=pos;
+                        if(!Take(']'))
+                        {
+                            var list=new List<Node>();
+                            do { list.Add(Read(depth+1)); } while(Take(','));
+                            if(!Take(']')) throw Invalid();
+                            children=list.ToArray();
+                        }
+                        resume=pos-1;
+                    }
+                }
+                if(nesting!=0) throw Invalid();
+                string body=children.Length==0 ? json.Substring(start,pos-start)
+                    : json.Substring(start,cut-start)+json.Substring(resume,pos-resume);
+                var node=JsonUtility.FromJson<Node>(body);
+                node.children=children;
+                return node;
+            }
+            var root=Read(0);
+            SkipSpace();
+            if(pos!=json.Length) throw Invalid();
+            return root;
+        }
+
         static RectTransform Rect(string name, Transform parent, Scene scene)
         {
             var obj = new GameObject(name, typeof(RectTransform));
@@ -671,7 +835,7 @@ namespace ViceEmporium.ViceUI.Editor
             resolveFont ??= (_,_) => TMP_Settings.defaultFontAsset
                 ? TMP_Settings.defaultFontAsset
                 : throw new InvalidOperationException("Import TMP Essentials or supply a TMP font resolver.");
-            var data = JsonUtility.FromJson<Node>(File.ReadAllText(Path.Combine(inputDirectory,name+".json")));
+            var data = ReadNode(File.ReadAllText(Path.Combine(inputDirectory,name+".json")));
             if (data.format>Format)
                 throw new Exception($"{name}.json uses Vice UI format {data.format}; this importer reads formats 1–{Format}. Update the ViceUI package.");
             buildFormat=data.format;
@@ -705,9 +869,16 @@ namespace ViceEmporium.ViceUI.Editor
                 if(data.interaction) root.gameObject.AddComponent<ViceForm>().dialogs=data.dialogs??Array.Empty<string>();
                 var main=(RectTransform)root.Find(data.id);
                 if (adaptive) { main.pivot=Vector2.one*.5f; Stretch(main); }
+                // Keep dark CSS fills in sRGB until the UI shader converts them. Linear
+                // Color32 vertices otherwise collapse multiple dark tones into one.
+                // Custom layer capture shaders still expect the legacy vertex encoding.
+                if(data.interaction && !root.GetComponentInChildren<ViceFlatten>(true))
+                    foreach(var uiCanvas in root.GetComponentsInChildren<Canvas>(true))
+                        uiCanvas.vertexColorAlwaysGammaSpace=true;
+                TMP_Text[] labels=null;
                 foreach(var control in root.GetComponentsInChildren<ViceControl>(true)){
                     if(control.spec.labels==null || control.spec.labels.Length==0) continue;
-                    var labels=root.GetComponentsInChildren<TMP_Text>(true);
+                    labels??=root.GetComponentsInChildren<TMP_Text>(true);
                     control.captions=control.spec.labels.Select(target=>labels.FirstOrDefault(t=>t.name==target.id+"-text")).ToArray();
                     control.Paint();
                 }
@@ -718,7 +889,7 @@ namespace ViceEmporium.ViceUI.Editor
                 if(profiles>1 || adaptive) Responsive(data,root,main,atlas,adaptive);
                 configure?.Invoke(root.gameObject);
                 string path = $"{outputDirectory}/ViceUI_{name}.prefab";
-                var prefab = PrefabUtility.SaveAsPrefabAsset(root.gameObject,path);
+                var prefab = SaveGeneratedPrefab(root.gameObject,path);
                 if (!prefab) throw new Exception("Could not save "+path);
                 return prefab;
             }
@@ -811,7 +982,7 @@ namespace ViceEmporium.ViceUI.Editor
             var reference=data.reference!=null && data.reference.w>0 ? new Vector2(data.reference.w,data.reference.h) : new Vector2(data.w,data.h);
             var responsive=root.gameObject.AddComponent<ViceResponsive>();
             responsive.Configure(adaptive?ViceResponsive.Fit.Adaptive:ViceResponsive.Fit.Fixed,main,reference,
-                data.minScale,data.maxScale,data.safeArea,widths,viewports,data.signatures,data.media,targets.ToArray());
+                data.minScale,data.maxScale,data.safeArea,widths,viewports,data.signatures,data.media,targets.ToArray(),data.useMatch?data.match:-1,data.linearMatch);
             responsive.ApplyProfile(0);
         }
     }

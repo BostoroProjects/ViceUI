@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Box = ViceUIChromeBox;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -26,7 +27,6 @@ static class ViceUIPhase4Tests
 
     [Serializable] class Check { public string name, detail; public bool ok; }
     [Serializable] class Report { public string unity, package, packageSource, started, finished; public List<Check> checks = new List<Check>(); public bool ok; }
-    [Serializable] class Box { public string id; public float x, y, w, h; public Box[] children; }
 
     static Report report;
     static readonly string[] Ids = { "head", "logo", "lead", "title", "crumb", "bars", "link", "close", "col", "heading", "sub", "slash", "subtitle", "rule", "block" };
@@ -48,6 +48,21 @@ static class ViceUIPhase4Tests
             packageSource = package == null ? "missing" : package.source + " " + package.resolvedPath,
             started = DateTime.Now.ToString("s"),
         };
+        Try("Chrome reference keeps all 16 levels of descendants and the adjacent sibling", () =>
+        {
+            string json = "{\"id\":\"leaf\",\"w\":31.5}";
+            for (int i = 0; i < 16; i++) json = "{\"children\":[" + json + "]}";
+            json = "{\"children\":[" + json + ",{\"id\":\"next\"}]}";
+            using (var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
+            {
+                var root = Box.Read(stream);
+                var node = root.children[0];
+                for (int i = 0; i < 16; i++) node = node.children.Single();
+                if (node.id != "leaf" || node.w != 31.5f || root.children[1].id != "next")
+                    throw new InvalidDataException("Chrome reference lost a box or its width");
+                return node.id + ", " + root.children[1].id;
+            }
+        });
         try { Flex(); }
         catch (Exception e) { Add("run", false, e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
         Try("format 3 JSON compiled before auto margins imports unchanged (Relayout.json: no auto margins)", () =>
@@ -86,7 +101,7 @@ static class ViceUIPhase4Tests
             {
                 foreach (var id in new[] { "lead", "sub", "head", "col" }) LayoutRebuilder.ForceRebuildLayoutImmediate(Find(id));
                 Canvas.ForceUpdateCanvases();
-                var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+                var data = Box.Load(json);
                 var boxes = new Dictionary<string, Box>();
                 void Index(Box b) { boxes[b.id] = b; foreach (var c in b.children ?? Array.Empty<Box>()) Index(c); }
                 Index(data);

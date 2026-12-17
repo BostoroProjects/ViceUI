@@ -16,10 +16,10 @@ export function findBrowser(){
   '/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(p=>p&&fs.existsSync(p));
 }
 
-export async function launch(browser=findBrowser()){
+export async function launch(browser=findBrowser(),{software=process.env.VICEUI_CHROME_SOFTWARE==='1'}={}){
  if(!browser)throw Error('Set VICEUI_BROWSER to a Chrome or Edge executable');
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'viceui-chrome-'));
- const proc=spawn(browser,['--headless','--no-first-run','--no-default-browser-check','--disable-extensions',
+ const proc=spawn(browser,['--headless',...(software?['--disable-gpu']:[]),'--no-first-run','--no-default-browser-check','--disable-extensions',
   '--disable-component-update','--disable-background-networking','--disable-sync','--disable-default-apps',
   '--hide-scrollbars','--mute-audio','--remote-debugging-pipe','--allow-file-access-from-files','--user-data-dir='+profile,'about:blank'],
   {stdio:['ignore','ignore','pipe','pipe','pipe'],windowsHide:true});
@@ -94,8 +94,8 @@ export async function launch(browser=findBrowser()){
     await s('Emulation.setVirtualTimePolicy',{policy:'advance',budget:ms});
     await expired;
    },
-   async screenshot(){
-    const {data}=await s('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+   async screenshot(clip){
+    const {data}=await s('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false,...(clip?{clip}:{})});
     return Buffer.from(data,'base64');
    },
    async close(){
@@ -128,7 +128,7 @@ export async function launch(browser=findBrowser()){
   }
   fs.rmSync(profile,{recursive:true,force:true,maxRetries:3});
  }
- return {version:version.product,open,close,send};
+ return {version:version.product,softwareRendering:software,open,close,send};
 }
 
 // Reads the pixel size of a PNG without decoding it.

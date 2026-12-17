@@ -32,8 +32,29 @@ static class ViceUIPhase9Tests
             GameObject Build()=>ViceUIPrefabBuilder.Build("CatalogLab","Input/phase9","Assets/ViceUI/Generated",Font);
             prefab=Build();
             string guid=AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab));
+            // A prefab GUID by itself does not protect references to the nested
+            // controls. Every serialized object must retain its local ID and path.
+            List<long> LocalIds(GameObject root)
+            {
+                var ids=new List<long>();
+                void Add(UnityEngine.Object obj)
+                {
+                    if(!obj || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(obj, out string asset, out long local) ||
+                        asset!=guid || local==0) throw new Exception("Invalid prefab reference: "+obj);
+                    ids.Add(local);
+                }
+                foreach(var t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    Add(t.gameObject);
+                    foreach(var c in t.GetComponents<Component>()) Add(c);
+                }
+                return ids;
+            }
+            var before=LocalIds(prefab);
             prefab=Build();
             Check(guid.Length>0 && guid==AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab)),"rebuild preserves GUID");
+            var after=LocalIds(prefab);
+            Check(before.Count>0 && System.Linq.Enumerable.SequenceEqual(before,after),"rebuild preserves all local IDs in hierarchy order");
             EditorSettings.enterPlayModeOptionsEnabled=true;
             EditorSettings.enterPlayModeOptions=EnterPlayModeOptions.DisableDomainReload|EnterPlayModeOptions.DisableSceneReload;
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
@@ -69,6 +90,20 @@ static class ViceUIPhase9Tests
             Check(Mathf.Abs(motion.GetComponent<ViceTransform>().Current.a-1)<.001f,"full turn");
             ViceMotion.ReducedMotion=true;motion.Seek(.1f);
             Check(motion.GetComponent<CanvasGroup>().alpha==1,"reduced motion");ViceMotion.ReducedMotion=false;
+            motion.Seek(.5f);
+            Check(Mathf.Abs(motion.GetComponent<ViceTransform>().Current.a+1)<.001f,"rotation t50");
+            motion.Seek(.75f);
+            Check(Mathf.Abs(motion.GetComponent<ViceTransform>().Current.b+1)<.001f,"rotation t75");
+            var probe=new GameObject("Cycle",typeof(RectTransform),typeof(CanvasGroup));
+            var cycle=probe.AddComponent<ViceMotion>();
+            var opacity=probe.GetComponent<CanvasGroup>();
+            cycle.Configure(new ViceMotion.Track{seconds=2,delay=-.5f,repeats=2,lastCycle=.25f,alternate=true,forwards=true,
+                frames=new[]{new ViceMotion.Frame{alpha=0},new ViceMotion.Frame{alpha=1}}},opacity);
+            cycle.Seek(0);
+            Check(cycle.Duration==2 && opacity.alpha==.25f,"fractional duration and negative delay");
+            cycle.Seek(2);
+            Check(opacity.alpha==.75f,"alternate fractional fill");
+            UnityEngine.Object.Destroy(probe);
             page.Localize(k=>"Shop","en");
             Check(page["title"].text.text=="Shop","language");
             var title=page["title"].text;
@@ -90,6 +125,9 @@ static class ViceUIPhase9Tests
                 row.Text("name","Module "+v);
                 row.Text("price",v=="b"?"210":"180");
             });
+            int keyCalls=0;
+            list.Bind(ids,v=>{keyCalls++;return v;},(row,v)=>{});
+            Check(keyCalls==ids.Length,"key evaluated once per row");
             Bind(ids);
             Check(Mathf.Abs(Gap()-36)<.1f,"theme grid gap "+Gap());
             var b=list[1];

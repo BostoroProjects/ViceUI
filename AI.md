@@ -54,3 +54,21 @@ form["ok"].Action+=_=>screen.GetComponent<ViceBindings>().Text("price","150");
 Run `node Tools~/doctor.mjs Samples~/Basic Basic --strict --json`. Read ok and screens[].issues[]. VUI090 flags a discarded embedded or inline declaration. VUI091 reports a same-block fallback. VUI092 flags an unknown element, VUI093 a binding inside static artwork. VUI094 compares keys to the previous JSON on build. A null line means no unambiguous location. Inspect the generated prefab, keyboard focus and rendered frames even when strict mode passes.
 
 COVERAGE.md and coverage.json are produced by `node Tools~/coverage.mjs <results> <screen-directory>` from phaseN-results.json and the HTML inventory. The project integration tests for phases 8–10 use FormLab, CatalogLab, HudLab and the editor-only ViceLabActions.cs supplied by the consuming project. Copy these to the isolated project as in its check-labs.ps1. The package and Basic sample have no game dependencies.
+
+## Adaptive scaling and motion
+
+Use `<main data-fit="adaptive" data-match="0.5">` to match Unity's logarithmic width/height blend. Zero follows width, one follows height. Without this attribute the smaller scale wins as before. The min/max scale limits apply after blending. Check pinned controls at both narrow and wide aspect ratios. Fixed screens cannot use data-match.
+
+Positive fractional CSS iteration counts are supported up to 100000. For example, `animation: fade 2s linear -.5s 1.25 alternate both` finishes at 75% of the forward curve after two seconds. Independent opacity and transform animations still require disjoint properties and the same play state.
+
+On fixed pages with data-interaction, button pseudo-states are inferred from CSS. For appearance:none, range omits the automatic fill and select omits the chevron. Multi-select remains a TMP dropdown.
+
+For UI Toolkit reference panels use `data-match="0.5" data-match-mode="linear"`. The arithmetic blend reproduces PanelSettings. The default logarithmic mode reproduces CanvasScaler. Pinned keyframes animate inside a separate layout slot. Use pixel translations for these tracks.
+
+For a static opaque solid background that shifts colour in a linear Unity project, `data-slice="1"` stores the CSS fill in a 4×4 sRGB atlas tile. Leave it off fills that need runtime tinting.
+
+For a box-shadow inside a clear positioning wrapper the compiler can now retain an opaque ancestor colour for linear-space compensation. Do not rely on a single baked tint over changing or intersecting content. Compare a full frame as well as the halo at the target resolution.
+
+Use a nonempty data-field or data-loc key on an inline element with fallback text. A single bound span may contain preserved line breaks. Clearing and refilling adjacent values keeps DOM order. Run ranges use UTF-16 units, as in JavaScript slice and C# Substring; this does not imply a glyph exists in the selected font.
+
+The editor reads nested children separately from node styles so a deep wrapper does not silently truncate a gradient or a subtree. The importer rejects malformed children arrays and nesting beyond 128 levels; the dedicated Phase 7 fixture exercises 14 levels.

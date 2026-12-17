@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Box = ViceUIChromeBox;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -24,7 +25,6 @@ static class ViceUIPhase6Tests
 
     [Serializable] class Check { public string name, detail; public bool ok; }
     [Serializable] class Report { public string unity, package, packageSource, started, finished; public List<Check> checks = new List<Check>(); public bool ok; }
-    [Serializable] class Box { public string id; public float x, y, w, h; public Box[] children; }
 
     static Report report;
     const string Long = "Длинный абзац, который занимает несколько строк, потому что в нём много слов и он не помещается в ширину семисот пикселей ни при каком шрифте, который мы здесь используем для проверки.";
@@ -74,7 +74,7 @@ static class ViceUIPhase6Tests
                 if (responsive) responsive.Simulate(new Vector2(1920, 1080));
                 foreach (var id in new[] { "box", "main" }) LayoutRebuilder.ForceRebuildLayoutImmediate(Find(id));
                 Canvas.ForceUpdateCanvases();
-                var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+                var data = Box.Load(json);
                 float worst = 0; string where = ""; int count = 0;
                 void Visit(Box b, bool top)
                 {
@@ -204,7 +204,7 @@ static class ViceUIPhase6Tests
         Canvas.ForceUpdateCanvases();
         settle?.Invoke();
         var all = root.GetComponentsInChildren<RectTransform>(true).GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First());
-        var data = JsonUtility.FromJson<Box>(File.ReadAllText(json));
+        var data = Box.Load(json);
         float worst = 0; string where = ""; int count = 0;
         var corners = new Vector3[4];
         void Visit(Box b, Box up)

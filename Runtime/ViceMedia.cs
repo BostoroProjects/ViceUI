@@ -95,9 +95,10 @@ namespace ViceEmporium.ViceUI
         // The single scale formula used by the compiler, the editor and the game:
         //   scale = clamp(min(areaW / referenceW, areaH / referenceH), minScale, maxScale)
         //   viewport = area / scale   (CSS pixels; maxScale 0 means no upper limit)
-        public static double FitScale(double areaW,double areaH,double referenceW,double referenceH,double minScale,double maxScale)
+        public static double FitScale(double areaW,double areaH,double referenceW,double referenceH,double minScale,double maxScale,double match=-1,bool linearMatch=false)
         {
-            double s=Math.Min(areaW/referenceW,areaH/referenceH);
+            double w=areaW/referenceW,h=areaH/referenceH;
+            double s=match<0?Math.Min(w,h):linearMatch?w*(1-match)+h*match:Math.Pow(w,1-match)*Math.Pow(h,match);
             if(minScale>0) s=Math.Max(s,minScale);
             if(maxScale>0) s=Math.Min(s,maxScale);
             return s;

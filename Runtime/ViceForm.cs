@@ -99,8 +99,17 @@ namespace ViceEmporium.ViceUI
             modal.gameObject.SetActive(false);
             modal=null;
             if(shield) shield.SetActive(false);
-            if(previous && previous.activeInHierarchy) EventSystem.current?.SetSelectedGameObject(previous);
+            // The opener may have been hidden, disabled or removed while the modal was open.
+            var opener=previous ? previous.GetComponent<ViceControl>() : null;
             previous=null;
+            var es=EventSystem.current;
+            if(!es) return;
+            if(opener && opener.Available) es.SetSelectedGameObject(opener.gameObject);
+            else
+            {
+                es.SetSelectedGameObject(null);
+                Tab();
+            }
         }
         void LateUpdate(){
             if(!EventSystem.current) return;

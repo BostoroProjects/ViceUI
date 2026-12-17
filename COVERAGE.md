@@ -4,12 +4,41 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 
 | status | feature | example | build | runtime | limit | test | evidence |
 |---|---|---|---|---|---|---|---|
+| ✅ | data-match | &lt;main data-fit="adaptive" data-match="0.5"> | Chrome → JSON → uGUI | three viewport sizes |  | data-match .5 wide, tall and reference | phase1-results.json |
+| ✅ | :disabled | button:disabled{opacity:.5} | Chrome → JSON → uGUI | fixed interactive screen |  | disabled CSS opacity on fixed page | phase8-results.json |
+| ✅ | border-width | border:2px solid | Chrome → JSON → uGUI | input box |  | inset CSS border | phase8-results.json |
+| ✅ | appearance | appearance:none | Chrome → JSON → uGUI | hide slider fill |  | appearance none range | phase8-results.json |
+| ✅ | appearance | appearance:none | Chrome → JSON → uGUI | hide dropdown arrow |  | appearance none select | phase8-results.json |
+| ✅ | animation-iteration-count | 1.25 alternate both | Chrome → JSON → uGUI | synthetic track, final opacity |  | alternate fractional fill | phase9-results.json |
+| ✅ | animation-delay | animation-delay:-.5s | Chrome → JSON → uGUI | synthetic track, initial opacity |  | fractional duration and negative delay | phase9-results.json |
+| ✅ | rotate | rotate(360deg) | Chrome → JSON → uGUI | half turn |  | rotation t50 | phase9-results.json |
+| ✅ | rotate | rotate(360deg) | Chrome → JSON → uGUI | three-quarter turn |  | rotation t75 | phase9-results.json |
 | ✅ | @media | @media(max-width:1600px) | Chrome → JSON → uGUI | resize and return |  | window width: @media (max-width:1600px) applies at 1000×1080 (card moves, gap 40px) and switches back at 1920×1080 | phase5-results.json |
 | ✅ | main | &lt;main>&lt;header>…&lt;/header>&lt;/main> | Chrome → JSON → uGUI | initial layout |  | build Plain.html: no ids in the markup, generated names in Unity | phase5-results.json |
 | ✅ | strong | &lt;strong data-field="price">120&lt;/strong> | Chrome → JSON → uGUI | change formatted price |  | price from C#: bindings.Text("price", "1 500") changes the bold part of «Цена 120 монет» | phase5-results.json |
 | ✅ | :hover | button:hover{transform:translateY(-2px)} | Chrome → JSON → uGUI | button |  | hover and press on buy: background #b32a78 and translateY(-2px) from button:hover, back on exit | phase5-results.json |
 | ✅ | font-family | font-family:Play | Chrome → JSON → uGUI | initial font |  | every text uses the face Chrome used | phase3-results.json |
+| ✅ | font-size | font-size:12px | Chrome → JSON → uGUI | initial TMP size matches CSS on Fonts |  | no automatic sizing: TMP size equals the CSS size | phase3-results.json |
+| ✅ | line-height | font:18px/26px Play | Chrome → JSON → uGUI | initial baseline, 45 Fonts labels |  | first baseline within 0.05 px of Chrome | phase3-results.json |
+| ✅ | white-space | white-space:pre-line | Chrome → JSON → uGUI | set normal, pre-line and pre values |  | white-space on values | phase3-results.json |
+| ✅ | text-transform | text-transform:uppercase | Chrome → JSON → uGUI | runtime Straße, Greek sigma and capitalization |  | text-transform on values: ß → SS, capitalize, lowercase Σ | phase3-results.json |
+| ✅ | data-shrink | data-shrink | Chrome → JSON → uGUI | short, overflowing and restored values |  | boxes sized by their text follow longer and shorter values (left, right, centre, flex items, auto height); data-shrink only when a value does not fit | phase3-results.json |
+| ✅ | :lang | :lang(ru) #lang | Chrome → JSON → uGUI | ru, en, de and cloned label |  | language fonts: :lang(ru) Play Bold, en and de Chakra Petch SemiBold | phase3-results.json |
+| ✅ | language switch | Fonts.html #lang | Chrome → JSON → uGUI | live instance, language and text restored |  | Play Mode: change text and language on a live instance | phase3-results.json |
+| ✅ | sub | H&lt;sub>2&lt;/sub>O | Chrome → JSON → uGUI | subscript baseline and size |  | inline formatting: strong, em, u, s, small, sub, sup in one label | phase3-results.json |
+| ✅ | sup | x&lt;sup>2&lt;/sup> | Chrome → JSON → uGUI | superscript baseline |  | inline formatting: strong, em, u, s, small, sub, sup in one label | phase3-results.json |
+| ✅ | data-field | &lt;b data-field="count">12&lt;/b> | Chrome → JSON → uGUI | replace number and retain bold face |  | bound parts of formatted text | phase3-results.json |
+| ✅ | data-loc | &lt;span data-loc="ui.total">20&lt;/span> | Chrome → JSON → uGUI | localize with literal markup |  | bound parts of formatted text | phase3-results.json |
+| ✅ | text escaping | &lt;b>x&lt;/b> | Chrome → JSON → uGUI | runtime data, plain and rich labels |  | values are never TMP markup | phase3-results.json |
+| ✅ | inline white-space | white-space:break-spaces | synthetic runs → ViceText in Unity | six modes and adjacent fields after clearing |  | inline bindings inherit white-space and preserve adjacent fields | phase3-results.json |
 | ✅ | margin-left | margin-left:auto | Chrome → JSON → uGUI | text changes |  | longer texts at runtime: the nested row widens, the bars keep to the link (margin-left:auto), the rule shrinks (FlexLong.json) | phase4-results.json |
+| ✅ | display | display:contents | Chrome → JSON → uGUI | children become flex items |  | as built (Inline-0.json) | phase6-results.json |
+| ✅ | align-items | align-items:baseline | Chrome → JSON → uGUI | baseline row after value change |  | a longer number and tag (Inline-value.json) | phase6-results.json |
+| ✅ | aspect-ratio | aspect-ratio:16 / 9 | Chrome → JSON → uGUI | initial width and height |  | as built (Sizes-0.json) | phase6-results.json |
+| ✅ | vw | width:30vw | Chrome → JSON → uGUI | resize to 2560×1080 |  | a 2560×1080 window: 30vw and clamp() follow, the toast keeps to the corner (Sizes-2560.json) | phase6-results.json |
+| ✅ | position | position:fixed | Chrome → JSON → uGUI | scroll to the end |  | the list scrolled to its end: the fixed toast stays (Sizes-scroll.json) | phase6-results.json |
+| ✅ | grid-auto-flow | grid-auto-flow:dense | Chrome → JSON → uGUI | restore hidden tiles |  | tiles shown again (Dense-0.json) | phase6-results.json |
+| ✅ | @container | Container.html | Chrome → JSON → uGUI | initial narrow panel |  | 1920×1080: the panel is 900 px inside, cards in a column, the hint shown (Container-0.json) | phase6-results.json |
 | ✅ | display | display:block | Chrome → JSON → uGUI | initial layout |  | Block.json as built | phase6-results.json |
 | ✅ | clamp | padding:clamp(12px,3vw,64px) | Chrome → JSON → uGUI | resize |  | padding clamp(12px, 3vw, 64px) follows the window inside one profile and returns | phase6-results.json |
 | ✅ | grid-auto-flow | grid-auto-flow:dense | Chrome → JSON → uGUI | visibility changes |  | tiles hidden: the others move into the holes (Dense-hide.json) | phase6-results.json |
@@ -18,8 +47,9 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ✅ | z-index | z-index:5 | Chrome → JSON → uGUI | raycasts |  | 13 probes: painted on top and clicked as in Chrome (Layers-hits.json) | phase6-results.json |
 | ✅ | overflow | overflow:auto | Chrome → JSON → uGUI | wheel |  | wheel over the strip: a vertical turn scrolls the list, a sideways one the strip | phase6-results.json |
 | ✅ | opacity | opacity:.5 | Chrome → JSON → uGUI | group blending |  | the texture: the badge covers the card (blue, not purple) | phase6-results.json |
-| 🟡 | border-radius | border-radius:50% | Chrome → JSON → uGUI | initial and enlarged | Baked corners, sampled sizes in Decor only | Decor #ellipse at 900×120 | phase7-results.json |
-| ✅ | clip-path | clip-path:circle(45%) | Chrome → JSON → uGUI | masked hits |  | Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children) | phase7-results.json |
+| ✅ | deep mask hierarchy | Deep.json shape.gradient | synthetic format 3 JSON → uGUI | 14 levels and peer node retained |  | deep child hierarchy retains mask gradient and sibling | phase7-results.json |
+| 🟡 | border-radius | border-radius:60px / 30px | Chrome → JSON → uGUI | initial and enlarged | Baked corners, sampled sizes in Decor only | Decor #ellipse at 900×120; Decor #ellipse at 1800×180 | phase7-results.json |
+| ✅ | clip-path | clip-path:circle(50% at 50% 50%) | Chrome → JSON → uGUI | round mask and hit testing |  | Masks #round at 160×160; Masks: shapes cut hits as in Chrome (outside the shape a point reaches neither the box nor its children) | phase7-results.json |
 | ✅ | input cursor | &lt;input maxlength=16> | Chrome → JSON → uGUI | TMP string offsets |  | TMP cursor and selection | phase8-results.json |
 | ✅ | Cyrillic paste | &lt;input> | Chrome → JSON → uGUI | TMP Append, no system clipboard |  | TMP Cyrillic replacement via paste path: Ёабк | phase8-results.json |
 | ✅ | input padding | input{padding:12px 18px} | Chrome → JSON → uGUI | initial text viewport |  | CSS input padding | phase8-results.json |
@@ -89,6 +119,11 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ✅ | :focus-within | section:focus-within>label{color:#ffdb81} | Chrome → JSON → uGUI | linked label |  | focus-within label | phase8-results.json |
 | ✅ | progress | &lt;progress max=100> | Chrome → JSON → uGUI | change amount |  | HUD data | phase10-results.json |
 | ✅ | HUD panel | data-open="drawer" | Chrome → JSON → uGUI | resize |  | HUD resize 2560 | phase10-results.json |
+| ✅ | dialog focus return | FormLab #apply: interactable=false | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips non-interactable opener | phase8-results.json |
+| ✅ | dialog focus return | FormLab #apply: SetActive(false) | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips hidden opener | phase8-results.json |
+| ✅ | dialog focus return | FormLab #apply: enabled=false | Chrome → JSON → uGUI | cancel after opener state changes |  | focus skips disabled native opener | phase8-results.json |
+| ✅ | dialog focus return | FormLab #apply: enabled=true | Chrome → JSON → uGUI | return to the opener after re-enabling |  | restored opener after re-enabling | phase8-results.json |
+| ✅ | prefab local IDs | CatalogLab.html | Chrome → JSON → uGUI | same ordered hierarchy and components after rebuild |  | rebuild preserves all local IDs in hierarchy order | phase9-results.json |
 | ✅ | notification | animation:arrive .5s | Chrome → JSON → uGUI | final frame |  | notice end | phase10-results.json |
 | ❌ | perspective | perspective:300px | compiler or Doctor | — | 2D transform functions only | inspect compiler | Tools~/viceui.mjs |
 | ❌ | rotateX | transform:rotateX(45deg) | compiler or Doctor | — | 3D transform is refused | inspect compiler | Tools~/viceui.mjs |
@@ -143,8 +178,6 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | CSS letter-spacing | letter-spacing:3px | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS gap | gap:28px | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS margin-bottom | margin-bottom:24px | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
-| ⬜ | CSS align-items | align-items:center | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
-| ⬜ | CSS appearance | appearance:none | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS accent-color | accent-color:#ff3897 | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS text-align | text-align:center | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
 | ⬜ | CSS border-color | border-color:#fa468f | source scan | — | No dedicated assertion | CatalogLab.html | CatalogLab.html |
@@ -197,14 +230,15 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | tag link | &lt;link rel="stylesheet" href="library.css"> | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr rel | rel="stylesheet" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr href | href="library.css" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | attr data-widths | data-widths="1280 2560" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | attr data-match-mode | data-match-mode="linear" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | attr data-min-scale | data-min-scale="0" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | attr data-range | data-range="960x540 3840x2160" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr data-langs | data-langs="en de" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr class | class="ray" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr data-slice | data-slice="8" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | tag img | &lt;img id="logo" src="../../Assets/ViceEmporium/UI/Chip/Icons/Ui/chip.png"> | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | tag i | &lt;i id="bar6" style="height:6px"> | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr style | style="height:6px" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | attr data-shrink | data-shrink="0.55" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | tag nav | &lt;nav data-flow data-list="shortcuts" id="rail"> | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr data-repeat | data-repeat="applications" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr data-prop-icon | data-prop-icon="{{icon}}" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
@@ -215,27 +249,26 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | attr data-fx | data-fx="7" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr data-bleed | data-bleed="10" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS font-weight | font-weight:bold | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS white-space | white-space:nowrap | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS place-items | place-items:center | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | CSS justify-content | justify-content:center | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | CSS max-width | max-width:1760px | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | CSS max-height | max-height:980px | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS margin-top | margin-top:-2px | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS margin-right | margin-right:10px | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS line-height | line-height:normal | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS font-size | font-size:15px | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS justify-content | justify-content:center | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS cursor | cursor:pointer | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS flex | flex:1 | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS content | content:"" | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS border-width | border-width:0 2px 2px 0 | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS animation-timing-function | animation-timing-function:cubic-bezier(.33,.67,.67,1) | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | CSS animation-timing-function | animation-timing-function:steps(1,end) | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS transform-origin | transform-origin:0 100% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | CSS inset | inset:0 | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS flex-wrap | flex-wrap:wrap | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS padding-top | padding-top:2px | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | CSS inset | inset:0 | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | CSS box-shadow | box-shadow:0 0 6px #ff3fa880,inset 0 0 10px #ff3fa840 | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | CSS padding-right | padding-right:16px | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector :root | :root | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector :root:lang(ru) | :root:lang(ru) | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector body | body | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector /* UI Toolkit draws rgb(22,12,30) and rgb(58,36,30) of Chip.uss as blue 29 (its gamma vertex colours, measured with «play parity calibrate»: 16 of 256 levels move by one, 30 is one of them). These fills come from the atlas, which keeps the exact value, so the copy asks for 29 to show what the original shows. */ #rim | /* UI Toolkit draws rgb(22,12,30) and rgb(58,36,30) of Chip.uss as blue 29 (its gamma vertex colours | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector /* UI Toolkit draws rgb(22,12,30) and rgb(58,36,30) of Chip.uss as blue 29 (its gamma vertex colours, measured with «play parity calibrate»: 16 of 256 levels move by one, 30 is one of them). These fills come from the atlas, which keeps the exact value, so the copy asks for 29 to show what the original shows. */ #projection | /* UI Toolkit draws rgb(22,12,30) and rgb(58,36,30) of Chip.uss as blue 29 (its gamma vertex colours | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector #rim | #rim | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector #window | #window | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector header,footer,#row,#bars,#tiles,button | header,footer,#row,#bars,#tiles,button | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector #headerLine | #headerLine | source scan | — | No dedicated assertion | Chip.html | Chip.html |
@@ -277,19 +310,33 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #br | #br | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector button:hover,button:focus,button:active,#home:hover,#home:focus,#home:active | button:hover,button:focus,button:active,#home:hover,#home:focus,#home:active | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector @keyframes project | @keyframes project | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector 31% | 31% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector 61.54% | 61.54% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector 68% | 68% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector 76% | 76% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 30.76923077% | 30.76923077% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 61.53846154% | 61.53846154% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 62.5% | 62.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 65% | 65% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 67.5% | 67.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 70% | 70% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 72.5% | 72.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 75% | 75% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 77.5% | 77.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 80% | 80% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 82.5% | 82.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 85% | 85% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 87.5% | 87.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 90% | 90% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 92.5% | 92.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 95% | 95% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 97.5% | 97.5% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector 100% | 100% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector @keyframes content | @keyframes content | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector @keyframes beam | @keyframes beam | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector 31%,61.54% | 31%,61.54% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 30.76923077%,61.53846154% | 30.76923077%,61.53846154% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector @keyframes emitter | @keyframes emitter | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector 31%,100% | 31%,100% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
-| ⬜ | selector #rim | #rim | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector 20%,75% | 20%,75% | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector .ray | .ray | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector #longRay | #longRay | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector #rayFill | #rayFill | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector @media(min-height:1140px) | @media(min-height:1140px) | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector #shortRay | #shortRay | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector .card small | .card small | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector .card b | .card b | source scan | — | No dedicated assertion | Chip.html | Chip.html |
@@ -311,10 +358,11 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #menu button | #menu button | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector #content | #content | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector #content>* | #content>* | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector /* Chip.uss dense tiles keep their last right margin when wrapping. */ #tiles | /* Chip.uss dense tiles keep their last right margin when wrapping. */ #tiles | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector @media(max-width:1500px) | @media(max-width:1500px) | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | selector @media(min-width:2300px) | @media(min-width:2300px) | source scan | — | No dedicated assertion | Chip.html | Chip.html |
+| ⬜ | selector #rim,#window | #rim,#window | source scan | — | No dedicated assertion | Chip.html | Chip.html |
 | ⬜ | attr data-reference | data-reference="1920x1080" | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
-| ⬜ | attr data-min-scale | data-min-scale="0" | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | tag svg | &lt;svg style="position:absolute;left:0;top:0;" width="508" height="90" viewBox="0 0 508 90" xmlns="htt | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | attr width | width="508" | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
 | ⬜ | attr height | height="90" | source scan | — | No dedicated assertion | ChipAppCharacter.html | ChipAppCharacter.html |
@@ -613,6 +661,9 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #pagesClose::before | #pagesClose::before | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector #pagesClose:hover,#pagesClose:focus,#pagesClose:active | #pagesClose:hover,#pagesClose:focus,#pagesClose:active | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector #pagesClose:disabled | #pagesClose:disabled | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
+| ⬜ | selector #modalDim | #modalDim | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
+| ⬜ | selector #modalPlate | #modalPlate | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
+| ⬜ | selector #noteModal,#pagesModal | #noteModal,#pagesModal | source scan | — | No dedicated assertion | ChipAppQuests.html | ChipAppQuests.html |
 | ⬜ | selector .rtab::before | .rtab::before | source scan | — | No dedicated assertion | ChipAppRecipes.html | ChipAppRecipes.html |
 | ⬜ | selector .rtab:hover::before,.rtab:focus::before,.rtab:active::before | .rtab:hover::before,.rtab:focus::before,.rtab:active::before | source scan | — | No dedicated assertion | ChipAppRecipes.html | ChipAppRecipes.html |
 | ⬜ | selector .rtab[aria-pressed="true"]::before | .rtab[aria-pressed="true"]::before | source scan | — | No dedicated assertion | ChipAppRecipes.html | ChipAppRecipes.html |
@@ -696,6 +747,7 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #menu button:hover,#menu button:focus,#menu button:active | #menu button:hover,#menu button:focus,#menu button:active | source scan | — | No dedicated assertion | ChipHome.html | ChipHome.html |
 | ⬜ | tag aside | &lt;aside id="settings"> | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | tag option | &lt;option> | source scan | — | No dedicated assertion | Controls.html | Controls.html |
+| ⬜ | CSS place-items | place-items:center | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | CSS overflow-y | overflow-y:auto | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | selector header,section,div | header,section,div | source scan | — | No dedicated assertion | Controls.html | Controls.html |
 | ⬜ | selector small,h2 | small,h2 | source scan | — | No dedicated assertion | Controls.html | Controls.html |
@@ -711,7 +763,6 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | attr baseFrequency | baseFrequency=".7" | source scan | — | No dedicated assertion | Effects.html | Effects.html |
 | ⬜ | attr numOctaves | numOctaves="3" | source scan | — | No dedicated assertion | Effects.html | Effects.html |
 | ⬜ | attr seed | seed="12" | source scan | — | No dedicated assertion | Effects.html | Effects.html |
-| ⬜ | CSS max-width | max-width:270px | source scan | — | No dedicated assertion | Effects.html | Effects.html |
 | ⬜ | CSS mask-image | mask-image:linear-gradient(to right,black,transparent) | source scan | — | No dedicated assertion | Effects.html | Effects.html |
 | ⬜ | CSS text-shadow | text-shadow:0 0 8px #ffae20 | source scan | — | No dedicated assertion | Effects.html | Effects.html |
 | ⬜ | CSS padding-bottom | padding-bottom:100px | source scan | — | No dedicated assertion | Effects.html | Effects.html |
@@ -847,7 +898,6 @@ Run Tools~/coverage.mjs with the Unity results folder and the HTML directory. Ev
 | ⬜ | selector #hub | #hub | source scan | — | No dedicated assertion | Transforms.html | Transforms.html |
 | ⬜ | selector #footer | #footer | source scan | — | No dedicated assertion | Transforms.html | Transforms.html |
 | ⬜ | tag br | &lt;br> | source scan | — | No dedicated assertion | Typography.html | Typography.html |
-| ⬜ | CSS text-transform | text-transform:uppercase | source scan | — | No dedicated assertion | Typography.html | Typography.html |
 | ⬜ | CSS word-spacing | word-spacing:2px | source scan | — | No dedicated assertion | Typography.html | Typography.html |
 | ⬜ | selector #limits | #limits | source scan | — | No dedicated assertion | Typography.html | Typography.html |
 | ⬜ | selector #first,#third | #first,#third | source scan | — | No dedicated assertion | Typography.html | Typography.html |

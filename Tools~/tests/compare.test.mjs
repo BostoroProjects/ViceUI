@@ -40,6 +40,9 @@ try{
  assert.deepEqual(r.labels,{original:'Chrome',vice:'ViceUI'});
  const html=fs.readFileSync(path.join(dir,'index.html'),'utf8'),md=fs.readFileSync(path.join(dir,'report.md'),'utf8');
  assert.match(html,/Только отличия/);assert.match(md,/Эталон: Chrome — page/);assert.match(md,/Кандидат: ViceUI — prefab/);
+ // Matching foreground pixels must not hide a misplaced hit box.
+ fs.writeFileSync(path.join(dir,'rect.json'),JSON.stringify({run:'bounds',frames:[{id:'bounds',size:[64,48],original:'a.png',vice:'tint.png',zones:[{...zone,v:[13,10,20,10]}]}]}));
+ assert.equal(compareRun(path.join(dir,'rect.json'),{images:false,out:path.join(dir,'bounds')}).pairs[0].layoutMatches,false);
  // Default labels without run.labels.
  fs.writeFileSync(path.join(dir,'run2.json'),JSON.stringify({run:'t2',frames:[{id:'same',size:[64,48],original:'a.png',vice:'same.png'}]}));
  assert.deepEqual(compareRun(path.join(dir,'run2.json'),{images:false,out:path.join(dir,'two')}).labels,{original:'Оригинал',vice:'ViceUI'});

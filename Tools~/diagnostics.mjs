@@ -109,7 +109,8 @@ export function autoBehaviour(){
   else if(v==='visible'&&pv==='hidden')el.setAttribute('data-vice-revealed','');
  }
  for(const el of main.querySelectorAll('[data-vice-invisible]'))el.style.setProperty('visibility','visible','important');
- if(!main.hasAttribute('data-vice-fit')&&!main.hasAttribute('data-auto'))return result;
+ const autoLayout=main.hasAttribute('data-vice-fit')||main.hasAttribute('data-auto');
+ if(!autoLayout&&!main.hasAttribute('data-interaction'))return result;
  const STATE=/:(hover|focus|focus-visible|active|disabled)(?![-\w])/g;
  // A grid whose items are not simply flowed row by row (areas, explicit rows, lines, spans across rows, dense or
  // column flow): its items keep the cells Chrome resolved (itemRule.area).
@@ -132,6 +133,7 @@ export function autoBehaviour(){
    button.setAttribute('data-states','');button.setAttribute('data-vice-states','');result.states.push(button.id);
   }
  }
+ if(!autoLayout)return result;
  // Block flow: a block whose children are boxes stacked one under another (block, flex, grid, list items, loose text
  // already wrapped by autoIds) is laid out again as a column, with the spaces Chrome measured between them, so a
  // longer text or a hidden section moves what follows. Floats, inline content and tables keep their place.
@@ -459,7 +461,7 @@ export function audit(){
    if(rule.cssRules)scan(rule.cssRules);
   }
  })([...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules]}catch{return []}}));
- const known='validate vice-component context tooltip interaction close open bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-svg vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
+ const known='validate vice-component context tooltip interaction close open bleed clip composite dir drag field fit flow fx hidden lang langs layer layout list loc match match-mode max-scale min-scale next-theme range reference repeat replay row safe-area scroll shrink slice src states static theme themes timeline toggle toggle-filters type upper vice-auto vice-block vice-clip vice-scroll vice-contents vice-svg vice-static vice-invisible vice-revealed vice-table vice-fit vice-layout vice-marker vice-nomarker vice-scroll vice-states vice-text auto widths'.split(' ').map(k=>'data-'+k);
  // Adaptive screens may hide elements per @media profile; the compiler checks the profiles.
  const adaptive=main.dataset.fit==='adaptive';
  const ids=new Set();

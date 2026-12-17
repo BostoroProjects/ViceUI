@@ -8,10 +8,12 @@ In Unity Package Manager, use **Add package from git URL** with `https://github.
 
 See [AI.md](AI.md) for the screen authoring and validation workflow.
 
+The [optional sRGB overlay](Documentation~/srgb-overlay.md) is a bounded URP/DX12 preview for eligible unmasked canvases. It is off unless a host explicitly enables it.
+
 ## Build the sample
 
 1. Import **Basic Screen** from the package's Samples tab and import TMP Essentials if needed.
-2. Use Node.js and Chrome or Edge to compile the sample. On a machine with a different browser path, set `VICEUI_BROWSER` to the executable. Use the package's resolved directory for `<package>`.
+2. Use Node.js and Chrome or Edge to compile the sample. On a machine with a different browser path, set `VICEUI_BROWSER` to the executable. For repeatable screenshot QA, set `VICEUI_CHROME_SOFTWARE=1` to opt into software rendering. Compare references captured with the same browser version and rendering mode; this does not change Unity rendering. Use the package's resolved directory for `<package>`.
 
    ```powershell
    node "<package>/Tools~/viceui.mjs" "Assets/Samples/ViceUI/0.4.12/Basic Screen/Basic.html" "Temp/ViceUI"
@@ -22,6 +24,12 @@ See [AI.md](AI.md) for the screen authoring and validation workflow.
 For automated imports, call `ViceEmporium.ViceUI.Editor.ViceUIPrefabBuilder.Build` with the screen name, compiler output directory and destination under `Assets`. Supply a TMP font resolver to map CSS families to your fonts and a configure callback to attach project behavior before the prefab is saved.
 
 Run `node "<package>/Tools~/doctor.mjs" "<screen-directory>" --all --strict` to check a directory of screens. Browser-side preview scripts and styles can live alongside HTML. The compiler runs those scripts during authoring, so only use trusted source files.
+
+### References on rebuild
+
+When multiple generated objects have the same name (e.g. nested control parts or transform wrappers), Unity's name-based prefab matching can change local IDs even if the prefab GUID stays the same. For a regular generated prefab with the same ordered names and component types, the importer now matches the whole hierarchy. It serializes the new screen into a temporary prefab, copies the serialized settings with internal references remapped, and removes the temporary asset. This is Editor work only.
+
+Keep generated assets free of hand edits. Save pending edits before rebuilding. This path is for package-generated components, not custom managed-reference graphs. On a structural change, a nested prefab or a different component layout, normal Unity matching applies: verify external references to individual child objects and components. Prefer runtime bindings by field or list key where possible. Rebuilding does not restore references already lost in an earlier import.
 
 ## Window size, area and scale
 

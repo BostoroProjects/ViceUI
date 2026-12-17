@@ -8,6 +8,8 @@
 Run (from the main project, through `Temp/ve_viceui_command.txt`): `run output/ViceUI/phase1-unity/project ViceUIPhase1Tests.Run`
 or by hand: `Unity.exe -batchmode -projectPath <this folder> -executeMethod ViceUIPhase1Tests.Run -logFile Logs/run.log`
 
+For phases 3, 4 and 6 copy `ViceUIChromeBox.cs` alongside the respective check in `Assets/Editor`. It reads the Chrome reference independently of the importer via the framework's `DataContractJsonSerializer`: Unity's `JsonUtility` can truncate recursive fields. Phase 4 also checks a 16-level branch, its leaf width and the following sibling.
+
 ## Phase 3 · fonts and text
 
 `ViceUIPhase3Tests.cs` builds `Fonts.json` (format 3) and checks the font chain of every text, automatic sizing, line breaks, the first baseline (±0.05 px) and line widths (±1 px) against Chrome's line boxes in the JSON; then runtime values (white-space, text-transform, escaping), language fonts, inline formatting and bound parts, missing glyphs, `Relayout.json` against `RelayoutLong.json` after a text change (a flex row, a column, an end-aligned row whose labels keep a minimum width and a centred card whose name wraps), a row cloned after a language change, `TextFit.json` against `TextFitLong.json` (boxes sized by their text: left, right and centre anchored labels, flex items of a fixed screen, a button, `line-height: normal` with a fallback glyph, an auto-height paragraph; boxes ±1 px, lines and baselines) and a format 2 import. Copy `Tools~/tests/fixtures/fonts/*.ttf` under `Assets` first.
@@ -33,3 +35,16 @@ Node checks of the comparison tools (no Unity): `node "Tools~/tests/compare.test
 `ViceUIPhase6Tests.cs` also builds `Plain.json`, whose main has `padding:clamp(12px, 3vw, 64px)` carried as an expression, and checks the header at windows whose CSS viewport is 1920, 2000 and 2560 px wide and back: 57.6, 60, 64 (the upper limit), 57.6 px.
 It then compares every box of the whole page with Chrome at 1920×1080, 2000×1080 and 2560×1080 windows (`Plain-2000x1080.json`, `Plain-2560x1080.json` from `Tools~/tests/reference.mjs`): the live header, the grid whose rows follow the cards, the cards in block flow with the button alone on its line, the fluid padding.
 `Flow.json` (row-reverse, column-reverse, CSS order) is compared as built, with a longer first item of the reversed row (`FlowLong.json`) and back.
+
+For the data-match check, run `node Tools~/viceui.mjs Tools~/tests/fixtures/Match.html <isolated-project>/Input build` before phase 1. The coverage generator requires this result. The phase 8 Mono heap delta is diagnostic only. It includes other runtime activity and is not an allocation count.
+
+## Standalone Basic sample
+
+Use a **separate** empty project matching the package's Unity version, with uGUI and TMP Essentials. Embed the package, copy `Samples~/Basic` to `Assets/Samples/Basic` and `Tools~/tests/unity/ViceBasicCheck.cs` to `Assets/Editor`. From the new project run:
+
+```
+node Packages/com.bostoroprojects.viceui/Tools~/viceui.mjs Assets/Samples/Basic/Basic.html Input build
+Unity -batchmode -projectPath . -executeMethod ViceBasicCheck.Run -logFile Logs/basic.log
+```
+
+Inspect `basic-result.txt` and the log. This Edit Mode check builds and instantiates the prefab without game resources, binds two rows, invokes a test listener on the Refresh button's onClick event, and checks keyed reuse, order, text, growth and hiding of spare rows. It does not simulate a pointer or test a Player build.

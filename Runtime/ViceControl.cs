@@ -23,7 +23,7 @@ namespace ViceEmporium.ViceUI
             public string id,kind,group,low,high,link,open;
             public int tab,order,minLength,maxLength,mask;
             public float step,@base;
-            public bool required,readOnly,multiple,close,validate;
+            public bool customAppearance,required,readOnly,multiple,close,validate;
             public string[] optionValues,panels;
             public string tabPanel,context,tooltip;
             public Color accent,hint,row,rowBg,caret,thumb;
@@ -48,15 +48,31 @@ namespace ViceEmporium.ViceUI
             }
             Paint();
         }
+        public bool insetBorder;
         public Image surface;
         public UnityEngine.UI.Outline edge;
-        public Selectable Native => GetComponent<Selectable>();
+        Selectable native;
+        public Selectable Native => native ? native : (native=GetComponent<Selectable>());
         public ViceForm Form => GetComponentInParent<ViceForm>();
         public event Action<ViceControl> Action,Changed,Confirmed,Cancelled;
         bool hover,down,focus;
         static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
-        public bool Available => isActiveAndEnabled && Native.IsInteractable() &&
-            !GetComponentsInParent<CanvasGroup>().Any(g=>g.alpha<=0);
+        public bool Available
+        {
+            get
+            {
+                if(!isActiveAndEnabled) return false;
+                var target=Native;
+                // IsInteractable alone does not reflect a disabled Selectable component.
+                return target && target.isActiveAndEnabled && target.IsInteractable() && Visible();
+            }
+        }
+        readonly System.Collections.Generic.List<CanvasGroup> groups=new System.Collections.Generic.List<CanvasGroup>();
+        bool Visible(){
+            GetComponentsInParent(false,groups);
+            foreach(var g in groups) if(g.alpha<=0) return false;
+            return true;
+        }
         public string Value {
             get {
                 if(Native is TMP_InputField input) return input.text;
@@ -173,6 +189,11 @@ namespace ViceEmporium.ViceUI
             int offset=spec.skins.Length==20?((Error!=null?5:0)+(Native is Toggle t && t.isOn?10:0)):0;
             var skin=spec.skins[offset+(!Native.IsInteractable()?4:down&&hover?2:focus?3:hover?1:0)];
             surface.color=skin.bg;
+            if(insetBorder){
+                var inset=Vector2.one*skin.width;
+                surface.rectTransform.offsetMin=inset;
+                surface.rectTransform.offsetMax=-inset;
+            }
             edge.effectColor=skin.edge;
             edge.effectDistance=new Vector2(skin.width,-skin.width);
             edge.enabled=skin.width>0;
