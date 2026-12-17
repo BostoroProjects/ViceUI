@@ -12,6 +12,8 @@ namespace ViceEmporium.ViceUI
         Transform modal;
         RectTransform context;
         GameObject previous,shield;
+
+        void OnEnable() => ViceSrgbSurface.RegisterLegacy(this);
         void BlockBehind(Transform panel){
             if(!shield){
                 shield=new GameObject("Modal blocker",typeof(RectTransform),typeof(Image),typeof(LayoutElement));

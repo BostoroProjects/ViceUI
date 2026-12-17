@@ -139,7 +139,11 @@ namespace ViceEmporium.ViceUI
         public bool Rich=>runs!=null && runs.Length>0;
         public Run[] Runs=>runs;
 
-        void OnEnable()=>Register();
+        void OnEnable()
+        {
+            Register();
+            ViceSrgbSurface.RegisterLegacy(this);
+        }
 
         // TMP finds the fonts of <font="…"> tags through MaterialReferenceManager.
         void Register()

@@ -11,7 +11,7 @@ using Object=UnityEngine.Object;
 namespace ViceEmporium.ViceUI
 {
  /// <summary>
- /// Optional DX12/Linear URP overlay for one supported unmasked 1080p Canvas. It blends the
+ /// DX12/Linear URP overlay for one eligible, full-viewport Canvas. It blends the
  /// UI layer in display sRGB, then presents it using native alpha blending in the authored
  /// overlay stratum. The original Canvas, raycasters, graphics and selection objects stay in place.
  /// </summary>
@@ -46,13 +46,27 @@ namespace ViceEmporium.ViceUI
   /// <summary>Diagnostic view of the owned target. Do not modify or release it.</summary>
   public RenderTexture LayerTexture=>survey?.layer;
 
+  // Read the actual Canvas viewport, not its CSS reference size or CanvasScaler design size.
+  // Position-dependent partial/secondary-display overlays need a different presentation mapping.
+  internal static bool TryGetViewport(Canvas source,out Vector2Int dimensions)
+  {
+   dimensions=default;
+   if(!source||!source.isActiveAndEnabled||source.rootCanvas!=source||
+      source.renderMode!=RenderMode.ScreenSpaceOverlay||source.targetDisplay!=0)return false;
+   var rect=source.pixelRect;
+   var width=Mathf.RoundToInt(rect.width);
+   var height=Mathf.RoundToInt(rect.height);
+   if(Mathf.Abs(rect.x)>.01f||Mathf.Abs(rect.y)>.01f||width!=Screen.width||height!=Screen.height||
+      width<=0||height<=0||width>SystemInfo.maxTextureSize||height>SystemInfo.maxTextureSize||
+      (long)width*height>9000000||Mathf.Abs(rect.width-width)>.01f||Mathf.Abs(rect.height-height)>.01f)return false;
+   dimensions=new Vector2Int(width,height);
+   return true;
+  }
+
   public bool TryEnable(Canvas native,Shader ui,Shader tmp,Shader overlay,Action<Camera> configureCamera,bool srgb=true)
   {
    if(IsActive)return survey.root==native;
-   // Restricted to verified viewport, shader ABI and render backend for this opt-in.
-   if(!Application.isPlaying||!native||!native.isActiveAndEnabled||native.rootCanvas!=native||
-      native.renderMode!=RenderMode.ScreenSpaceOverlay||native.targetDisplay!=0||
-      Screen.width!=1920||Screen.height!=1080||
+   if(!Application.isPlaying||!TryGetViewport(native,out var viewport)||
       QualitySettings.activeColorSpace!=ColorSpace.Linear||SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Direct3D12||
       GraphicsSettings.currentRenderPipeline?.GetType().FullName!="UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset"||
       !ShaderMatches(ui,UiShaderName)||!ShaderMatches(tmp,TmpShaderName)||!ShaderMatches(overlay,PresentationShaderName)||configureCamera==null)
@@ -65,7 +79,7 @@ namespace ViceEmporium.ViceUI
      "A nested Canvas uses a separate HUD sorting stratum.");
     Need(RoutedCanvases.Add(native),"This Canvas already has an sRGB overlay session.");
     leasedCanvas=native;
-    w=Screen.width;h=Screen.height;lastMeshRefreshes=0;LayerRenders=LayerReuses=ValidatedFrames=0;
+    w=viewport.x;h=viewport.y;lastMeshRefreshes=0;LayerRenders=LayerReuses=ValidatedFrames=0;
     survey=new Survey();
     survey.Start(native,w,h,ui,tmp,configureCamera);
     var go=new GameObject("ViceUI sRGB presentation",typeof(RectTransform),typeof(CanvasRenderer),typeof(RawImage));
@@ -79,7 +93,9 @@ namespace ViceEmporium.ViceUI
     presentation.SetFloat("_DecodeEncodedLayer",srgb?1:0);
     survey.Bind(srgb);
     RenderPipelineManager.endCameraRendering+=OnLayer;
-    Tick();Need(IsActive&&LayerRenders==1&&LastValidatedFrame==Time.frameCount,"The first offscreen frame did not complete.");
+    Tick();
+    if(!IsActive)return false; // Keep the specific reason from Tick's fail-closed check.
+    Need(LayerRenders==1&&LastValidatedFrame==Time.frameCount,"The first offscreen frame did not complete.");
     survey.SetMute(true);Need(survey.ColorRouteIssue==null,survey.ColorRouteIssue??"");
     go.SetActive(true);Status=srgb?"Active: hybrid sRGB overlay.":"Active: stock linear control.";
     return true;
@@ -101,7 +117,7 @@ namespace ViceEmporium.ViceUI
    if(!IsActive||updating||LastValidatedFrame==Time.frameCount)return;
    updating=true;
    try{
-    Need(survey.root&&survey.root.isActiveAndEnabled&&survey.root.renderMode==RenderMode.ScreenSpaceOverlay&&Screen.width==w&&Screen.height==h,
+    Need(TryGetViewport(survey.root,out var viewport)&&viewport.x==w&&viewport.y==h,
      "The authored Canvas or viewport changed.");
     var changed=survey.RefreshNative();
     Need(survey.ColorRouteIssue==null,survey.ColorRouteIssue??"");
@@ -144,6 +160,7 @@ namespace ViceEmporium.ViceUI
   public Mesh mesh;
   public Texture texture;
   public int triangles;public uint textureUpdate;public Color nativeTint;public bool dirty;public UnityEngine.Events.UnityAction dirtyAction;
+  public bool clips,clipCull;public Rect clipRect;public Vector2 clipSoftness;
  }
  sealed class Survey {
   public Canvas root,mirror;public Camera cam;
@@ -152,13 +169,19 @@ namespace ViceEmporium.ViceUI
   public readonly List<Draw> items = new List<Draw>();
   readonly Dictionary<Material,Material> variants=new Dictionary<Material,Material>();
   readonly Dictionary<Material,Material> silents=new Dictionary<Material,Material>();
-  public bool muted;public int actualMask,actualRect;
+  public bool muted;
   public Transform IgnoreRoot;
   public string ColorRouteIssue;
   public Action OnInvalidating;
   public int MeshUpdates{get;private set;}
   readonly Dictionary<Transform,Transform> nodes=new Dictionary<Transform,Transform>();
   readonly List<Transform> liveNodes=new List<Transform>();
+  readonly List<CanvasRenderer> liveRenderers=new List<CanvasRenderer>();
+  readonly HashSet<CanvasRenderer> nativeRenderers=new HashSet<CanvasRenderer>();
+  readonly HashSet<CanvasRenderer> copiedRenderers=new HashSet<CanvasRenderer>();
+  readonly Dictionary<Canvas,CanvasState> canvasStates=new Dictionary<Canvas,CanvasState>();
+  readonly List<Canvas> liveCanvases=new List<Canvas>();
+  readonly List<RectMask2D> clipChain=new List<RectMask2D>();
   readonly List<Tuple<CanvasGroup,CanvasGroup>> groups=new List<Tuple<CanvasGroup,CanvasGroup>>();
   bool watchingDirty;
   int poseChanges,tintChanges,textureChanges,groupChanges;
@@ -167,13 +190,32 @@ namespace ViceEmporium.ViceUI
   readonly Dictionary<CanvasGroup,Vector2> nativeGroups=new Dictionary<CanvasGroup,Vector2>();
   readonly struct Pose {
    readonly Vector3 pos,scale;readonly Quaternion rotation;
+   public readonly Transform parent;
+   public readonly int sibling;
    readonly Vector2 anchorMin,anchorMax,pivot,size;
    public Pose(Transform t){
     pos=t is RectTransform r?r.anchoredPosition3D:t.localPosition;scale=t.localScale;rotation=t.localRotation;
+    parent=t.parent;sibling=t.GetSiblingIndex();
     if(t is RectTransform x){anchorMin=x.anchorMin;anchorMax=x.anchorMax;pivot=x.pivot;size=x.sizeDelta;}
     else{anchorMin=anchorMax=pivot=size=Vector2.zero;}
    }
    public bool Same(Pose other)=>pos==other.pos&&scale==other.scale&&rotation==other.rotation&&anchorMin==other.anchorMin&&anchorMax==other.anchorMax&&pivot==other.pivot&&size==other.size;
+  }
+  readonly struct CanvasState {
+   readonly int layer,order,display;
+   readonly bool overrideSorting,overridePixel,pixel,gamma,enabled;
+   readonly float scaleFactor;
+   readonly RenderMode mode;
+   readonly AdditionalCanvasShaderChannels channels;
+   public CanvasState(Canvas c) {
+    layer=c.sortingLayerID;order=c.sortingOrder;display=c.targetDisplay;overrideSorting=c.overrideSorting;
+    overridePixel=c.overridePixelPerfect;pixel=c.pixelPerfect;gamma=c.vertexColorAlwaysGammaSpace;
+    enabled=c.isActiveAndEnabled;scaleFactor=c.scaleFactor;mode=c.renderMode;channels=c.additionalShaderChannels;
+   }
+   public bool Matches(Canvas c)=>layer==c.sortingLayerID&&order==c.sortingOrder&&display==c.targetDisplay&&
+    overrideSorting==c.overrideSorting&&overridePixel==c.overridePixelPerfect&&pixel==c.pixelPerfect&&
+    gamma==c.vertexColorAlwaysGammaSpace&&enabled==c.isActiveAndEnabled&&Mathf.Approximately(scaleFactor,c.scaleFactor)&&
+    mode==c.renderMode&&channels==c.additionalShaderChannels;
   }
   public T Own<T>(T o) where T:Object {created.Add(o);return o;}
   Material Style(Material old,Shader ui,Shader tmp){
@@ -225,20 +267,23 @@ namespace ViceEmporium.ViceUI
     var cp=g.AddComponent<Canvas>();CopyCanvas(sub,cp,true);
    }
    var native=original.GetComponent<CanvasRenderer>();
-   if(native&&native.materialCount>0&&!native.cull&&native.absoluteDepth>=0){
+   if(native)nativeRenderers.Add(native);
+   if(native&&native.materialCount>0&&native.absoluteDepth>=0){
     var mesh=native.GetMesh();
     if(mesh&&mesh.vertexCount>0){
      // GetMesh snapshot is Unity-owned. Do not mutate or destroy it.
      var copyMesh=Own(Object.Instantiate(mesh));copyMesh.hideFlags=HideFlags.HideAndDontSave;
      var gg=original.GetComponent<Graphic>();
      Need(gg,"Unmapped drawable "+PathOf(original));
-     Need(!native.hasRectClipping,"Live native RectMask2D needs explicit clip rect transfer; refuse instead of silently loosening it: "+PathOf(original));
+     Need(gg.isActiveAndEnabled,"Disabled source graphic reported a native draw: "+PathOf(original));
      var dst=g.AddComponent<CanvasRenderer>();dst.cullTransparentMesh=native.cullTransparentMesh;
      var draw=new Draw{src=native,dst=dst,graphic=gg,mesh=copyMesh,
       normal=Enumerable.Range(0,native.materialCount).Select(native.GetMaterial).ToArray(),
       pop=Enumerable.Range(0,native.popMaterialCount).Select(native.GetPopMaterial).ToArray(),
       texture=gg.mainTexture,triangles=(int)Enumerable.Range(0,copyMesh.subMeshCount).Sum(n=>(long)copyMesh.GetIndexCount(n)/3)};
      Need(draw.normal.All(m=>m)&&draw.pop.All(m=>m),"Null native material "+PathOf(original));
+     Need(draw.pop.All(m=>m.HasProperty("_ColorMask")&&m.GetInt("_ColorMask")==0),
+      "A native pop draw writes color outside the supported stencil mask protocol: "+PathOf(original));
      if(draw.normal[0].shader.name=="TextMeshPro/Mobile/Distance Field"){
       // TMP's Graphic.mainTexture is not its render atlas in this setup.
       draw.texture=draw.normal[0].GetTexture("_MainTex");
@@ -250,17 +295,18 @@ namespace ViceEmporium.ViceUI
      if(gg is UnityEngine.UI.Image img&&img.overrideSprite&&img.overrideSprite.associatedAlphaSplitTexture)
       dst.SetAlphaTexture(img.overrideSprite.associatedAlphaSplitTexture);
      draw.textureUpdate=draw.texture?draw.texture.updateCount:0;draw.nativeTint=native.GetColor();dst.SetMesh(copyMesh);dst.SetColor(draw.nativeTint);dst.hasPopInstruction=native.hasPopInstruction;
-     dst.clippingSoftness=native.clippingSoftness;
-     items.Add(draw);
+     CopyClipping(draw, true);
+     items.Add(draw);copiedRenderers.Add(native);
     }
    }
    for(int i=0;i<original.childCount;i++)CopyNode(original.GetChild(i),g.transform,only,ui,tmp);
   }
   public void Start(Canvas c,int w,int h,Shader ui,Shader tmp,Action<Camera> configureCamera){
    root=c;
-   actualMask=root.GetComponentsInChildren<Mask>(false).Count(m=>m.isActiveAndEnabled);
-   actualRect=root.GetComponentsInChildren<RectMask2D>(false).Count(m=>m.isActiveAndEnabled);
-   Need(actualMask==0&&actualRect==0,"Canvas masks are outside the supported sRGB overlay profile.");
+   // A root mask would also affect our presentation quad. Nested masks are transferred
+   // from the authored native draw, not introduced as active masks on the proxy.
+   Need(!root.GetComponents<RectMask2D>().Any(m=>m.isActiveAndEnabled),
+    "A RectMask2D on the presentation root needs native painting.");
    layer=Target(w,h,24,RenderTextureReadWrite.Linear);
    Need(!layer.sRGB&&layer.depthStencilFormat.ToString().Contains("S8"),"Linear RGBA target with stencil unavailable.");
    var outside=Object.FindObjectsByType<Transform>(FindObjectsInactive.Include).Select(t=>t.gameObject.layer).ToHashSet();
@@ -277,7 +323,9 @@ namespace ViceEmporium.ViceUI
    mirror=clone.GetComponent<Canvas>();mirror.renderMode=RenderMode.ScreenSpaceCamera;mirror.worldCamera=cam;mirror.planeDistance=5;
    CopyCanvas(root,mirror,false);
    for(int i=0;i<root.transform.childCount;i++)CopyNode(root.transform.GetChild(i),clone.transform,only,ui,tmp);
-   Need(root.GetComponent<CanvasRenderer>()==null||root.GetComponent<CanvasRenderer>().materialCount==0,"Root renderer omitted");
+   Need(root.GetComponent<CanvasRenderer>()==null,"A graphic on the root Canvas cannot be isolated.");
+   foreach(var sourceCanvas in root.GetComponentsInChildren<Canvas>(false))
+    canvasStates.Add(sourceCanvas,new CanvasState(sourceCanvas));
    Canvas.ForceUpdateCanvases();
    Need(items.Count>0,"No supported visible native draw geometry.");
    Need(!clone.GetComponentsInChildren<Graphic>(true).Any()&&!clone.GetComponentsInChildren<BaseRaycaster>(true).Any(),
@@ -302,17 +350,28 @@ namespace ViceEmporium.ViceUI
    foreach(var item in liveNodes){
     if(item==root.transform||(IgnoreRoot&&item.IsChildOf(IgnoreRoot)))continue;
     Need(nodes.TryGetValue(item,out var copy)&&copy,"Authored Canvas hierarchy changed; use stock");
-    var current=new Pose(item);if(!nativePose[item].Same(current)){nativePose[item]=current;CopyTr(item,copy);changed=true;poseChanges++;}count++;
+    var current=new Pose(item);var prior=nativePose[item];
+    Need(current.parent==prior.parent&&current.sibling==prior.sibling,"Authored draw order changed; use stock");
+    if(!prior.Same(current)){nativePose[item]=current;CopyTr(item,copy);changed=true;poseChanges++;}count++;
    }
    Need(count==nodes.Count,"Authored Canvas active structure changed; use stock");
+   liveCanvases.Clear();root.GetComponentsInChildren(false,liveCanvases);
+   Need(liveCanvases.Count==canvasStates.Count,"Authored Canvas nesting changed; use stock");
+   foreach(var current in liveCanvases)
+    Need(canvasStates.TryGetValue(current,out var state)&&state.Matches(current),"Canvas rendering settings changed; use stock");
+   ValidateRendererSet();
    foreach(var pair in groups){
     Need(pair.Item1&&pair.Item2&&pair.Item1.isActiveAndEnabled,"CanvasGroup changed; use stock");
     var native=new Vector2(pair.Item1.alpha,pair.Item1.ignoreParentGroups?1:0);if(native!=nativeGroups[pair.Item1]){nativeGroups[pair.Item1]=native;pair.Item2.alpha=native.x;pair.Item2.ignoreParentGroups=native.y>0;changed=true;groupChanges++;}
 
    }
    foreach(var d in items){
-    Need(d.src&&d.graphic&&d.graphic.isActiveAndEnabled&&!d.src.cull&&!d.src.hasRectClipping,"Native draw became ineligible");
-    Need(d.src.materialCount==d.normal.Length,"Native material count changed");
+    Need(d.src&&d.graphic&&d.graphic.isActiveAndEnabled,"Native draw became ineligible");
+    if(CopyClipping(d, false))changed=true;
+    Need(d.src.materialCount==d.normal.Length&&d.src.popMaterialCount==d.pop.Length&&
+      d.src.hasPopInstruction==d.dst.hasPopInstruction,"Native material or stencil pop count changed");
+    for(int n=0;n<d.pop.Length;n++)
+     Need(d.src.GetPopMaterial(n)==d.pop[n],"Native stencil pop material changed");
     for(int j=0;j<d.normal.Length;j++){
      var cur=d.src.GetMaterial(j);
      if(cur!=d.normal[j]&&cur!=d.silent[j])throw new InvalidOperationException("Native material changed; use stock: "+PathOf(d.graphic.transform));
@@ -334,6 +393,39 @@ namespace ViceEmporium.ViceUI
    }
    if(changed)Canvas.ForceUpdateCanvases();
    return changed;
+  }
+  bool CopyClipping(Draw d, bool force){
+   var culled=d.src.cull;
+   var clipped=d.src.hasRectClipping;
+   var rect=default(Rect);
+   var softness=d.src.clippingSoftness;
+   if(clipped){
+    Need(d.graphic is IClippable,"Native rect clipping has no compatible Graphic source");
+    var mask=MaskUtilities.GetRectMaskForClippable((IClippable)d.graphic);
+    Need(mask&&mask.isActiveAndEnabled,"Cannot resolve the native RectMask2D");
+    clipChain.Clear();
+    MaskUtilities.GetRectMasksForClip(mask,clipChain);
+    var valid=false;
+    rect=Clipping.FindCullAndClipWorldRect(clipChain,out valid);
+    Need(valid||culled,"Invalid native RectMask2D on a visible draw");
+   }
+   if(!force&&d.clips==clipped&&d.clipCull==culled&&d.clipRect==rect&&d.clipSoftness==softness)return false;
+   d.clips=clipped;d.clipCull=culled;d.clipRect=rect;d.clipSoftness=softness;
+   if(clipped)d.dst.EnableRectClipping(rect);else d.dst.DisableRectClipping();
+   d.dst.clippingSoftness=softness;
+   d.dst.cull=culled;
+   return true;
+  }
+  void ValidateRendererSet(){
+   liveRenderers.Clear();root.GetComponentsInChildren(false,liveRenderers);
+   foreach(var current in liveRenderers){
+    if(IgnoreRoot&&current.transform.IsChildOf(IgnoreRoot))continue;
+    Need(nativeRenderers.Contains(current),"An authored GameObject received a new renderer; use stock");
+    if(current.materialCount>0&&!current.cull&&current.absoluteDepth>=0&&!copiedRenderers.Contains(current)){
+     var mesh=current.GetMesh();
+     Need(!mesh||mesh.vertexCount==0,"A renderer became visible outside the captured draw set; use stock");
+    }
+   }
   }
   public void Bind(bool encoded){
    foreach(var d in items){

@@ -52,6 +52,8 @@ namespace ViceEmporium.ViceUI
         Action<string> callback;
         bool listening;
 
+        void OnEnable() => ViceSrgbSurface.RegisterLegacy(this);
+
 #if UNITY_EDITOR
         public void Configure(Field[] entries,string id)
         {

@@ -1,0 +1,8 @@
+<linker>
+    <assembly fullname="Unity.RenderPipelines.Universal.Runtime" ignoreIfMissing="1">
+        <type fullname="UnityEngine.Rendering.Universal.UniversalAdditionalCameraData">
+            <property name="renderPostProcessing" accessors="all"/>
+            <property name="renderShadows" accessors="all"/>
+        </type>
+    </assembly>
+</linker>

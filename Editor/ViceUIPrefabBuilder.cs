@@ -865,6 +865,7 @@ namespace ViceEmporium.ViceUI.Editor
                     scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
                 }
                 root.gameObject.AddComponent<GraphicRaycaster>();
+                root.gameObject.AddComponent<ViceSrgbSurface>();
                 Emit(data,root,resolveFont,atlas);
                 if(data.interaction) root.gameObject.AddComponent<ViceForm>().dialogs=data.dialogs??Array.Empty<string>();
                 var main=(RectTransform)root.Find(data.id);
