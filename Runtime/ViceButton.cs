@@ -67,6 +67,12 @@ namespace ViceEmporium.ViceUI
             raw.uvRect=hoverFrames[Mathf.RoundToInt(hoverProgress*(hoverFrames.Length-1))];
         }
 
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            ViceSrgbSurface.RegisterLegacy(this);
+        }
+
         public override void OnSelect(BaseEventData eventData)
         {
             base.OnSelect(eventData);

@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace ViceEmporium.ViceUI.Editor
 {
@@ -42,8 +41,8 @@ namespace ViceEmporium.ViceUI.Editor
 
         internal static void PrepareActiveProject()
         {
-            if (GraphicsSettings.defaultRenderPipeline?.GetType().FullName !=
-                "UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset") return;
+            // A validated URP project may select URP through a quality level instead of Graphics Settings.
+            if (!UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages().Any(p => p.name == "com.unity.render-pipelines.universal")) return;
             var existing = AssetDatabase.LoadMainAssetAtPath(AssetPath);
             // The reserved location might have been used by somebody else. Do not overwrite it.
             if (existing && !(existing is ViceSrgbShaderSet)) return;

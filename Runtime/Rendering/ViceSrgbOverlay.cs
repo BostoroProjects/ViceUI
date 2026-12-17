@@ -32,10 +32,10 @@ namespace ViceEmporium.ViceUI
   RawImage presenter;
   Material presentation;
   int w,h,gpuClock=-1;
-  bool repaint,updating;
+  bool repaint,updating,waitingNativeDepth;int depthDeadline;
   public bool IsActive {get;private set;}
   public bool IsSrgb {get;private set;}
-  public bool IsPresenting=>presenter&&presenter.isActiveAndEnabled;
+  public bool IsPresenting=>!waitingNativeDepth&&presenter&&presenter.isActiveAndEnabled;
   public string Status {get;private set;}="Disabled";
   public int LastValidatedFrame {get;private set;}=-1;
   public int ValidatedFrames {get;private set;}
@@ -83,11 +83,14 @@ namespace ViceEmporium.ViceUI
     survey=new Survey();
     survey.Start(native,w,h,ui,tmp,configureCamera);
     var go=new GameObject("ViceUI sRGB presentation",typeof(RectTransform),typeof(CanvasRenderer),typeof(RawImage));
-    go.hideFlags=HideFlags.HideAndDontSave;go.SetActive(false);go.layer=native.gameObject.layer;go.transform.SetParent(native.transform,false);go.transform.SetAsLastSibling();
+    go.hideFlags=HideFlags.HideAndDontSave;go.SetActive(false);go.layer=native.gameObject.layer;go.transform.SetParent(native.transform,false);
+    go.transform.SetAsLastSibling();
     var rect=(RectTransform)go.transform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=rect.offsetMax=Vector2.zero;rect.localScale=Vector3.one;
     presenter=go.GetComponent<RawImage>();presenter.raycastTarget=false;presenter.maskable=false;presenter.color=Color.white;presenter.texture=survey.layer;
     presentation=new Material(overlay){hideFlags=HideFlags.HideAndDontSave};presenter.material=presentation;
     survey.IgnoreRoot=go.transform;
+    survey.PresentationRenderer=presenter.canvasRenderer;
+    if(survey.HasNativeIslands)survey.PlaceBeforeNativeImage(rect);
     survey.OnInvalidating=()=>{if(presenter)presenter.enabled=false;};
     IsActive=true;IsSrgb=srgb;repaint=true;LastValidatedFrame=-1;gpuClock=-1;
     presentation.SetFloat("_DecodeEncodedLayer",srgb?1:0);
@@ -96,11 +99,34 @@ namespace ViceEmporium.ViceUI
     Tick();
     if(!IsActive)return false; // Keep the specific reason from Tick's fail-closed check.
     Need(LayerRenders==1&&LastValidatedFrame==Time.frameCount,"The first offscreen frame did not complete.");
-    survey.SetMute(true);Need(survey.ColorRouteIssue==null,survey.ColorRouteIssue??"");
-    go.SetActive(true);Status=srgb?"Active: hybrid sRGB overlay.":"Active: stock linear control.";
+    if(survey.HasNativeIslands){
+     waitingNativeDepth=true;depthDeadline=Time.frameCount+8;
+     presentation.SetFloat("_PendingNativeDepth",1);
+     Status="Preparing the live camera image's original native draw position.";
+     go.SetActive(true);Canvas.ForceUpdateCanvases();
+     FinishNativeDepthIfReady();
+    }else{
+     survey.SetMute(true);Need(survey.ColorRouteIssue==null,survey.ColorRouteIssue??"");
+     go.SetActive(true);Status=IsSrgb?"Active: hybrid sRGB overlay.":"Active: stock linear control.";
+    }
     return true;
    }catch(Exception e){Disable(e.Message);return false;}
   }
+  void FinishNativeDepthIfReady()
+  {
+   if(!waitingNativeDepth)return;
+   if(!survey.NativeDepthAvailable()){
+    Need(Time.frameCount<=depthDeadline,"A live camera image never reached a determinate original draw depth.");
+    return;
+   }
+   survey.CheckNativeIslands(true);
+   survey.PresentationVisible=true;
+   survey.SetMute(true);Need(survey.ColorRouteIssue==null,survey.ColorRouteIssue??"");
+   presentation.SetFloat("_PendingNativeDepth",0);
+   waitingNativeDepth=false;
+   Status=IsSrgb?"Active: hybrid sRGB overlay (live camera image remains native).":"Active: stock linear control.";
+  }
+
   static bool ShaderMatches(Shader s,string expected)=>s&&s.isSupported&&s.name==expected;
   void OnLayer(ScriptableRenderContext _,Camera camera){if(IsActive&&camera==survey?.cam)gpuClock=Time.frameCount;}
 
@@ -119,6 +145,7 @@ namespace ViceEmporium.ViceUI
    try{
     Need(TryGetViewport(survey.root,out var viewport)&&viewport.x==w&&viewport.y==h,
      "The authored Canvas or viewport changed.");
+    if(survey.HasNativeIslands)survey.PlaceBeforeNativeImage(presenter.rectTransform);
     var changed=survey.RefreshNative();
     Need(survey.ColorRouteIssue==null,survey.ColorRouteIssue??"");
     if(repaint||changed||LayerRenders==0){
@@ -126,6 +153,7 @@ namespace ViceEmporium.ViceUI
      Need(gpuClock==Time.frameCount,"The updated layer did not render this frame.");
      repaint=false;LayerRenders++;
     }else LayerReuses++;
+    FinishNativeDepthIfReady();
     LastValidatedFrame=Time.frameCount;ValidatedFrames++;
    }catch(Exception e){Disable(e.Message);}
    finally{updating=false;}
@@ -133,7 +161,7 @@ namespace ViceEmporium.ViceUI
   public void Disable()=>Disable("Disabled by the caller.");
   void Disable(string reason)
   {
-   IsActive=false;Status=reason;LastValidatedFrame=-1;
+   IsActive=false;waitingNativeDepth=false;Status=reason;LastValidatedFrame=-1;
    if(!ReferenceEquals(leasedCanvas,null)){RoutedCanvases.Remove(leasedCanvas);leasedCanvas=null;}
    RenderPipelineManager.endCameraRendering-=OnLayer;
    if(presenter){presenter.gameObject.SetActive(false);Object.Destroy(presenter.gameObject);presenter=null;}
@@ -171,6 +199,15 @@ namespace ViceEmporium.ViceUI
   readonly Dictionary<Material,Material> silents=new Dictionary<Material,Material>();
   public bool muted;
   public Transform IgnoreRoot;
+  public CanvasRenderer PresentationRenderer;public bool PresentationVisible;
+  public bool HasNativeIslands=>nativeIslands.Count>0;
+  readonly Dictionary<CanvasRenderer,NativeIsland> nativeIslands=new Dictionary<CanvasRenderer,NativeIsland>();
+  sealed class NativeIsland {
+   public RawImage graphic;
+   public RenderTexture target;
+   public Camera producer;
+   public Material material;
+  }
   public string ColorRouteIssue;
   public Action OnInvalidating;
   public int MeshUpdates{get;private set;}
@@ -181,6 +218,7 @@ namespace ViceEmporium.ViceUI
   readonly HashSet<CanvasRenderer> copiedRenderers=new HashSet<CanvasRenderer>();
   readonly Dictionary<Canvas,CanvasState> canvasStates=new Dictionary<Canvas,CanvasState>();
   readonly List<Canvas> liveCanvases=new List<Canvas>();
+  readonly List<CanvasGroup> rootOpacityGroups=new List<CanvasGroup>();
   readonly List<RectMask2D> clipChain=new List<RectMask2D>();
   readonly List<Tuple<CanvasGroup,CanvasGroup>> groups=new List<Tuple<CanvasGroup,CanvasGroup>>();
   bool watchingDirty;
@@ -193,9 +231,10 @@ namespace ViceEmporium.ViceUI
    public readonly Transform parent;
    public readonly int sibling;
    readonly Vector2 anchorMin,anchorMax,pivot,size;
-   public Pose(Transform t){
+   public Pose(Transform t,Transform presenter=null){
     pos=t is RectTransform r?r.anchoredPosition3D:t.localPosition;scale=t.localScale;rotation=t.localRotation;
     parent=t.parent;sibling=t.GetSiblingIndex();
+    if(presenter&&presenter.parent==parent&&presenter.GetSiblingIndex()<sibling)sibling--;
     if(t is RectTransform x){anchorMin=x.anchorMin;anchorMax=x.anchorMax;pivot=x.pivot;size=x.sizeDelta;}
     else{anchorMin=anchorMax=pivot=size=Vector2.zero;}
    }
@@ -272,6 +311,12 @@ namespace ViceEmporium.ViceUI
     var mesh=native.GetMesh();
     if(mesh&&mesh.vertexCount>0){
      // GetMesh snapshot is Unity-owned. Do not mutate or destroy it.
+     var raw=original.GetComponent<RawImage>();
+     if(raw&&raw.mainTexture is RenderTexture dynamicTarget){
+      AddNativeIsland(raw,native,dynamicTarget);
+      for(int i=0;i<original.childCount;i++)CopyNode(original.GetChild(i),g.transform,only,ui,tmp);
+      return;
+     }
      var copyMesh=Own(Object.Instantiate(mesh));copyMesh.hideFlags=HideFlags.HideAndDontSave;
      var gg=original.GetComponent<Graphic>();
      Need(gg,"Unmapped drawable "+PathOf(original));
@@ -303,6 +348,7 @@ namespace ViceEmporium.ViceUI
   }
   public void Start(Canvas c,int w,int h,Shader ui,Shader tmp,Action<Camera> configureCamera){
    root=c;
+   CheckRootOpacity();
    // A root mask would also affect our presentation quad. Nested masks are transferred
    // from the authored native draw, not introduced as active masks on the proxy.
    Need(!root.GetComponents<RectMask2D>().Any(m=>m.isActiveAndEnabled),
@@ -328,12 +374,14 @@ namespace ViceEmporium.ViceUI
     canvasStates.Add(sourceCanvas,new CanvasState(sourceCanvas));
    Canvas.ForceUpdateCanvases();
    Need(items.Count>0,"No supported visible native draw geometry.");
+   CheckNativeIslands(false);
    Need(!clone.GetComponentsInChildren<Graphic>(true).Any()&&!clone.GetComponentsInChildren<BaseRaycaster>(true).Any(),
      "Proxy accidentally includes input or paint components instead of draw-only mesh sinks");
    var errors=items.Select(i=>Distance(i.src.transform,i.dst.transform,cam)).ToArray();
    Need(errors.Max()<.5f,"Some render-only transforms drifted from original by "+errors.Max()+" px");
   }
   public bool RefreshNative(){
+   CheckRootOpacity();
    bool changed=false,first=!watchingDirty;
    if(!watchingDirty){
     foreach(var d in items){
@@ -350,7 +398,7 @@ namespace ViceEmporium.ViceUI
    foreach(var item in liveNodes){
     if(item==root.transform||(IgnoreRoot&&item.IsChildOf(IgnoreRoot)))continue;
     Need(nodes.TryGetValue(item,out var copy)&&copy,"Authored Canvas hierarchy changed; use stock");
-    var current=new Pose(item);var prior=nativePose[item];
+    var current=new Pose(item,IgnoreRoot);var prior=nativePose[item];
     Need(current.parent==prior.parent&&current.sibling==prior.sibling,"Authored draw order changed; use stock");
     if(!prior.Same(current)){nativePose[item]=current;CopyTr(item,copy);changed=true;poseChanges++;}count++;
    }
@@ -360,6 +408,7 @@ namespace ViceEmporium.ViceUI
    foreach(var current in liveCanvases)
     Need(canvasStates.TryGetValue(current,out var state)&&state.Matches(current),"Canvas rendering settings changed; use stock");
    ValidateRendererSet();
+   CheckNativeIslands(PresentationVisible);
    foreach(var pair in groups){
     Need(pair.Item1&&pair.Item2&&pair.Item1.isActiveAndEnabled,"CanvasGroup changed; use stock");
     var native=new Vector2(pair.Item1.alpha,pair.Item1.ignoreParentGroups?1:0);if(native!=nativeGroups[pair.Item1]){nativeGroups[pair.Item1]=native;pair.Item2.alpha=native.x;pair.Item2.ignoreParentGroups=native.y>0;changed=true;groupChanges++;}
@@ -394,6 +443,15 @@ namespace ViceEmporium.ViceUI
    if(changed)Canvas.ForceUpdateCanvases();
    return changed;
   }
+  void CheckRootOpacity(){
+   // A group above the proxy subtree would be applied once to the composed result
+   // instead of per native draw. Do not replace that native blend.
+   for(var t=root.transform;t;t=t.parent){
+    rootOpacityGroups.Clear();t.GetComponents(rootOpacityGroups);
+    foreach(var group in rootOpacityGroups)
+     Need(!group.isActiveAndEnabled||Mathf.Approximately(group.alpha,1f),"Canvas root/ancestor opacity needs native rendering");
+   }
+  }
   bool CopyClipping(Draw d, bool force){
    var culled=d.src.cull;
    var clipped=d.src.hasRectClipping;
@@ -416,12 +474,107 @@ namespace ViceEmporium.ViceUI
    d.dst.cull=culled;
    return true;
   }
+  void AddNativeIsland(RawImage graphic,CanvasRenderer renderer,RenderTexture texture){
+   // When all other overlapping paints are below a live camera image, leave its
+   // original draw there instead of sampling a one-frame-old preview or rerendering
+   // another component's Camera. Arbitrary GPU buffers still fail closed.
+   Need(graphic.GetType()==typeof(RawImage)&&graphic.isActiveAndEnabled&&
+    renderer.materialCount==1&&!renderer.hasPopInstruction&&renderer.popMaterialCount==0&&
+    renderer.GetMaterial(0)&&renderer.GetMaterial(0).shader.name=="UI/Default"&&
+    texture.IsCreated()&&!texture.bindTextureMS&&texture.dimension==TextureDimension.Tex2D,
+    "The dynamic image does not have an isolatable native draw: "+PathOf(graphic.transform));
+   Camera camera=null;
+   foreach(var candidate in Camera.allCameras){
+    if(!candidate||!candidate.isActiveAndEnabled||candidate.targetTexture!=texture)continue;
+    Need(!camera,"Multiple cameras produce an unknown dynamic image: "+PathOf(graphic.transform));
+    camera=candidate;
+   }
+   Need(camera,"Dynamic GPU texture has no active native camera producer: "+PathOf(graphic.transform));
+   nativeIslands.Add(renderer,new NativeIsland{graphic=graphic,target=texture,producer=camera,material=renderer.GetMaterial(0)});
+  }
+  static Rect ScreenBounds(Transform t,Bounds b){
+   var low=new Vector2(float.PositiveInfinity,float.PositiveInfinity);
+   var high=new Vector2(float.NegativeInfinity,float.NegativeInfinity);
+   for(int n=0;n<8;n++){
+    var p=new Vector3((n&1)==0?b.min.x:b.max.x,(n&2)==0?b.min.y:b.max.y,(n&4)==0?b.min.z:b.max.z);
+    Vector2 screen=RectTransformUtility.WorldToScreenPoint(null,t.TransformPoint(p));
+    low=Vector2.Min(low,screen);high=Vector2.Max(high,screen);
+   }
+   return Rect.MinMaxRect(low.x,low.y,high.x,high.y);
+  }
+  static bool VisibleColor(Draw d){
+   for(int n=0;n<d.normal.Length;n++)
+    if(d.normal[n]&&d.normal[n].GetInt("_ColorMask")!=0)return true;
+   return false;
+  }
+  public bool NativeDepthAvailable(){
+   if(!PresentationRenderer||PresentationRenderer.absoluteDepth<0)return false;
+   foreach(var item in nativeIslands.Keys)
+    if(!item||item.absoluteDepth<0)return false;
+   return true;
+  }
+  public void PlaceBeforeNativeImage(RectTransform quad){
+   Need(nativeIslands.Count==1,"Multiple live camera images require native ordering.");
+   var image=nativeIslands.Values.First().graphic;
+   Need(image&&image.transform.parent is RectTransform,"A live camera image has no compatible original parent.");
+   var host=(RectTransform)image.transform.parent;
+   var screen=(RectTransform)root.transform;
+   for(Transform t=host;t&&t!=screen;t=t.parent){
+    rootOpacityGroups.Clear();t.GetComponents(rootOpacityGroups);
+    foreach(var group in rootOpacityGroups)
+     Need(!group.isActiveAndEnabled||Mathf.Approximately(group.alpha,1f),"A live camera image's canvas group requires native ordering.");
+   }
+   var x=host.InverseTransformVector(screen.TransformVector(Vector3.right));
+   var y=host.InverseTransformVector(screen.TransformVector(Vector3.up));
+   Need(x.x>0&&y.y>0&&Mathf.Abs(x.y)<.0001f&&Mathf.Abs(x.z)<.0001f&&
+    Mathf.Abs(y.x)<.0001f&&Mathf.Abs(y.z)<.0001f,"A live camera image has a rotated or reflected presentation parent.");
+   if(quad.parent!=host)quad.SetParent(host,false);
+   var islandIndex=image.transform.GetSiblingIndex();
+   if(quad.GetSiblingIndex()>islandIndex)quad.SetSiblingIndex(islandIndex);
+   if(quad.anchorMin!=host.pivot)quad.anchorMin=host.pivot;
+   if(quad.anchorMax!=host.pivot)quad.anchorMax=host.pivot;
+   if(quad.pivot!=screen.pivot)quad.pivot=screen.pivot;
+   if(quad.sizeDelta!=screen.rect.size)quad.sizeDelta=screen.rect.size;
+   var pos=host.InverseTransformPoint(screen.position);
+   if(quad.localPosition!=pos)quad.localPosition=pos;
+   var scale=new Vector3(x.x,y.y,1);
+   if(quad.localScale!=scale)quad.localScale=scale;
+   if(quad.localRotation!=Quaternion.identity)quad.localRotation=Quaternion.identity;
+  }
+  public void CheckNativeIslands(bool checkPresenter){
+   if(!HasNativeIslands)return;
+   foreach(var pair in nativeIslands){
+    var renderer=pair.Key;var i=pair.Value;
+    if(!renderer||!i.graphic||!i.graphic.isActiveAndEnabled||!i.producer||!i.producer.isActiveAndEnabled||
+       !i.target||!i.target.IsCreated()||i.graphic.mainTexture!=i.target||i.producer.targetTexture!=i.target||
+       renderer.materialCount!=1||renderer.GetMaterial(0)!=i.material)
+     throw new InvalidOperationException("A live camera image changed its native paint or texture producer.");
+    if(renderer.cull)continue;
+    if(checkPresenter&&(!PresentationRenderer||PresentationRenderer.absoluteDepth<0||
+       PresentationRenderer.absoluteDepth>=renderer.absoluteDepth))
+     throw new InvalidOperationException("A live camera image would draw below the ViceUI presentation (presentation depth "+
+      (PresentationRenderer?PresentationRenderer.absoluteDepth:-1)+", original depth "+renderer.absoluteDepth+").");
+    var viewMesh=renderer.GetMesh();
+    if(!viewMesh||viewMesh.vertexCount==0)throw new InvalidOperationException("A live camera image lost its native mesh.");
+    var region=ScreenBounds(renderer.transform,viewMesh.bounds);
+    foreach(var item in items){
+     if(!item.src||item.src.cull||item.src.absoluteDepth<renderer.absoluteDepth||
+        item.src.GetInheritedAlpha()<=0||item.src.GetAlpha()<=0||!VisibleColor(item))continue;
+     var mesh=item.src.GetMesh();
+     if(!mesh||mesh.vertexCount==0)continue;
+     var other=ScreenBounds(item.src.transform,mesh.bounds);
+     // Account for raster rounding at an otherwise touching edge.
+     var expanded=Rect.MinMaxRect(other.xMin-.5f,other.yMin-.5f,other.xMax+.5f,other.yMax+.5f);
+     if(expanded.Overlaps(region))throw new InvalidOperationException("A live camera image has overlapping ViceUI above it: "+PathOf(item.src.transform));
+    }
+   }
+  }
   void ValidateRendererSet(){
    liveRenderers.Clear();root.GetComponentsInChildren(false,liveRenderers);
    foreach(var current in liveRenderers){
     if(IgnoreRoot&&current.transform.IsChildOf(IgnoreRoot))continue;
     Need(nativeRenderers.Contains(current),"An authored GameObject received a new renderer; use stock");
-    if(current.materialCount>0&&!current.cull&&current.absoluteDepth>=0&&!copiedRenderers.Contains(current)){
+    if(current.materialCount>0&&!current.cull&&current.absoluteDepth>=0&&!copiedRenderers.Contains(current)&&!nativeIslands.ContainsKey(current)){
      var mesh=current.GetMesh();
      Need(!mesh||mesh.vertexCount==0,"A renderer became visible outside the captured draw set; use stock");
     }
@@ -444,6 +597,10 @@ namespace ViceEmporium.ViceUI
   }
   void OnCanvas(){
    if(!muted)return;
+   if(HasNativeIslands){
+    try { CheckNativeIslands(true); }
+    catch(Exception e){ColorRouteIssue=e.Message;OnInvalidating?.Invoke();SetMute(false);return;}
+   }
    foreach(var d in items){
     if(!d.src||d.src.materialCount!=d.silent.Length){ColorRouteIssue="Native material count changed during the canvas update";break;}
     for(int idx=0;idx<d.silent.Length;idx++){

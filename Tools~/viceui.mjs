@@ -20,7 +20,7 @@ if(mode==='build')fs.mkdirSync(out,{recursive:true});
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'viceui-'));
 // JSON format: 1 = 0.4.x (widths only); 2 = viewports, media conditions and adaptive fit;
 // 3 = exact text: font chains, typography for every text node and the browser's line boxes.
-const FORMAT=3, VERSION='0.4.13-preview.3';
+const FORMAT=3, VERSION='0.5.0';
 
 // Skyline packing shared by the page (fixed screens) and Node (adaptive screens).
 // Keeps the previous candidate widths and also tries narrower, more closely spaced layouts.
